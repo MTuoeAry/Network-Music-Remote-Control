@@ -58,6 +58,11 @@ export interface RenderHandlers {
   onCommand: (name: 'playPause' | 'next' | 'previous' | 'toggleMute') => void;
   onVolume: (value: number) => void;
   onUnbind: () => void;
+  /**
+   * 服务端基址（含协议）。封面等静态资源必须跟随它，
+   * 否则用 ?server= 跨源调试时封面会请求到当前页面所在源而 404。
+   */
+  serverBase: string;
 }
 
 /**
@@ -92,7 +97,7 @@ export function renderMain(state: RemoteState, handlers: RenderHandlers): HTMLEl
     const img = h('img', {
       alt: '歌曲封面',
       loading: 'eager',
-      src: `/api/cover/${encodeURIComponent(playback.track.coverId)}`,
+      src: `${handlers.serverBase}/api/cover/${encodeURIComponent(playback.track.coverId)}`,
     });
     img.addEventListener('error', () => {
       cover.replaceChildren(h('span', { class: 'placeholder', html: ICON_MUSIC }));
@@ -354,7 +359,10 @@ export function renderLoading(text = '正在连接…'): HTMLElement {
  * 从封面提取主色，用于背景氛围晕染。
  * 失败时返回 null，界面回退到中性背景，不影响可读性。
  */
-export async function extractAmbientColor(coverId: string): Promise<string | null> {
+export async function extractAmbientColor(
+  coverId: string,
+  serverBase: string,
+): Promise<string | null> {
   return new Promise((resolve) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
@@ -395,7 +403,7 @@ export async function extractAmbientColor(coverId: string): Promise<string | nul
       }
     };
     img.onerror = () => resolve(null);
-    img.src = `/api/cover/${encodeURIComponent(coverId)}`;
+    img.src = `${serverBase}/api/cover/${encodeURIComponent(coverId)}`;
   });
 }
 

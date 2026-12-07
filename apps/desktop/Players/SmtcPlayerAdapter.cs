@@ -352,7 +352,7 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter
         }
     }
 
-    public Task<(bool Ok, string? Error)> ExecuteAsync(
+    public async Task<(bool Ok, string? Error)> ExecuteAsync(
         ControlCommand command,
         int? volume = null,
         CancellationToken cancellationToken = default)
@@ -365,10 +365,11 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter
                     MediaKeys.PlayPause();
                     break;
                 case ControlCommand.Play:
+                    // 精确播放：不能用切换键代替，否则播放中下发 play 会变成暂停
+                    return await TrySetPlaybackAsync(true);
                 case ControlCommand.Pause:
-                    // 播放与暂停均映射到播放暂停键：无法保证当前状态，交给系统切换
-                    MediaKeys.PlayPause();
-                    break;
+                    // 精确暂停：暂停态下发 pause 若走切换键会被反向执行成播放
+                    return await TrySetPlaybackAsync(false);
                 case ControlCommand.Next:
                     MediaKeys.Next();
                     break;
@@ -376,21 +377,49 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter
                     MediaKeys.Previous();
                     break;
                 case ControlCommand.SetVolume:
-                    if (volume is null) return Task.FromResult((false, (string?)"缺少音量参数"));
+                    if (volume is null) return (false, "缺少音量参数");
                     _volume?.SetLevelPercent(volume.Value);
                     break;
                 case ControlCommand.ToggleMute:
                     MediaKeys.ToggleMute();
                     break;
                 default:
-                    return Task.FromResult((false, (string?)"不支持的指令"));
+                    return (false, "不支持的指令");
             }
 
-            return Task.FromResult((true, (string?)null));
+            return (true, null);
         }
         catch (Exception ex)
         {
-            return Task.FromResult((false, (string?)$"执行失败：{ex.Message}"));
+            return (false, $"执行失败：{ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// 通过 SMTC 精确设置播放状态。
+    /// </summary>
+    /// <remarks>
+    /// 「播放/暂停」切换键无法表达目标状态：暂停态下发 pause 会反向开播。
+    /// 因此 play / pause 走 SMTC 的 TryPlayAsync / TryPauseAsync。
+    /// 无会话或播放器拒绝时如实返回失败，不做猜测性回退，避免产生与用户意图相反的操作。
+    /// </remarks>
+    private async Task<(bool Ok, string? Error)> TrySetPlaybackAsync(bool play)
+    {
+        var session = _session;
+        if (session is null)
+        {
+            return (false, "未检测到播放器会话，无法精确控制播放状态");
+        }
+
+        try
+        {
+            bool ok = play ? await session.TryPlayAsync() : await session.TryPauseAsync();
+            if (ok) return (true, null);
+            return (false, play ? "播放器拒绝了播放请求" : "播放器拒绝了暂停请求");
+        }
+        catch (Exception ex)
+        {
+            return (false, $"执行失败：{ex.Message}");
         }
     }
 
