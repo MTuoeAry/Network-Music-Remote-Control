@@ -1,0 +1,279 @@
+/**
+ * 协议校验单元测试。
+ * 重点覆盖安全边界：未知指令、参数越界、凭证与状态字段缺失。
+ */
+
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { PROTOCOL_VERSION } from '../src/index.js';
+import { parseClientMessage, validateCommand, validatePlaybackState } from '../src/validate.js';
+
+const validState = {
+  status: 'playing',
+  player: { id: 'cloudmusic', name: '网易云音乐' },
+  track: { title: '这个冬天不太冷', artist: '夏璃夜', album: null, coverId: null },
+  volume: 50,
+  muted: false,
+  position: null,
+  duration: null,
+  capabilities: {
+    playPause: true,
+    previous: true,
+    next: true,
+    seek: false,
+    playMode: false,
+    playerVolume: false,
+    cover: true,
+    metadata: true,
+    album: false,
+  },
+  updatedAt: 1_700_000_000_000,
+  seq: 1,
+};
+
+describe('validateCommand', () => {
+  it('接受合法指令', () => {
+    const r = validateCommand({ commandId: 'c1', name: 'playPause', issuedAt: 1 });
+    assert.equal(r.ok, true);
+  });
+
+  it('接受 setVolume 并保留 volume', () => {
+    const r = validateCommand({ commandId: 'c2', name: 'setVolume', volume: 42, issuedAt: 1 });
+    assert.equal(r.ok, true);
+    if (r.ok) assert.equal(r.value.volume, 42);
+  });
+
+  it('拒绝未知指令名', () => {
+    const r = validateCommand({ commandId: 'c3', name: 'shutdown', issuedAt: 1 });
+    assert.equal(r.ok, false);
+  });
+
+  it('拒绝任意命令执行类指令', () => {
+    for (const name of ['exec', 'run', 'eval', 'shell']) {
+      const r = validateCommand({ commandId: 'x', name, issuedAt: 1 });
+      assert.equal(r.ok, false, `${name} 应被拒绝`);
+    }
+  });
+
+  it('拒绝 volume 越界', () => {
+    for (const volume of [-1, 101, 1.5, Number.NaN, '50']) {
+      const r = validateCommand({ commandId: 'c', name: 'setVolume', volume, issuedAt: 1 });
+      assert.equal(r.ok, false, `volume=${String(volume)} 应被拒绝`);
+    }
+  });
+
+  it('拒绝 setVolume 缺失 volume', () => {
+    const r = validateCommand({ commandId: 'c', name: 'setVolume', issuedAt: 1 });
+    assert.equal(r.ok, false);
+  });
+
+  it('拒绝非 setVolume 指令携带 volume', () => {
+    const r = validateCommand({ commandId: 'c', name: 'next', volume: 10, issuedAt: 1 });
+    assert.equal(r.ok, false);
+  });
+
+  it('拒绝缺失 commandId 或 issuedAt', () => {
+    assert.equal(validateCommand({ name: 'next', issuedAt: 1 }).ok, false);
+    assert.equal(validateCommand({ commandId: 'c', name: 'next' }).ok, false);
+  });
+
+  it('拒绝非正整数时间戳', () => {
+    for (const issuedAt of [0, -1, 1.5, '1']) {
+      const r = validateCommand({ commandId: 'c', name: 'next', issuedAt });
+      assert.equal(r.ok, false);
+    }
+  });
+});
+
+describe('validatePlaybackState', () => {
+  it('接受合法状态', () => {
+    const r = validatePlaybackState(validState);
+    assert.equal(r.ok, true);
+  });
+
+  it('接受 idle 与 null 曲目', () => {
+    const r = validatePlaybackState({
+      ...validState,
+      status: 'idle',
+      player: null,
+      track: null,
+    });
+    assert.equal(r.ok, true);
+  });
+
+  it('拒绝非法 status', () => {
+    const r = validatePlaybackState({ ...validState, status: 'buffering' });
+    assert.equal(r.ok, false);
+  });
+
+  it('拒绝 capabilities 缺失字段', () => {
+    const caps = { ...validState.capabilities } as Record<string, unknown>;
+    delete caps['seek'];
+    const r = validatePlaybackState({ ...validState, capabilities: caps });
+    assert.equal(r.ok, false);
+  });
+
+  it('拒绝 capabilities 非布尔值', () => {
+    const r = validatePlaybackState({
+      ...validState,
+      capabilities: { ...validState.capabilities, seek: 'yes' },
+    });
+    assert.equal(r.ok, false);
+  });
+
+  it('拒绝 volume 越界', () => {
+    for (const volume of [-1, 101, 50.5]) {
+      const r = validatePlaybackState({ ...validState, volume });
+      assert.equal(r.ok, false);
+    }
+  });
+
+  it('拒绝超长字符串', () => {
+    const r = validatePlaybackState({
+      ...validState,
+      track: { ...validState.track, title: 'x'.repeat(600) },
+    });
+    assert.equal(r.ok, false);
+  });
+
+  it('拒绝负数进度', () => {
+    const r = validatePlaybackState({ ...validState, position: -1 });
+    assert.equal(r.ok, false);
+  });
+});
+
+describe('parseClientMessage', () => {
+  it('解析合法桌面握手', () => {
+    const r = parseClientMessage(
+      JSON.stringify({
+        type: 'desktop.hello',
+        protocolVersion: PROTOCOL_VERSION,
+        deviceId: 'dev-1',
+        deviceToken: 'token',
+        clientVersion: '0.1.0',
+        deviceName: 'MyPC',
+      }),
+    );
+    assert.equal(r.ok, true);
+  });
+
+  it('拒绝协议版本不匹配', () => {
+    const r = parseClientMessage(
+      JSON.stringify({
+        type: 'desktop.hello',
+        protocolVersion: 999,
+        deviceId: 'dev-1',
+        deviceToken: 'token',
+        clientVersion: '0.1.0',
+        deviceName: 'MyPC',
+      }),
+    );
+    assert.equal(r.ok, false);
+  });
+
+  it('拒绝非法 JSON', () => {
+    assert.equal(parseClientMessage('{not json').ok, false);
+  });
+
+  it('拒绝非对象消息', () => {
+    assert.equal(parseClientMessage('"hello"').ok, false);
+    assert.equal(parseClientMessage('[1,2]').ok, false);
+  });
+
+  it('拒绝未知类型', () => {
+    assert.equal(parseClientMessage(JSON.stringify({ type: 'admin.exec' })).ok, false);
+  });
+
+  it('拒绝缺失 type', () => {
+    assert.equal(parseClientMessage(JSON.stringify({ foo: 1 })).ok, false);
+  });
+
+  it('拒绝超大消息', () => {
+    const big = JSON.stringify({ type: 'desktop.pair.request', pad: 'x'.repeat(100_000) });
+    assert.equal(parseClientMessage(big).ok, false);
+  });
+
+  it('拒绝非法移动端绑定请求', () => {
+    const r = parseClientMessage(
+      JSON.stringify({
+        type: 'mobile.bind',
+        protocolVersion: PROTOCOL_VERSION,
+        pairingCode: '',
+        clientName: 'iPhone',
+      }),
+    );
+    assert.equal(r.ok, false);
+  });
+
+  it('拒绝空凭证与空 ID（回归：早期版本曾放行空字符串）', () => {
+    const cases = [
+      {
+        type: 'desktop.hello',
+        protocolVersion: PROTOCOL_VERSION,
+        deviceId: '',
+        deviceToken: 't',
+        clientVersion: '1',
+        deviceName: 'PC',
+      },
+      {
+        type: 'desktop.hello',
+        protocolVersion: PROTOCOL_VERSION,
+        deviceId: 'd',
+        deviceToken: '',
+        clientVersion: '1',
+        deviceName: 'PC',
+      },
+      { type: 'desktop.revoke', bindingId: '' },
+      { type: 'mobile.hello', protocolVersion: PROTOCOL_VERSION, bindingToken: '' },
+      {
+        type: 'mobile.bind',
+        protocolVersion: PROTOCOL_VERSION,
+        pairingCode: 'code',
+        clientName: '',
+      },
+    ];
+    for (const msg of cases) {
+      const r = parseClientMessage(JSON.stringify(msg));
+      assert.equal(r.ok, false, `${msg.type} 的空字段应被拒绝`);
+    }
+  });
+
+  it('拒绝空曲目标题与空播放器 ID', () => {
+    const emptyTitle = validatePlaybackState({
+      ...validState,
+      track: { ...validState.track, title: '' },
+    });
+    assert.equal(emptyTitle.ok, false);
+
+    const emptyPlayerId = validatePlaybackState({
+      ...validState,
+      player: { id: '', name: '网易云音乐' },
+    });
+    assert.equal(emptyPlayerId.ok, false);
+  });
+
+  it('接受合法移动端指令', () => {
+    const r = parseClientMessage(
+      JSON.stringify({
+        type: 'mobile.command',
+        command: { commandId: 'c1', name: 'next', issuedAt: 1 },
+      }),
+    );
+    assert.equal(r.ok, true);
+  });
+
+  it('拒绝移动端指令中的非法参数', () => {
+    const r = parseClientMessage(
+      JSON.stringify({
+        type: 'mobile.command',
+        command: { commandId: 'c1', name: 'setVolume', volume: 999, issuedAt: 1 },
+      }),
+    );
+    assert.equal(r.ok, false);
+  });
+
+  it('接受 pong', () => {
+    assert.equal(parseClientMessage(JSON.stringify({ type: 'pong', ts: 123 })).ok, true);
+  });
+});

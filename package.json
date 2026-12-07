@@ -1,0 +1,27 @@
+{
+  "name": "network-music-remote-control",
+  "version": "0.1.0",
+  "private": true,
+  "description": "跨网络电脑音乐遥控器 — 手机扫码绑定电脑，异网控制 Windows 音乐播放",
+  "license": "UNLICENSED",
+  "workspaces": [
+    "packages/*",
+    "apps/server",
+    "apps/web"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "build": "npm run build --workspace=@nmrc/protocol && npm run build --workspace=@nmrc/server && npm run build --workspace=@nmrc/web",
+    "dev:server": "npm run dev --workspace=@nmrc/server",
+    "dev:web": "npm run dev --workspace=@nmrc/web",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "clean": "rimraf packages/*/dist apps/*/dist apps/*/tsconfig.tsbuildinfo"
+  },
+  "devDependencies": {
+    "rimraf": "^6.0.1",
+    "typescript": "^5.7.2"
+  }
+}
