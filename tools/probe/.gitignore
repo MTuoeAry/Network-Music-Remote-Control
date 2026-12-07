@@ -1,0 +1,31 @@
+# Windows client (C# / .NET)
+bin/
+obj/
+*.user
+*.suo
+.vs/
+*.exe
+*.dll
+*.pdb
+*.nupkg
+TestResults/
+
+# Node / web
+node_modules/
+dist/
+build/
+.env
+.env.*
+!.env.example
+
+# Tunnel tooling used during stage 0 verification
+.tunnel/
+cloudflared.exe
+ngrok.exe
+*.tunnel.yml
+tunnel.json
+
+# Runtime logs and dumps
+*.log
+logs/
+*.dump

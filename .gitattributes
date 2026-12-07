@@ -1,0 +1,41 @@
+# 统一换行符：仓库内文本一律使用 LF，检出时不再转换
+* text=auto eol=lf
+
+# Windows 脚本与批处理保持 CRLF，避免解释器解析异常
+*.ps1 text eol=crlf
+*.psm1 text eol=crlf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Visual Studio / .NET 解决方案文件历史上使用 CRLF
+*.sln text eol=crlf
+*.csproj text eol=crlf
+*.props text eol=crlf
+*.targets text eol=crlf
+
+# 二进制文件禁止行尾转换与 diff
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.dll binary
+*.exe binary
+*.pdb binary
+*.zip binary
+*.msi binary
+*.db binary
+*.sqlite binary
+
+# 文档与数据按文本处理并参与 diff
+*.md text diff=markdown
+*.json text
+*.yml text
+*.yaml text
+*.ts text
+*.tsx text
+*.cs text
+*.html text
+*.css text
+*.scss text

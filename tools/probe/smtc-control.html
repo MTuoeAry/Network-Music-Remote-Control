@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>SMTC 探测对照页</title>
+</head>
+<body>
+<h1>SMTC 探测对照页</h1>
+<p>此页面用于验证 SMTC 探测链路本身是否可靠（对照实验）。</p>
+<p>点击下方按钮后，浏览器会注册媒体会话并上报标题/艺术家/专辑元数据。</p>
+<button id="play">播放</button>
+<button id="stop">停止</button>
+<pre id="log"></pre>
+<script>
+const log = document.getElementById('log');
+function say(m) { log.textContent += m + '\n'; }
+
+// Build a 20s silent-ish tone so the media element actually plays.
+const ctx = new AudioContext();
+const dest = ctx.createMediaStreamDestination();
+const osc = ctx.createOscillator();
+const gain = ctx.createGain();
+gain.gain.value = 0.05;
+osc.frequency.value = 220;
+osc.connect(gain).connect(dest);
+osc.start();
+
+const audio = new Audio();
+audio.srcObject = dest.stream;
+audio.loop = true;
+
+function setMeta() {
+  if (!('mediaSession' in navigator)) { say('mediaSession 不支持'); return; }
+  navigator.mediaSession.metadata = new MediaMetadata({
+    title: 'SMTC-PROBE-TITLE',
+    artist: 'SMTC-PROBE-ARTIST',
+    album: 'SMTC-PROBE-ALBUM'
+  });
+  navigator.mediaSession.setActionHandler('play', () => { audio.play(); say('收到 play 指令'); });
+  navigator.mediaSession.setActionHandler('pause', () => { audio.pause(); say('收到 pause 指令'); });
+  navigator.mediaSession.setActionHandler('previoustrack', () => say('收到 previoustrack 指令'));
+  navigator.mediaSession.setActionHandler('nexttrack', () => say('收到 nexttrack 指令'));
+  say('元数据与指令处理器已注册');
+}
+
+document.getElementById('play').onclick = async () => {
+  await ctx.resume();
+  setMeta();
+  await audio.play();
+  say('播放中');
+};
+document.getElementById('stop').onclick = () => {
+  audio.pause();
+  say('已停止');
+};
+</script>
+</body>
+</html>
