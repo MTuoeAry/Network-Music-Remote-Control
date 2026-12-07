@@ -1,8 +1,9 @@
 /**
- * 客户端消息的运行时校验。
+ * 协议消息的运行时校验。
  *
  * 服务端不信任任何客户端输入：所有消息必须先通过本模块校验，
  * 未通过的一律拒绝，不做「尽力解析」。
+ * 客户端同样校验服务端消息，避免异常数据破坏界面。
  */
 
 import {
@@ -13,11 +14,28 @@ import {
   type Command,
   type CommandName,
   type CommandResult,
+  type ErrorCode,
   type PlaybackState,
   type PlaybackStatus,
   type PlayerInfo,
+  type ServerMessage,
   type Track,
 } from './types.js';
+
+/** 合法错误码集合，用于校验服务端 error 消息。 */
+const ERROR_CODES = new Set<string>([
+  'PROTOCOL_MISMATCH',
+  'INVALID_TOKEN',
+  'PAIRING_EXPIRED',
+  'PAIRING_CONSUMED',
+  'BINDING_REVOKED',
+  'DEVICE_OFFLINE',
+  'INVALID_COMMAND',
+  'COMMAND_EXPIRED',
+  'RATE_LIMITED',
+  'NOT_AUTHENTICATED',
+  'INTERNAL_ERROR',
+]);
 
 export interface ValidationOk<T> {
   ok: true;
@@ -58,6 +76,12 @@ function isFiniteNumber(v: unknown): v is number {
 /** 字符串长度上限，防止超大消息耗尽内存。 */
 const MAX_STRING_LEN = 512;
 const MAX_CLIENT_NAME_LEN = 64;
+
+/** 封面 base64 长度上限（约 1.5MB 原始数据）。 */
+const MAX_COVER_BASE64_LEN = 2 * 1024 * 1024;
+
+/** 允许的封面 MIME 类型。 */
+const MIME_TYPE_SET = new Set<string>(['image/jpeg', 'image/png', 'image/webp', 'image/bmp']);
 
 /** 拒绝过长字符串。 */
 function isBoundedString(v: unknown, max = MAX_STRING_LEN): v is string {
@@ -215,11 +239,14 @@ export function validateCommandResult(raw: unknown): ValidationResult<CommandRes
   const { commandId, ok: okFlag, error, executedAt } = raw;
   if (!isNonEmptyString(commandId) || commandId.length > 64) return fail('result.commandId 非法');
   if (typeof okFlag !== 'boolean') return fail('result.ok 必须为布尔值');
-  if (error !== undefined && !isBoundedString(error)) return fail('result.error 非法');
+  // error 允许缺省、null 或字符串：桌面端在成功时可能序列化为 null
+  if (error !== undefined && error !== null && !isBoundedString(error)) {
+    return fail('result.error 非法');
+  }
   if (!isSafeInt(executedAt) || executedAt <= 0) return fail('result.executedAt 非法');
 
   const result: CommandResult = { commandId, ok: okFlag, executedAt };
-  if (error !== undefined) result.error = error;
+  if (typeof error === 'string') result.error = error;
   return ok(result);
 }
 
@@ -281,6 +308,19 @@ export function parseClientMessage(text: string): ValidationResult<ClientMessage
       return ok({ type, bindingId });
     }
 
+    case 'desktop.cover': {
+      const coverId = raw['coverId'];
+      const mimeType = raw['mimeType'];
+      const data = raw['data'];
+      if (!isNonEmptyBoundedString(coverId, 128)) return fail('coverId 缺失、为空或超长');
+      if (!isNonEmptyBoundedString(mimeType, 64)) return fail('mimeType 缺失、为空或超长');
+      if (!MIME_TYPE_SET.has(mimeType)) return fail(`不支持的图片类型: ${mimeType}`);
+      if (!isNonEmptyString(data)) return fail('data 缺失');
+      // base64 长度上限：约 1.5MB 原始数据
+      if (data.length > MAX_COVER_BASE64_LEN) return fail('封面数据过大');
+      return ok({ type, coverId, mimeType, data });
+    }
+
     case 'mobile.bind': {
       if (raw['protocolVersion'] !== PROTOCOL_VERSION) {
         return fail(`协议版本不兼容，期望 ${PROTOCOL_VERSION}`);
@@ -316,6 +356,123 @@ export function parseClientMessage(text: string): ValidationResult<ClientMessage
       const ts = raw['ts'];
       if (!isSafeInt(ts)) return fail('pong.ts 非法');
       return ok({ type, ts });
+    }
+
+    default:
+      return fail(`未知消息类型: ${type}`);
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 服务端消息校验（客户端使用）
+// ---------------------------------------------------------------------------
+
+/**
+ * 解析并校验服务端消息。
+ * 客户端不假定服务端一定正确：结构不符的消息直接丢弃，避免界面被异常数据破坏。
+ */
+export function parseServerMessage(text: string): ValidationResult<ServerMessage> {
+  if (text.length > 256 * 1024) return fail('消息过大');
+
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return fail('JSON 解析失败');
+  }
+  if (!isRecord(raw)) return fail('消息必须为对象');
+
+  const type = raw['type'];
+  if (!isNonEmptyString(type)) return fail('缺少 type');
+
+  switch (type) {
+    case 'hello.ack': {
+      const role = raw['role'];
+      if (role !== 'desktop' && role !== 'mobile') return fail('role 非法');
+      if (!isSafeInt(raw['serverTime'])) return fail('serverTime 非法');
+      if (!isSafeInt(raw['heartbeatIntervalMs'])) return fail('heartbeatIntervalMs 非法');
+      return ok({
+        type,
+        role,
+        serverTime: raw['serverTime'],
+        heartbeatIntervalMs: raw['heartbeatIntervalMs'],
+      });
+    }
+
+    case 'pair.offer': {
+      const pairingCode = raw['pairingCode'];
+      const pairingUrl = raw['pairingUrl'];
+      const expiresAt = raw['expiresAt'];
+      if (!isNonEmptyBoundedString(pairingCode, 64)) return fail('pairingCode 非法');
+      if (!isNonEmptyBoundedString(pairingUrl, 512)) return fail('pairingUrl 非法');
+      if (!isSafeInt(expiresAt)) return fail('expiresAt 非法');
+      return ok({ type, pairingCode, pairingUrl, expiresAt });
+    }
+
+    case 'bind.success': {
+      const bindingToken = raw['bindingToken'];
+      const bindingId = raw['bindingId'];
+      const deviceId = raw['deviceId'];
+      const deviceName = raw['deviceName'];
+      if (!isNonEmptyBoundedString(bindingToken, 256)) return fail('bindingToken 非法');
+      if (!isNonEmptyBoundedString(bindingId, 64)) return fail('bindingId 非法');
+      if (!isNonEmptyBoundedString(deviceId, 64)) return fail('deviceId 非法');
+      if (!isBoundedString(deviceName, 64)) return fail('deviceName 非法');
+      return ok({ type, bindingToken, bindingId, deviceId, deviceName });
+    }
+
+    case 'state.update': {
+      const stateResult = validatePlaybackState(raw['state']);
+      if (!stateResult.ok) return stateResult;
+      return ok({ type, state: stateResult.value });
+    }
+
+    case 'command.relay': {
+      const commandResult = validateCommand(raw['command']);
+      if (!commandResult.ok) return commandResult;
+      return ok({ type, command: commandResult.value });
+    }
+
+    case 'command.dispatched': {
+      const commandId = raw['commandId'];
+      if (!isNonEmptyBoundedString(commandId, 64)) return fail('commandId 非法');
+      return ok({ type, commandId });
+    }
+
+    case 'command.result': {
+      const resultResult = validateCommandResult(raw['result']);
+      if (!resultResult.ok) return resultResult;
+      return ok({ type, result: resultResult.value });
+    }
+
+    case 'presence.update': {
+      const deviceId = raw['deviceId'];
+      const online = raw['online'];
+      if (!isNonEmptyBoundedString(deviceId, 64)) return fail('deviceId 非法');
+      if (typeof online !== 'boolean') return fail('online 非法');
+      return ok({ type, deviceId, online });
+    }
+
+    case 'revoked': {
+      const reason = raw['reason'];
+      if (!isBoundedString(reason)) return fail('reason 非法');
+      return ok({ type, reason });
+    }
+
+    case 'ping': {
+      const ts = raw['ts'];
+      if (!isSafeInt(ts)) return fail('ping.ts 非法');
+      return ok({ type, ts });
+    }
+
+    case 'error': {
+      const code = raw['code'];
+      const message = raw['message'];
+      const fatal = raw['fatal'];
+      if (typeof code !== 'string' || !ERROR_CODES.has(code)) return fail('error.code 非法');
+      if (!isBoundedString(message)) return fail('error.message 非法');
+      if (typeof fatal !== 'boolean') return fail('error.fatal 非法');
+      return ok({ type, code: code as ErrorCode, message, fatal });
     }
 
     default:

@@ -37,6 +37,13 @@ yarn-error.log*
 pnpm-debug.log*
 .eslintcache
 
+# ---------- 本地运行数据 ----------
+# 服务端 SQLite 数据库（含设备与绑定数据），不纳入版本管理
+apps/server/data/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+
 # ---------- 环境与密钥 ----------
 .env
 .env.*

@@ -330,7 +330,10 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter
             using var stream = await props.Thumbnail.OpenReadAsync();
             if (stream is null || stream.Size == 0) return null;
 
-            string mimeType = string.IsNullOrWhiteSpace(stream.ContentType) ? "image/jpeg" : stream.ContentType;
+            // 部分播放器返回复合格式（如 "image/jpeg,image/jpe,image/jpg"），
+            // 需提取主类型，否则会被服务端 MIME 白名单拒绝
+            string rawType = stream.ContentType ?? string.Empty;
+            string mimeType = NormalizeMimeType(rawType);
 
             using var reader = new DataReader(stream);
             uint loaded = await reader.LoadAsync((uint)stream.Size);
@@ -418,6 +421,29 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter
         _lastFingerprint = fingerprint;
 
         StateChanged?.Invoke(this, snapshot);
+    }
+
+    /// <summary>
+    /// 规范化 MIME 类型。
+    /// 部分播放器返回复合格式（如 "image/jpeg,image/jpe,image/jpg"），
+    /// 取首个有效类型并映射为标准 MIME，避免被服务端白名单拒绝。
+    /// </summary>
+    private static string NormalizeMimeType(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw)) return "image/jpeg";
+
+        // 取逗号分隔的首项
+        string first = raw.Split(',')[0].Trim().ToLowerInvariant();
+        if (first.Length == 0) return "image/jpeg";
+
+        return first switch
+        {
+            "image/jpeg" or "image/jpe" or "image/jpg" => "image/jpeg",
+            "image/png" => "image/png",
+            "image/webp" => "image/webp",
+            "image/bmp" or "image/x-ms-bmp" => "image/bmp",
+            _ => "image/jpeg",
+        };
     }
 
     /// <summary>将应用 ID 映射为适配器 ID。</summary>

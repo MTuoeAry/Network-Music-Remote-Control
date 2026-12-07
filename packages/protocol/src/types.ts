@@ -82,8 +82,7 @@ export interface PlaybackState {
   /** 桌面端生成该快照的 Unix 毫秒时间戳。 */
   updatedAt: number;
   /** 递增序号，用于移动端丢弃乱序到达的旧状态。 */
-  seq: number;
-}
+  seq: number;}
 
 /** 可下发控制指令。仅允许这些值，服务端做白名单校验。 */
 export type CommandName =
@@ -156,6 +155,18 @@ export interface DesktopRevoke {
   bindingId: string;
 }
 
+/**
+ * 桌面端上传封面图片。
+ * 封面按内容寻址（coverId 为内容哈希），服务端去重存储。
+ */
+export interface DesktopCoverUpload {
+  type: 'desktop.cover';
+  coverId: string;
+  mimeType: string;
+  /** base64 编码的图片数据。 */
+  data: string;
+}
+
 /** 移动端凭扫码取得的绑定凭证发起绑定。 */
 export interface MobileBind {
   type: 'mobile.bind';
@@ -197,6 +208,7 @@ export type ClientMessage =
   | DesktopStateReport
   | DesktopCommandResult
   | DesktopRevoke
+  | DesktopCoverUpload
   | MobileBind
   | MobileHello
   | MobileCommand

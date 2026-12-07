@@ -202,6 +202,9 @@ export class Hub {
       case 'desktop.revoke':
         this.handleDesktopRevoke(conn, msg.bindingId);
         return;
+      case 'desktop.cover':
+        this.handleCoverUpload(conn, msg);
+        return;
       case 'mobile.command':
         this.handleMobileCommand(conn, msg.command);
         return;
@@ -281,8 +284,11 @@ export class Hub {
     }
 
     const previous = this.states.get(identity.deviceId);
-    // 丢弃乱序到达的旧快照
-    if (previous && state.seq <= previous.seq) return;
+    // 丢弃乱序到达的旧快照。
+    // 注意：仅当 seq 更小才丢弃。桌面端在指令执行后可能立即重读并上报同一时刻的状态，
+    // 其 seq 可能与上一次相同但内容已变化（如播放状态切换），此时必须转发，
+    // 否则移动端收不到指令生效后的真实状态。
+    if (previous && state.seq < previous.seq) return;
 
     this.states.set(identity.deviceId, state);
     this.store.touchDevice(identity.deviceId, this.now());
@@ -320,6 +326,39 @@ export class Hub {
     }
 
     this.terminateBinding(bindingId, '授权已被电脑端撤销');
+  }
+
+  /**
+   * 接收桌面端上传的封面。
+   * 封面按内容寻址：同一 coverId 重复上传时直接忽略（幂等去重）。
+   */
+  private handleCoverUpload(
+    conn: Connection,
+    msg: Extract<ClientMessage, { type: 'desktop.cover' }>,
+  ): void {
+    const identity = conn.identity;
+    if (identity?.kind !== 'desktop') {
+      this.sendError(conn, 'NOT_AUTHENTICATED', '仅桌面端可上传封面', true);
+      return;
+    }
+
+    // 已存在则无需重复写入
+    if (this.store.hasCover(msg.coverId)) return;
+
+    let bytes: Buffer;
+    try {
+      bytes = Buffer.from(msg.data, 'base64');
+    } catch {
+      this.sendError(conn, 'INVALID_COMMAND', '封面数据编码错误', false);
+      return;
+    }
+
+    if (bytes.length === 0) {
+      this.sendError(conn, 'INVALID_COMMAND', '封面数据为空', false);
+      return;
+    }
+
+    this.store.putCover(msg.coverId, identity.deviceId, msg.mimeType, bytes, this.now());
   }
 
   // -------------------------------------------------------------------------

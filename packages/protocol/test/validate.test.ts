@@ -7,7 +7,12 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { PROTOCOL_VERSION } from '../src/types.js';
-import { parseClientMessage, validateCommand, validatePlaybackState } from '../src/validate.js';
+import {
+  parseClientMessage,
+  validateCommand,
+  validateCommandResult,
+  validatePlaybackState,
+} from '../src/validate.js';
 
 const validState = {
   status: 'playing',
@@ -143,8 +148,48 @@ describe('validatePlaybackState', () => {
   });
 });
 
-describe('parseClientMessage', () => {
-  it('解析合法桌面握手', () => {
+describe('validateCommandResult', () => {
+  it('接受成功结果', () => {
+    const r = validateCommandResult({ commandId: 'c1', ok: true, executedAt: 1 });
+    assert.equal(r.ok, true);
+  });
+
+  it('接受 error 为 null 的成功结果（回归：曾导致指令结果无法回传）', () => {
+    const r = validateCommandResult({ commandId: 'c1', ok: true, error: null, executedAt: 1 });
+    assert.equal(r.ok, true);
+    if (r.ok) assert.equal(r.value.error, undefined);
+  });
+
+  it('接受带错误信息的失败结果', () => {
+    const r = validateCommandResult({
+      commandId: 'c1',
+      ok: false,
+      error: '执行失败',
+      executedAt: 1,
+    });
+    assert.equal(r.ok, true);
+    if (r.ok) assert.equal(r.value.error, '执行失败');
+  });
+
+  it('拒绝 error 为非字符串非 null 的值', () => {
+    for (const error of [123, true, {}, []]) {
+      const r = validateCommandResult({ commandId: 'c1', ok: true, error, executedAt: 1 });
+      assert.equal(r.ok, false, `error=${JSON.stringify(error)} 应被拒绝`);
+    }
+  });
+
+  it('拒绝缺失 commandId 或非法 executedAt', () => {
+    assert.equal(validateCommandResult({ ok: true, executedAt: 1 }).ok, false);
+    assert.equal(validateCommandResult({ commandId: 'c', ok: true }).ok, false);
+    assert.equal(validateCommandResult({ commandId: 'c', ok: true, executedAt: 0 }).ok, false);
+  });
+
+  it('拒绝 ok 非布尔值', () => {
+    assert.equal(validateCommandResult({ commandId: 'c', ok: 'yes', executedAt: 1 }).ok, false);
+  });
+});
+
+describe('parseClientMessage', () => {  it('解析合法桌面握手', () => {
     const r = parseClientMessage(
       JSON.stringify({
         type: 'desktop.hello',

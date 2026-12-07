@@ -1,0 +1,402 @@
+/**
+ * 移动端界面渲染。
+ *
+ * 严格遵循 doc/DESIGN.md 与需求验收：
+ * - 能力检测为 false 的控件不渲染（无进度条、无播放模式按钮）。
+ * - 缺失字段不留占位符（专辑为空则不显示该行）。
+ * - 指令发出后进入等待态，界面数据不变；收到桌面端真实状态后才更新。
+ */
+
+import type { PlaybackState } from '@nmrc/protocol';
+
+import {
+  ICON_MUSIC,
+  ICON_MUTED,
+  ICON_NEXT,
+  ICON_PAUSE,
+  ICON_PLAY,
+  ICON_PREV,
+  ICON_VOLUME,
+} from './icons';
+import type { RemoteState } from './remote';
+
+const h = <K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  attrs: Record<string, string> = {},
+  ...children: (Node | string)[]
+): HTMLElementTagNameMap[K] => {
+  const el = document.createElement(tag);
+  for (const [key, value] of Object.entries(attrs)) {
+    if (key === 'class') el.className = value;
+    else if (key === 'html') el.innerHTML = value;
+    else el.setAttribute(key, value);
+  }
+  for (const child of children) el.append(child);
+  return el;
+};
+
+/** 状态条文案与状态值。 */
+function statusInfo(state: RemoteState): { text: string; key: string } {
+  if (state.revoked) return { text: '授权已失效', key: 'offline' };
+  switch (state.link) {
+    case 'online':
+      return state.deviceOnline
+        ? { text: '已连接', key: 'online' }
+        : { text: '电脑离线', key: 'offline' };
+    case 'connecting':
+      return { text: '正在连接…', key: 'connecting' };
+    case 'reconnecting':
+      return { text: '正在重连…', key: 'reconnecting' };
+    case 'offline':
+      return { text: '连接中断', key: 'offline' };
+    default:
+      return { text: '未连接', key: 'offline' };
+  }
+}
+
+export interface RenderHandlers {
+  onCommand: (name: 'playPause' | 'next' | 'previous' | 'toggleMute') => void;
+  onVolume: (value: number) => void;
+  onUnbind: () => void;
+}
+
+/**
+ * 渲染主控制界面。
+ * 控件是否可用、是否显示，全部由 capabilities 与连接状态决定。
+ */
+export function renderMain(state: RemoteState, handlers: RenderHandlers): HTMLElement {
+  const root = h('div', { class: 'screen' });
+  root.append(h('div', { class: 'ambient' }));
+
+  // ---------- 状态条 ----------
+  const info = statusInfo(state);
+  const statusbar = h('div', {
+    class: 'statusbar',
+    'data-state': info.key,
+  });
+  statusbar.append(
+    h('span', { class: 'dot' }),
+    h('span', {}, info.text),
+    h('span', { class: 'device' }, state.deviceName ?? ''),
+  );
+  root.append(statusbar);
+
+  const playback = state.playback;
+  const caps = playback?.capabilities;
+  const controllable = state.link === 'online' && state.deviceOnline;
+
+  // ---------- 封面 ----------
+  const cover = h('div', { class: 'cover-wrap' });
+  const hasCover = Boolean(playback?.track?.coverId) && caps?.cover === true;
+  if (hasCover && playback?.track?.coverId) {
+    const img = h('img', {
+      alt: '歌曲封面',
+      loading: 'eager',
+      src: `/api/cover/${encodeURIComponent(playback.track.coverId)}`,
+    });
+    img.addEventListener('error', () => {
+      cover.replaceChildren(h('span', { class: 'placeholder', html: ICON_MUSIC }));
+    });
+    cover.append(img);
+  } else {
+    cover.setAttribute('data-empty', 'true');
+    cover.append(h('span', { class: 'placeholder', html: ICON_MUSIC }));
+  }
+  root.append(cover);
+
+  // ---------- 曲目信息 ----------
+  const track = h('div', { class: 'track' });
+  const hasTrack = Boolean(playback?.track?.title);
+  if (hasTrack && playback?.track) {
+    track.append(h('div', { class: 'title' }, playback.track.title));
+    // 歌手缺失时显示提示，不留空
+    track.append(
+      h('div', { class: 'artist' }, playback.track.artist || '未知歌手'),
+    );
+    // 专辑仅在有能力且非空时显示，不以假数据占位
+    if (caps?.album && playback.track.album) {
+      track.append(h('div', { class: 'player' }, playback.track.album));
+    }
+  } else {
+    track.append(h('div', { class: 'title' }, '未在播放'));
+    track.append(h('div', { class: 'artist' }, '在电脑上开始播放音乐'));
+  }
+
+  // 播放器名
+  if (playback?.player?.name) {
+    track.append(h('div', { class: 'player' }, playback.player.name));
+  }
+  root.append(track);
+
+  // ---------- 主控区 ----------
+  const controls = h('div', { class: 'controls' });
+  const pendingName = state.pending?.name ?? null;
+
+  // 上一首：能力不支持则不渲染
+  if (caps?.previous !== false) {
+    const prev = h('button', {
+      class: 'ctrl',
+      'aria-label': '上一首',
+      html: ICON_PREV,
+    });
+    prev.disabled = !controllable || !caps?.previous;
+    if (pendingName === 'previous') prev.setAttribute('data-pending', 'true');
+    prev.addEventListener('click', () => handlers.onCommand('previous'));
+    controls.append(prev);
+  }
+
+  // 播放 / 暂停：始终渲染（核心功能）
+  const isPlaying = playback?.status === 'playing';
+  const playBtn = h('button', {
+    class: 'ctrl ctrl-primary',
+    'aria-label': isPlaying ? '暂停' : '播放',
+    html: isPlaying ? ICON_PAUSE : ICON_PLAY,
+  });
+  playBtn.disabled = !controllable || caps?.playPause === false;
+  if (pendingName === 'playPause' || pendingName === 'play' || pendingName === 'pause') {
+    playBtn.setAttribute('data-pending', 'true');
+  }
+  playBtn.addEventListener('click', () => handlers.onCommand('playPause'));
+  controls.append(playBtn);
+
+  // 下一首
+  if (caps?.next !== false) {
+    const next = h('button', {
+      class: 'ctrl',
+      'aria-label': '下一首',
+      html: ICON_NEXT,
+    });
+    next.disabled = !controllable || !caps?.next;
+    if (pendingName === 'next') next.setAttribute('data-pending', 'true');
+    next.addEventListener('click', () => handlers.onCommand('next'));
+    controls.append(next);
+  }
+
+  root.append(controls);
+
+  // 播放进度条：能力检测为 false 时不渲染（网易云实测不支持）
+  // 播放模式按钮：同理不渲染
+  // 不使用假数据占位。
+
+  // ---------- 音量 ----------
+  const volume = h('div', { class: 'volume' });
+  const muted = playback?.muted ?? false;
+
+  const muteBtn = h('button', {
+    class: 'mute',
+    'aria-label': muted ? '取消静音' : '静音',
+    html: muted ? ICON_MUTED : ICON_VOLUME,
+  });
+  muteBtn.disabled = !controllable;
+  if (pendingName === 'toggleMute') muteBtn.setAttribute('data-pending', 'true');
+  muteBtn.addEventListener('click', () => handlers.onCommand('toggleMute'));
+
+  const slider = h('input', {
+    type: 'range',
+    min: '0',
+    max: '100',
+    step: '1',
+    'aria-label': '音量',
+  }) as HTMLInputElement;
+  slider.value = String(playback?.volume ?? 0);
+  slider.disabled = !controllable;
+
+  const valueText = h('span', { class: 'value' }, String(playback?.volume ?? 0));
+
+  // 拖动时只更新显示值；松手后才下发指令，避免高频指令
+  slider.addEventListener('input', () => {
+    valueText.textContent = slider.value;
+  });
+  slider.addEventListener('change', () => {
+    handlers.onVolume(Number(slider.value));
+  });
+
+  volume.append(muteBtn, h('div', { class: 'slider' }, slider), valueText);
+  root.append(volume);
+
+  // 明确提示音量作用对象（需求要求）
+  root.append(
+    h('div', { class: 'volume-note' }, '音量调节的是 Windows 系统音量'),
+  );
+
+  // ---------- 提示 ----------
+  const toast = h('div', { class: 'toast' });
+  if (state.error) {
+    toast.textContent = state.error;
+    toast.setAttribute('data-kind', 'error');
+  } else if (state.pending) {
+    toast.textContent = '等待电脑确认…';
+  }
+  root.append(toast);
+
+  return root;
+}
+
+/** 渲染首次使用引导。 */
+export function renderOnboarding(handlers: {
+  onStart: () => void;
+}): HTMLElement {
+  const root = h('div', { class: 'screen' });
+  const center = h('div', { class: 'center' });
+
+  center.append(
+    h('h1', {}, '音乐遥控器'),
+    h('p', {}, '用手机控制电脑上的音乐播放，无需安装 App。'),
+  );
+
+  const steps = h('ol', { class: 'steps' });
+  const items = [
+    '在电脑上打开客户端，生成绑定二维码',
+    '用手机扫描二维码',
+    '绑定完成后即可控制播放',
+  ];
+  items.forEach((text, index) => {
+    steps.append(
+      h(
+        'li',
+        {},
+        h('span', { class: 'num' }, `${index + 1}.`),
+        h('span', {}, text),
+      ),
+    );
+  });
+  center.append(steps);
+
+  const btn = h('button', { class: 'btn' }, '扫码绑定');
+  btn.addEventListener('click', handlers.onStart);
+  center.append(btn);
+
+  root.append(center);
+  return root;
+}
+
+/** 渲染输入绑定码界面（扫码不可用时的备用路径）。 */
+export function renderBindInput(handlers: {
+  onSubmit: (code: string) => void;
+  onCancel: () => void;
+  error: string | null;
+  busy: boolean;
+}): HTMLElement {
+  const root = h('div', { class: 'screen' });
+  const center = h('div', { class: 'center' });
+
+  center.append(
+    h('h1', {}, '输入绑定码'),
+    h('p', {}, '在电脑客户端的「设备管理」中可以看到绑定码。'),
+  );
+
+  const input = h('input', {
+    class: 'code-input',
+    type: 'text',
+    inputmode: 'text',
+    autocomplete: 'off',
+    autocapitalize: 'characters',
+    spellcheck: 'false',
+    placeholder: '绑定码',
+    'aria-label': '绑定码',
+  }) as HTMLInputElement;
+
+  const submit = h('button', { class: 'btn' }, handlers.busy ? '绑定中…' : '绑定');
+  submit.disabled = handlers.busy;
+  const cancel = h('button', { class: 'btn btn-secondary' }, '返回');
+  cancel.disabled = handlers.busy;
+
+  const doSubmit = () => {
+    const code = input.value.trim().toUpperCase();
+    if (code.length === 0) return;
+    handlers.onSubmit(code);
+  };
+
+  submit.addEventListener('click', doSubmit);
+  cancel.addEventListener('click', handlers.onCancel);
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') doSubmit();
+  });
+
+  center.append(input);
+  if (handlers.error) {
+    center.append(h('div', { class: 'notice' }, handlers.error));
+  }
+  center.append(submit, cancel);
+
+  root.append(center);
+  return root;
+}
+
+/** 渲染授权失效提示。 */
+export function renderRevoked(handlers: { onRebind: () => void }): HTMLElement {
+  const root = h('div', { class: 'screen' });
+  const center = h('div', { class: 'center' });
+
+  center.append(
+    h('h1', {}, '授权已失效'),
+    h('p', {}, '这台电脑的授权已被撤销，需要重新扫码绑定。'),
+  );
+
+  const btn = h('button', { class: 'btn' }, '重新绑定');
+  btn.addEventListener('click', handlers.onRebind);
+  center.append(btn);
+
+  root.append(center);
+  return root;
+}
+
+/** 渲染加载状态。 */
+export function renderLoading(text = '正在连接…'): HTMLElement {
+  const root = h('div', { class: 'screen' });
+  const center = h('div', { class: 'center' });
+  center.append(h('div', { class: 'spinner' }), h('p', {}, text));
+  root.append(center);
+  return root;
+}
+
+/**
+ * 从封面提取主色，用于背景氛围晕染。
+ * 失败时返回 null，界面回退到中性背景，不影响可读性。
+ */
+export async function extractAmbientColor(coverId: string): Promise<string | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      try {
+        const canvas = document.createElement('canvas');
+        const size = 8;
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(null);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, size, size);
+        const data = ctx.getImageData(0, 0, size, size).data;
+
+        let r = 0;
+        let g = 0;
+        let b = 0;
+        let count = 0;
+        for (let i = 0; i < data.length; i += 4) {
+          const alpha = data[i + 3] ?? 0;
+          if (alpha < 128) continue;
+          r += data[i] ?? 0;
+          g += data[i + 1] ?? 0;
+          b += data[i + 2] ?? 0;
+          count++;
+        }
+        if (count === 0) {
+          resolve(null);
+          return;
+        }
+        resolve(`rgb(${Math.round(r / count)}, ${Math.round(g / count)}, ${Math.round(b / count)})`);
+      } catch {
+        // 跨域或读取失败时回退
+        resolve(null);
+      }
+    };
+    img.onerror = () => resolve(null);
+    img.src = `/api/cover/${encodeURIComponent(coverId)}`;
+  });
+}
+
+export type { PlaybackState };

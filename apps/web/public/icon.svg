@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="音乐遥控器">
+  <rect width="512" height="512" rx="112" fill="#0C0C0E"/>
+  <g fill="none" stroke="#F2F2F3" stroke-width="28" stroke-linecap="round">
+    <path d="M168 216v80"/>
+    <path d="M256 168v176"/>
+    <path d="M344 216v80"/>
+  </g>
+</svg>
