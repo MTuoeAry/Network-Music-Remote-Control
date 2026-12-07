@@ -32,6 +32,11 @@ class Client {
     this.waiters = [];
     ws.on('message', (d) => {
       const m = JSON.parse(d.toString());
+      // 必须回应服务端心跳，否则连接会在 50 秒后被服务端断开
+      if (m.type === 'ping') {
+        ws.send(JSON.stringify({ type: 'pong', ts: m.ts }));
+        return;
+      }
       const index = this.messages.length;
       this.messages.push(m);
       this.waiters = this.waiters.filter((w) => {

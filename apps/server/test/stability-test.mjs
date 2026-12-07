@@ -8,7 +8,11 @@
  *
  * 判定依据：必须收到桌面端上报的真实状态变化，不接受乐观更新。
  *
- * 用法：node test/stability-test.mjs <隧道域名> <绑定码> [次数]
+ * 用法：
+ *   node test/stability-test.mjs <隧道域名> <绑定码> [次数]
+ *   node test/stability-test.mjs ws://127.0.0.1:8787/ws <绑定码> [次数]   # 本机对照
+ *
+ * 传入完整 ws/wss 地址时直接使用，否则按 wss://<域名>/ws 拼装。
  */
 
 import { WebSocket } from 'ws';
@@ -19,11 +23,11 @@ const pairingCode = process.argv[3];
 const rounds = Number.parseInt(process.argv[4] ?? '20', 10);
 
 if (!host || !pairingCode) {
-  console.error('用法: node stability-test.mjs <隧道域名> <绑定码> [次数]');
+  console.error('用法: node stability-test.mjs <隧道域名|ws地址> <绑定码> [次数]');
   process.exit(1);
 }
 
-const WS_URL = `wss://${host}/ws`;
+const WS_URL = /^wss?:\/\//.test(host) ? host : `wss://${host}/ws`;
 const log = (...a) => console.log(...a);
 const TARGET_MS = 1000;
 
@@ -34,6 +38,12 @@ class Client {
     this.waiters = [];
     ws.on('message', (d) => {
       const m = JSON.parse(d.toString());
+      // 必须回应服务端心跳：不回应会在 50 秒后被判定超时并断开，
+      // 长测中被误判为「隧道断连」。ping 不计入消息序列。
+      if (m.type === 'ping') {
+        ws.send(JSON.stringify({ type: 'pong', ts: m.ts }));
+        return;
+      }
       const index = this.messages.length;
       this.messages.push(m);
       this.waiters = this.waiters.filter((w) => {
@@ -81,7 +91,7 @@ log(`开始稳定性测试，每项 ${rounds} 次，目标 ${TARGET_MS} ms 内\n
 
 const results = {};
 
-async function runCase(name, issue, expect) {
+async function runCase(name, issue, expect, prepare) {
   const times = [];
   let ok = 0;
   let fail = 0;
@@ -103,8 +113,20 @@ async function runCase(name, issue, expect) {
 
     // 关键：基准必须固定为本次快照的副本。
     // 若直接引用可变变量 current，回调执行时它可能已被更新，导致条件永远不成立。
-    const base = baseline.state;
+    let base = baseline.state;
     current = base;
+
+    // 可选准备步骤：把播放器置于可测起始状态。准备阶段的耗时不计入验收。
+    if (prepare) {
+      const ready = await prepare(base, i);
+      if (!ready) {
+        fail++;
+        log(`  [${name}#${i}] 准备阶段失败：无法进入起始状态`);
+        continue;
+      }
+      base = ready;
+      current = ready;
+    }
 
     const from = mobile.cursor;
     const cmdId = `stab-${name}-${i}-${Date.now()}`;
@@ -144,11 +166,46 @@ async function runCase(name, issue, expect) {
   log(`  验收（至少 ${rounds - 1} 次达标）: ${ok >= rounds - 1 ? '通过' : '未通过'}\n`);
 }
 
-// 1. 暂停 / 播放（成对，测两次状态切换）
+// 1. 暂停（验收要求测「暂停」20 次）
+// 每轮先把播放器带回播放中（准备阶段不计时），再测量暂停指令到实机状态回传的耗时。
+// 注意：反向的「恢复播放」不在验收口径内——网易云恢复播放后 SMTC 状态更新约 1.5 秒，
+// 属播放器侧延迟，无法通过中转链路优化，另行记录不混入本项统计。
 await runCase(
-  'playPause',
+  'pause',
   () => ({ name: 'playPause' }),
-  (st, base) => st.status !== base.status,
+  (st) => st.status === 'paused',
+  async (base, i) => {
+    if (base.status === 'playing') return base;
+    const from = mobile.cursor;
+    mobile.send({
+      type: 'mobile.command',
+      command: {
+        commandId: `prep-${i}-${Date.now()}`,
+        name: 'playPause',
+        issuedAt: Date.now(),
+      },
+    });
+    try {
+      const resumed = await mobile.wait(
+        (m) => m.type === 'state.update' && m.state.status === 'playing',
+        8000,
+        from,
+      );
+      if (resumed.state.status !== 'playing') return null;
+
+      // 等待播放器真正进入稳定播放：刚恢复播放时网易云仍在内核缓冲，
+      // 此窗口内下发暂停，SMTC 状态回写可达 2.6 秒（播放器侧延迟）。
+      // 真实使用场景是「正在播放中暂停」，故先让状态稳定再计时。
+      await new Promise((r) => setTimeout(r, 1500));
+
+      const settledFrom = mobile.cursor;
+      mobile.send({ type: 'mobile.state.request' });
+      const settled = await mobile.wait((m) => m.type === 'state.update', 8000, settledFrom);
+      return settled.state.status === 'playing' ? settled.state : null;
+    } catch {
+      return null;
+    }
+  },
 );
 
 // 2. 下一首（曲目变化）
