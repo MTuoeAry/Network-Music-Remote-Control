@@ -90,6 +90,12 @@ public partial class MainWindow : Window
         PanelStatus.Visibility = NavStatus.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PanelDevices.Visibility = NavDevices.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
         PanelSettings.Visibility = NavSettings.IsChecked == true ? Visibility.Visible : Visibility.Collapsed;
+
+        // 切到设备管理页时刷新绑定列表
+        if (NavDevices.IsChecked == true)
+        {
+            _service.RefreshBindings();
+        }
     }
 
     // -------------------------------------------------------------------------
@@ -317,8 +323,8 @@ public partial class MainWindow : Window
 
         if (result != MessageBoxResult.Yes) return;
 
+        // 撤销后由 AppService 负责刷新列表
         await _service.RevokeAsync(bindingId);
-        _service.RefreshBindings();
     }
 
     // -------------------------------------------------------------------------

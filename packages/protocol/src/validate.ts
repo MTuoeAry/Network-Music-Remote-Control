@@ -15,6 +15,7 @@ import {
   type CommandName,
   type CommandResult,
   type ErrorCode,
+  type BindingInfo,
   type PlaybackState,
   type PlaybackStatus,
   type PlayerInfo,
@@ -308,6 +309,9 @@ export function parseClientMessage(text: string): ValidationResult<ClientMessage
       return ok({ type, bindingId });
     }
 
+    case 'desktop.bindings.list':
+      return ok({ type });
+
     case 'desktop.cover': {
       const coverId = raw['coverId'];
       const mimeType = raw['mimeType'];
@@ -463,6 +467,26 @@ export function parseServerMessage(text: string): ValidationResult<ServerMessage
       const reason = raw['reason'];
       if (!isBoundedString(reason)) return fail('reason 非法');
       return ok({ type, reason });
+    }
+
+    case 'bindings.list': {
+      const bindings = raw['bindings'];
+      if (!Array.isArray(bindings)) return fail('bindings 必须为数组');
+      // 限制条目数，避免超大响应
+      if (bindings.length > 100) return fail('bindings 条目过多');
+
+      const result: BindingInfo[] = [];
+      for (const item of bindings) {
+        if (!isRecord(item)) return fail('bindings 条目必须为对象');
+        const { bindingId, clientName, boundAt, lastSeenAt, connected } = item;
+        if (!isNonEmptyBoundedString(bindingId, 64)) return fail('bindingId 非法');
+        if (!isBoundedString(clientName, 64)) return fail('clientName 非法');
+        if (!isSafeInt(boundAt)) return fail('boundAt 非法');
+        if (lastSeenAt !== null && !isSafeInt(lastSeenAt)) return fail('lastSeenAt 非法');
+        if (typeof connected !== 'boolean') return fail('connected 非法');
+        result.push({ bindingId, clientName, boundAt, lastSeenAt: lastSeenAt ?? null, connected });
+      }
+      return ok({ type, bindings: result });
     }
 
     case 'ping': {

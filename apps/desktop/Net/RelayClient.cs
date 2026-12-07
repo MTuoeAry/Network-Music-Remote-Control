@@ -16,6 +16,7 @@ public static class MessageTypes
     public const string StateUpdate = "state.update";
     public const string CommandRelay = "command.relay";
     public const string StateRequest = "state.request";
+    public const string BindingsList = "bindings.list";
     public const string PresenceUpdate = "presence.update";
     public const string Revoked = "revoked";
     public const string Ping = "ping";
@@ -317,6 +318,10 @@ public sealed class RelayClient : IAsyncDisposable
             type = "desktop.command.result",
             result = new { commandId, ok, error, executedAt },
         });
+
+    /// <summary>查询已绑定的移动端列表。</summary>
+    public Task<bool> RequestBindingsAsync()
+        => TrySendAsync(new { type = "desktop.bindings.list" });
 
     /// <summary>撤销某个移动端授权。</summary>
     public Task<bool> RevokeBindingAsync(string bindingId)
