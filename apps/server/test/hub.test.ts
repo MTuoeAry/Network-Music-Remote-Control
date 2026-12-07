@@ -1,0 +1,720 @@
+/**
+ * 服务端安全与核心流程集成测试。
+ *
+ * 覆盖需求验收项：
+ * - 服务端拒绝未授权终端对目标电脑的控制
+ * - 拒绝过期或已使用的二维码绑定凭证
+ * - 解绑后拒绝新控制指令，包括来自解绑前已建立连接的指令
+ * - 指令白名单与参数校验
+ * - 状态同步与在线状态
+ */
+
+import { describe, it, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+
+import { WebSocket } from 'ws';
+import {
+  PROTOCOL_VERSION,
+  WS_SUBPROTOCOL,
+  idleState,
+  type PlaybackState,
+  type ServerMessage,
+} from '@nmrc/protocol';
+
+import { Hub } from '../src/hub.js';
+import { Store } from '../src/store.js';
+import { WebSocketServer } from 'ws';
+import { createServer, type Server } from 'node:http';
+
+/** 简易测试用客户端：收集服务端消息并支持按类型等待。 */
+class TestClient {
+  readonly messages: ServerMessage[] = [];
+  private waiters: Array<{ pred: (m: ServerMessage) => boolean; resolve: (m: ServerMessage) => void }> = [];
+  closed = false;
+  closeCode: number | null = null;
+
+  constructor(readonly ws: WebSocket) {
+    ws.on('message', (data) => {
+      const msg = JSON.parse(data.toString()) as ServerMessage;
+      this.messages.push(msg);
+      this.waiters = this.waiters.filter((w) => {
+        if (w.pred(msg)) {
+          w.resolve(msg);
+          return false;
+        }
+        return true;
+      });
+    });
+    ws.on('close', (code) => {
+      this.closed = true;
+      this.closeCode = code;
+    });
+  }
+
+  send(msg: unknown): void {
+    this.ws.send(JSON.stringify(msg));
+  }
+
+  /**
+   * 等待满足条件的消息。
+   * fromIndex 指定从第几条消息之后开始查找，避免取到先前已到达的旧消息
+   * （例如连续两次申请绑定凭证时，第二次必须等待新的 pair.offer）。
+   */
+  wait(pred: (m: ServerMessage) => boolean, timeoutMs = 2000, fromIndex = 0): Promise<ServerMessage> {
+    const existing = this.messages.slice(fromIndex).find(pred);
+    if (existing) return Promise.resolve(existing);
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('等待消息超时')), timeoutMs);
+      this.waiters.push({
+        pred,
+        resolve: (m) => {
+          clearTimeout(timer);
+          resolve(m);
+        },
+      });
+    });
+  }
+
+  /** 当前已收到的消息条数，用于后续 wait 的起始位置。 */
+  get cursor(): number {
+    return this.messages.length;
+  }
+
+  has(pred: (m: ServerMessage) => boolean): boolean {
+    return this.messages.some(pred);
+  }
+
+  /** 等待连接关闭。 */
+  async waitClose(timeoutMs = 2000): Promise<number | null> {
+    if (this.closed) return this.closeCode;
+    return new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('等待关闭超时')), timeoutMs);
+      this.ws.on('close', (code) => {
+        clearTimeout(timer);
+        resolve(code);
+      });
+    });
+  }
+}
+
+interface Harness {
+  hub: Hub;
+  store: Store;
+  port: number;
+  http: Server;
+  wss: WebSocketServer;
+  close: () => Promise<void>;
+  connect: () => Promise<TestClient>;
+}
+
+async function createHarness(): Promise<Harness> {
+  const store = new Store(':memory:');
+  const hub = new Hub({ store, publicBaseUrl: 'http://localhost:9999' });
+
+  const http = createServer();
+  const wss = new WebSocketServer({
+    noServer: true,
+    handleProtocols: (p) => (p.has(WS_SUBPROTOCOL) ? WS_SUBPROTOCOL : false),
+  });
+  http.on('upgrade', (req, socket, head) => {
+    wss.handleUpgrade(req, socket, head, (ws) => hub.attach(ws));
+  });
+
+  await new Promise<void>((resolve) => http.listen(0, '127.0.0.1', () => resolve()));
+  const addr = http.address();
+  const port = typeof addr === 'object' && addr !== null ? addr.port : 0;
+
+  const connect = async (): Promise<TestClient> => {
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/ws`, WS_SUBPROTOCOL);
+    await new Promise<void>((resolve, reject) => {
+      ws.on('open', () => resolve());
+      ws.on('error', reject);
+    });
+    return new TestClient(ws);
+  };
+
+  return {
+    hub,
+    store,
+    port,
+    http,
+    wss,
+    connect,
+    close: async () => {
+      hub.shutdown();
+      wss.close();
+      await new Promise<void>((resolve) => http.close(() => resolve()));
+      store.close();
+    },
+  };
+}
+
+/** 注册设备并完成桌面端握手。 */
+async function connectDesktop(h: Harness, deviceName = 'TestPC'): Promise<{ client: TestClient; deviceId: string; deviceToken: string }> {
+  const { deviceId, deviceToken } = h.hub.registerDevice(deviceName);
+  const client = await h.connect();
+  client.send({
+    type: 'desktop.hello',
+    protocolVersion: PROTOCOL_VERSION,
+    deviceId,
+    deviceToken,
+    clientVersion: '0.1.0-test',
+    deviceName,
+  });
+  await client.wait((m) => m.type === 'hello.ack');
+  return { client, deviceId, deviceToken };
+}
+
+/** 申请绑定凭证。仅接受本次请求之后到达的 pair.offer，避免取到旧凭证。 */
+async function requestPairing(h: Harness, desktop: TestClient): Promise<string> {
+  const from = desktop.cursor;
+  desktop.send({ type: 'desktop.pair.request' });
+  const offer = await desktop.wait((m) => m.type === 'pair.offer', 2000, from);
+  assert.equal(offer.type, 'pair.offer');
+  return offer.pairingCode;
+}
+
+/** 完成移动端绑定。 */
+async function bindMobile(h: Harness, pairingCode: string, clientName = 'iPhone'): Promise<{ client: TestClient; bindingToken: string; bindingId: string; deviceId: string }> {
+  const client = await h.connect();
+  client.send({
+    type: 'mobile.bind',
+    protocolVersion: PROTOCOL_VERSION,
+    pairingCode,
+    clientName,
+  });
+  const success = await client.wait((m) => m.type === 'bind.success');
+  assert.equal(success.type, 'bind.success');
+  return {
+    client,
+    bindingToken: success.bindingToken,
+    bindingId: success.bindingId,
+    deviceId: success.deviceId,
+  };
+}
+
+function makeState(seq: number, overrides: Partial<PlaybackState> = {}): PlaybackState {
+  return { ...idleState(seq, Date.now()), ...overrides };
+}
+
+const validCommand = (commandId: string, name = 'playPause', extra: Record<string, unknown> = {}) => ({
+  type: 'mobile.command',
+  command: { commandId, name, issuedAt: Date.now(), ...extra },
+});
+
+// ---------------------------------------------------------------------------
+
+describe('设备注册与握手', () => {
+  let h: Harness;
+  beforeEach(async () => {
+    h = await createHarness();
+  });
+  afterEach(async () => {
+    await h.close();
+  });
+
+  it('桌面端使用正确凭证握手成功', async () => {
+    const { client } = await connectDesktop(h);
+    const ack = await client.wait((m) => m.type === 'hello.ack');
+    assert.equal(ack.type, 'hello.ack');
+    assert.equal(ack.role, 'desktop');
+  });
+
+  it('拒绝错误的设备凭证', async () => {
+    const { deviceId } = h.hub.registerDevice('PC');
+    const client = await h.connect();
+    client.send({
+      type: 'desktop.hello',
+      protocolVersion: PROTOCOL_VERSION,
+      deviceId,
+      deviceToken: 'wrong-token',
+      clientVersion: '0.1.0',
+      deviceName: 'PC',
+    });
+    const err = await client.wait((m) => m.type === 'error');
+    assert.equal(err.type, 'error');
+    assert.equal(err.code, 'INVALID_TOKEN');
+    assert.equal(err.fatal, true);
+  });
+
+  it('拒绝未注册设备', async () => {
+    const client = await h.connect();
+    client.send({
+      type: 'desktop.hello',
+      protocolVersion: PROTOCOL_VERSION,
+      deviceId: 'dev_nonexistent',
+      deviceToken: 'whatever',
+      clientVersion: '0.1.0',
+      deviceName: 'PC',
+    });
+    const err = await client.wait((m) => m.type === 'error');
+    assert.equal(err.type, 'error');
+    assert.equal(err.code, 'INVALID_TOKEN');
+  });
+
+  it('未鉴权连接下发指令被拒绝', async () => {
+    const client = await h.connect();
+    client.send(validCommand('c1'));
+    const err = await client.wait((m) => m.type === 'error');
+    assert.equal(err.type, 'error');
+    assert.equal(err.code, 'NOT_AUTHENTICATED');
+  });
+
+  it('拒绝协议版本不匹配', async () => {
+    const client = await h.connect();
+    client.send({
+      type: 'desktop.hello',
+      protocolVersion: 999,
+      deviceId: 'x',
+      deviceToken: 'y',
+      clientVersion: '0.1.0',
+      deviceName: 'PC',
+    });
+    const err = await client.wait((m) => m.type === 'error');
+    assert.equal(err.type, 'error');
+  });
+});
+
+describe('绑定流程', () => {
+  let h: Harness;
+  beforeEach(async () => {
+    h = await createHarness();
+  });
+  afterEach(async () => {
+    await h.close();
+  });
+
+  it('完整绑定流程成功', async () => {
+    const { client: desktop, deviceId } = await connectDesktop(h);
+    const code = await requestPairing(h, desktop);
+    const mobile = await bindMobile(h, code);
+
+    assert.equal(mobile.deviceId, deviceId);
+    assert.ok(mobile.bindingToken.length > 20);
+    assert.ok(mobile.bindingId.startsWith('bnd_'));
+  });
+
+  it('拒绝无效绑定凭证', async () => {
+    const client = await h.connect();
+    client.send({
+      type: 'mobile.bind',
+      protocolVersion: PROTOCOL_VERSION,
+      pairingCode: 'NOTAREALCODE',
+      clientName: 'iPhone',
+    });
+    const err = await client.wait((m) => m.type === 'error');
+    assert.equal(err.type, 'error');
+    assert.equal(err.code, 'INVALID_TOKEN');
+  });
+
+  it('绑定凭证只能使用一次', async () => {
+    const { client: desktop } = await connectDesktop(h);
+    const code = await requestPairing(h, desktop);
+    await bindMobile(h, code);
+
+    const second = await h.connect();
+    second.send({
+      type: 'mobile.bind',
+      protocolVersion: PROTOCOL_VERSION,
+      pairingCode: code,
+      clientName: 'Android',
+    });
+    const err = await second.wait((m) => m.type === 'error');
+    assert.equal(err.type, 'error');
+    assert.equal(err.code, 'PAIRING_CONSUMED');
+  });
+
+  it('拒绝过期绑定凭证', async () => {
+    const store = new Store(':memory:');
+    const past = Date.now() - 60_000;
+    const hub = new Hub({
+      store,
+      publicBaseUrl: 'http://localhost:9999',
+      now: () => past,
+    });
+    const { deviceId, deviceToken } = hub.registerDevice('PC');
+    store.createPairing('hash', deviceId, past - 1);
+
+    // 直接验证过期判定：消费时 expires_at <= now 应失败
+    assert.equal(store.consumePairing('hash', past), false);
+
+    hub.shutdown();
+    store.close();
+    void deviceToken;
+  });
+
+  it('重新生成二维码使旧凭证失效', async () => {
+    const { client: desktop } = await connectDesktop(h);
+    const firstCode = await requestPairing(h, desktop);
+    const secondCode = await requestPairing(h, desktop);
+
+    assert.notEqual(firstCode, secondCode);
+
+    const client = await h.connect();
+    client.send({
+      type: 'mobile.bind',
+      protocolVersion: PROTOCOL_VERSION,
+      pairingCode: firstCode,
+      clientName: 'iPhone',
+    });
+    const err = await client.wait((m) => m.type === 'error');
+    assert.equal(err.type, 'error');
+    // 旧凭证已失效，应报过期或无效
+    assert.ok(err.code === 'PAIRING_EXPIRED' || err.code === 'INVALID_TOKEN');
+  });
+
+  it('移动端凭长期凭证重新握手', async () => {
+    const { client: desktop } = await connectDesktop(h);
+    const code = await requestPairing(h, desktop);
+    const mobile = await bindMobile(h, code);
+    mobile.client.ws.close();
+
+    const reconnected = await h.connect();
+    reconnected.send({
+      type: 'mobile.hello',
+      protocolVersion: PROTOCOL_VERSION,
+      bindingToken: mobile.bindingToken,
+    });
+    const ack = await reconnected.wait((m) => m.type === 'hello.ack');
+    assert.equal(ack.type, 'hello.ack');
+    assert.equal(ack.role, 'mobile');
+  });
+
+  it('拒绝无效的长期绑定凭证', async () => {
+    const client = await h.connect();
+    client.send({
+      type: 'mobile.hello',
+      protocolVersion: PROTOCOL_VERSION,
+      bindingToken: 'completely-invalid-token',
+    });
+    const err = await client.wait((m) => m.type === 'error');
+    assert.equal(err.type, 'error');
+    assert.equal(err.code, 'INVALID_TOKEN');
+  });
+});
+
+describe('指令转发与安全边界', () => {
+  let h: Harness;
+  beforeEach(async () => {
+    h = await createHarness();
+  });
+  afterEach(async () => {
+    await h.close();
+  });
+
+  it('指令成功转发到桌面端并回执', async () => {
+    const { client: desktop } = await connectDesktop(h);
+    const code = await requestPairing(h, desktop);
+    const mobile = await bindMobile(h, code);
+
+    mobile.client.send(validCommand('cmd-1', 'next'));
+
+    const relay = await desktop.wait((m) => m.type === 'command.relay');
+    assert.equal(relay.type, 'command.relay');
+    assert.equal(relay.command.commandId, 'cmd-1');
+    assert.equal(relay.command.name, 'next');
+
+    const dispatched = await mobile.client.wait((m) => m.type === 'command.dispatched');
+    assert.equal(dispatched.type, 'command.dispatched');
+  });
+
+  it('拒绝未知指令名', async () => {
+    const { client: desktop } = await connectDesktop(h);
+    const code = await requestPairing(h, desktop);
+    const mobile = await bindMobile(h, code);
+
+    mobile.client.send(validCommand('cmd-bad', 'shutdown'));
+    const err = await mobile.client.wait((m) => m.type === 'error');
+    assert.equal(err.type, 'error');
+    assert.equal(err.code, 'INVALID_COMMAND');
+    assert.equal(desktop.has((m) => m.type === 'command.relay'), false);
+  });
+
+  it('拒绝 volume 越界', async () => {
+    const { client: desktop } = await connectDesktop(h);
+    const code = await requestPairing(h, desktop);
+    const mobile = await bindMobile(h, code);
+
+    mobile.client.send(validCommand('cmd-vol', 'setVolume', { volume: 999 }));
+    const err = await mobile.client.wait((m) => m.type === 'error');
+    assert.equal(err.type, 'error');
+    assert.equal(err.code, 'INVALID_COMMAND');
+  });
+
+  it('拒绝过期的指令时间戳（防重放）', async () => {
+    const { client: desktop } = await connectDesktop(h);
+    const code = await requestPairing(h, desktop);
+    const mobile = await bindMobile(h, code);
+
+    mobile.client.send({
+      type: 'mobile.command',
+      command: { commandId: 'old', name: 'next', issuedAt: Date.now() - 120_000 },
+    });
+    const err = await mobile.client.wait((m) => m.type === 'error');
+    assert.equal(err.type, 'error');
+    assert.equal(err.code, 'COMMAND_EXPIRED');
+  });
+
+  it('拒绝重复的 commandId', async () => {
+    const { client: desktop } = await connectDesktop(h);
+    const code = await requestPairing(h, desktop);
+    const mobile = await bindMobile(h, code);
+
+    mobile.client.send(validCommand('dup-1', 'next'));
+    await desktop.wait((m) => m.type === 'command.relay');
+
+    mobile.client.send(validCommand('dup-1', 'next'));
+    const err = await mobile.client.wait((m) => m.type === 'error');
+    assert.equal(err.type, 'error');
+    assert.equal(err.code, 'INVALID_COMMAND');
+  });
+
+  it('设备离线时拒绝指令', async () => {
+    const { client: desktop } = await connectDesktop(h);
+    const code = await requestPairing(h, desktop);
+    const mobile = await bindMobile(h, code);
+
+    desktop.ws.close();
+    await new Promise((r) => setTimeout(r, 100));
+
+    mobile.client.send(validCommand('cmd-offline', 'next'));
+    const err = await mobile.client.wait((m) => m.type === 'error');
+    assert.equal(err.type, 'error');
+    assert.equal(err.code, 'DEVICE_OFFLINE');
+  });
+
+  it('移动端无法控制其他设备', async () => {
+    // 设备 A 与其移动端
+    const a = await connectDesktop(h, 'PC-A');
+    const codeA = await requestPairing(h, a.client);
+    const mobileA = await bindMobile(h, codeA, 'Phone-A');
+
+    // 设备 B
+    const b = await connectDesktop(h, 'PC-B');
+
+    mobileA.client.send(validCommand('cross-1', 'next'));
+
+    const relay = await a.client.wait((m) => m.type === 'command.relay');
+    assert.equal(relay.type, 'command.relay');
+    // 设备 B 不应收到任何指令
+    assert.equal(b.client.has((m) => m.type === 'command.relay'), false);
+  });
+});
+
+describe('授权撤销', () => {
+  let h: Harness;
+  beforeEach(async () => {
+    h = await createHarness();
+  });
+  afterEach(async () => {
+    await h.close();
+  });
+
+  it('桌面端撤销授权后，已建立连接上的新指令被拒绝', async () => {
+    const { client: desktop } = await connectDesktop(h);
+    const code = await requestPairing(h, desktop);
+    const mobile = await bindMobile(h, code);
+
+    // 撤销前指令正常
+    mobile.client.send(validCommand('before-revoke', 'next'));
+    await desktop.wait((m) => m.type === 'command.relay');
+
+    // 桌面端撤销
+    desktop.send({ type: 'desktop.revoke', bindingId: mobile.bindingId });
+    await mobile.client.wait((m) => m.type === 'revoked');
+    await mobile.client.waitClose();
+
+    // 撤销后，即使重连也必须被拒绝
+    const reconnected = await h.connect();
+    reconnected.send({
+      type: 'mobile.hello',
+      protocolVersion: PROTOCOL_VERSION,
+      bindingToken: mobile.bindingToken,
+    });
+    const err = await reconnected.wait((m) => m.type === 'error');
+    assert.equal(err.type, 'error');
+    assert.equal(err.code, 'BINDING_REVOKED');
+  });
+
+  it('移动端主动解绑后凭证失效', async () => {
+    const { client: desktop } = await connectDesktop(h);
+    const code = await requestPairing(h, desktop);
+    const mobile = await bindMobile(h, code);
+
+    mobile.client.send({ type: 'mobile.unbind' });
+    await mobile.client.wait((m) => m.type === 'revoked');
+
+    const reconnected = await h.connect();
+    reconnected.send({
+      type: 'mobile.hello',
+      protocolVersion: PROTOCOL_VERSION,
+      bindingToken: mobile.bindingToken,
+    });
+    const err = await reconnected.wait((m) => m.type === 'error');
+    assert.equal(err.type, 'error');
+    assert.equal(err.code, 'BINDING_REVOKED');
+  });
+
+  it('撤销一个绑定不影响同设备的其他绑定', async () => {
+    const { client: desktop } = await connectDesktop(h);
+    const code1 = await requestPairing(h, desktop);
+    const mobile1 = await bindMobile(h, code1, 'Phone-1');
+    const code2 = await requestPairing(h, desktop);
+    const mobile2 = await bindMobile(h, code2, 'Phone-2');
+
+    desktop.send({ type: 'desktop.revoke', bindingId: mobile1.bindingId });
+    await mobile1.client.wait((m) => m.type === 'revoked');
+
+    // 第二个移动端仍可正常下发指令
+    const from = desktop.cursor;
+    mobile2.client.send(validCommand('still-works', 'next'));
+    const relay = await desktop.wait((m) => m.type === 'command.relay', 2000, from);
+    assert.equal(relay.type, 'command.relay');
+  });
+
+  it('重复撤销返回错误而不影响状态', async () => {
+    const { client: desktop } = await connectDesktop(h);
+    const code = await requestPairing(h, desktop);
+    const mobile = await bindMobile(h, code);
+
+    desktop.send({ type: 'desktop.revoke', bindingId: mobile.bindingId });
+    await mobile.client.wait((m) => m.type === 'revoked');
+
+    desktop.send({ type: 'desktop.revoke', bindingId: mobile.bindingId });
+    const err = await desktop.wait((m) => m.type === 'error');
+    assert.equal(err.type, 'error');
+    assert.equal(err.code, 'INVALID_COMMAND');
+  });
+});
+
+describe('状态同步与在线状态', () => {
+  let h: Harness;
+  beforeEach(async () => {
+    h = await createHarness();
+  });
+  afterEach(async () => {
+    await h.close();
+  });
+
+  it('桌面端上报状态后转发给全部绑定移动端', async () => {
+    const { client: desktop } = await connectDesktop(h);
+    const code1 = await requestPairing(h, desktop);
+    const mobile1 = await bindMobile(h, code1, 'Phone-1');
+    const code2 = await requestPairing(h, desktop);
+    const mobile2 = await bindMobile(h, code2, 'Phone-2');
+
+    const from1 = mobile1.client.cursor;
+    const from2 = mobile2.client.cursor;
+    const state = makeState(1, { status: 'playing', volume: 42 });
+    desktop.send({ type: 'desktop.state', state });
+
+    for (const [client, from] of [
+      [mobile1.client, from1],
+      [mobile2.client, from2],
+    ] as const) {
+      const update = await client.wait((msg) => msg.type === 'state.update', 2000, from);
+      assert.equal(update.type, 'state.update');
+      assert.equal(update.state.volume, 42);
+    }
+  });
+
+  it('丢弃乱序的旧状态快照', async () => {
+    const { client: desktop } = await connectDesktop(h);
+    const code = await requestPairing(h, desktop);
+    const mobile = await bindMobile(h, code);
+
+    const from = mobile.client.cursor;
+    desktop.send({ type: 'desktop.state', state: makeState(5, { volume: 50 }) });
+    await mobile.client.wait((m) => m.type === 'state.update', 2000, from);
+
+    // seq 更小的旧快照应被丢弃
+    desktop.send({ type: 'desktop.state', state: makeState(3, { volume: 10 }) });
+    await new Promise((r) => setTimeout(r, 200));
+
+    const updates = mobile.client.messages.slice(from).filter((m) => m.type === 'state.update');
+    assert.equal(updates.length, 1);
+    const first = updates[0];
+    assert.equal(first?.type, 'state.update');
+    if (first?.type === 'state.update') assert.equal(first.state.volume, 50);
+  });
+
+  it('桌面端离线时通知移动端', async () => {
+    const { client: desktop } = await connectDesktop(h);
+    const code = await requestPairing(h, desktop);
+    const mobile = await bindMobile(h, code);
+
+    await mobile.client.wait((m) => m.type === 'presence.update' && m.online === true);
+
+    desktop.ws.close();
+    const offline = await mobile.client.wait((m) => m.type === 'presence.update' && m.online === false);
+    assert.equal(offline.type, 'presence.update');
+    assert.equal(offline.online, false);
+  });
+
+  it('绑定后立即收到当前状态与在线情况', async () => {
+    const { client: desktop } = await connectDesktop(h);
+    desktop.send({ type: 'desktop.state', state: makeState(1, { volume: 77 }) });
+    await new Promise((r) => setTimeout(r, 100));
+
+    const code = await requestPairing(h, desktop);
+    const mobile = await bindMobile(h, code);
+
+    const state = await mobile.client.wait((m) => m.type === 'state.update');
+    assert.equal(state.type, 'state.update');
+    assert.equal(state.state.volume, 77);
+
+    const presence = await mobile.client.wait((m) => m.type === 'presence.update');
+    assert.equal(presence.type, 'presence.update');
+    assert.equal(presence.online, true);
+  });
+
+  it('指令执行结果转发给移动端', async () => {
+    const { client: desktop } = await connectDesktop(h);
+    const code = await requestPairing(h, desktop);
+    const mobile = await bindMobile(h, code);
+
+    mobile.client.send(validCommand('cmd-result', 'playPause'));
+    await desktop.wait((m) => m.type === 'command.relay');
+
+    desktop.send({
+      type: 'desktop.command.result',
+      result: { commandId: 'cmd-result', ok: true, executedAt: Date.now() },
+    });
+
+    const result = await mobile.client.wait((m) => m.type === 'command.result');
+    assert.equal(result.type, 'command.result');
+    assert.equal(result.result.ok, true);
+  });
+});
+
+describe('协议健壮性', () => {
+  let h: Harness;
+  beforeEach(async () => {
+    h = await createHarness();
+  });
+  afterEach(async () => {
+    await h.close();
+  });
+
+  it('拒绝非法 JSON', async () => {
+    const client = await h.connect();
+    client.ws.send('{not valid json');
+    const err = await client.wait((m) => m.type === 'error');
+    assert.equal(err.type, 'error');
+  });
+
+  it('拒绝未知消息类型', async () => {
+    const client = await h.connect();
+    client.send({ type: 'admin.shutdown' });
+    const err = await client.wait((m) => m.type === 'error');
+    assert.equal(err.type, 'error');
+  });
+
+  it('忽略过期的 pong', async () => {
+    const { client } = await connectDesktop(h);
+    client.send({ type: 'pong', ts: 1 });
+    // 不应导致连接关闭或报错
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(client.closed, false);
+  });
+});

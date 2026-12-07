@@ -1,0 +1,230 @@
+/**
+ * 服务端入口：HTTP 接口 + WebSocket 升级。
+ *
+ * HTTP 接口：
+ * - POST /api/device/register  桌面端首次安装时注册设备，返回长期凭证
+ * - GET  /api/cover/:id        读取封面（内容寻址，可长期缓存）
+ * - GET  /api/health           健康检查
+ *
+ * WebSocket：
+ * - GET /ws  升级为 WebSocket，由 Hub 接管
+ *
+ * 安全约定：
+ * - 不提供任何任意命令执行接口。
+ * - 设备注册接口仅在未启用令牌保护时可用（默认开发模式），生产环境必须设置
+ *   NMRC_REGISTRATION_TOKEN，否则拒绝注册。
+ */
+
+import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
+import { randomUUID } from 'node:crypto';
+
+import { WebSocketServer } from 'ws';
+
+import { WS_SUBPROTOCOL } from '@nmrc/protocol';
+
+import { Hub } from './hub.js';
+import { Store } from './store.js';
+
+export interface ServerConfig {
+  port: number;
+  host: string;
+  dbPath: string;
+  /** 扫码后移动端打开的基础 URL。 */
+  publicBaseUrl: string;
+  /** 设备注册令牌。为空时拒绝注册（生产环境必须配置）。 */
+  registrationToken: string | null;
+  /** 封面缓存条数上限。 */
+  coverCacheSize: number;
+}
+
+export function loadConfig(): ServerConfig {
+  const port = Number.parseInt(process.env['NMRC_PORT'] ?? '8787', 10);
+  const host = process.env['NMRC_HOST'] ?? '127.0.0.1';
+  const publicBaseUrl = process.env['NMRC_PUBLIC_BASE_URL'] ?? `http://localhost:${port}`;
+  const registrationToken = process.env['NMRC_REGISTRATION_TOKEN'] ?? null;
+
+  return {
+    port,
+    host,
+    dbPath: process.env['NMRC_DB_PATH'] ?? './data/nmrc.sqlite',
+    publicBaseUrl,
+    registrationToken,
+    coverCacheSize: Number.parseInt(process.env['NMRC_COVER_CACHE'] ?? '200', 10),
+  };
+}
+
+const MAX_BODY_BYTES = 8 * 1024;
+
+function sendJson(res: ServerResponse, status: number, body: unknown): void {
+  const payload = JSON.stringify(body);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': Buffer.byteLength(payload),
+    'X-Content-Type-Options': 'nosniff',
+    'Cache-Control': 'no-store',
+  });
+  res.end(payload);
+}
+
+/** 读取并限制请求体大小。 */
+async function readBody(req: IncomingMessage): Promise<string | null> {
+  return new Promise((resolve) => {
+    let size = 0;
+    const chunks: Buffer[] = [];
+    req.on('data', (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > MAX_BODY_BYTES) {
+        resolve(null);
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', () => resolve(null));
+  });
+}
+
+export interface StartedServer {
+  hub: Hub;
+  store: Store;
+  port: number;
+  close: () => Promise<void>;
+}
+
+export async function startServer(config: ServerConfig): Promise<StartedServer> {
+  const store = new Store(config.dbPath);
+  const hub = new Hub({ store, publicBaseUrl: config.publicBaseUrl });
+
+  const server = createServer((req, res) => {
+    void handleHttp(req, res).catch(() => {
+      if (!res.headersSent) sendJson(res, 500, { error: 'INTERNAL_ERROR' });
+    });
+  });
+
+  async function handleHttp(req: IncomingMessage, res: ServerResponse): Promise<void> {
+    const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
+    const path = url.pathname;
+
+    if (req.method === 'GET' && path === '/api/health') {
+      sendJson(res, 200, { ok: true, time: Date.now() });
+      return;
+    }
+
+    if (req.method === 'POST' && path === '/api/device/register') {
+      if (!config.registrationToken) {
+        // 未配置注册令牌时拒绝注册，避免任意方创建设备
+        sendJson(res, 403, { error: 'REGISTRATION_DISABLED' });
+        return;
+      }
+      const auth = req.headers.authorization ?? '';
+      const expected = `Bearer ${config.registrationToken}`;
+      if (auth !== expected) {
+        sendJson(res, 401, { error: 'UNAUTHORIZED' });
+        return;
+      }
+
+      const raw = await readBody(req);
+      if (raw === null) {
+        sendJson(res, 413, { error: 'BODY_TOO_LARGE' });
+        return;
+      }
+      let deviceName = 'Windows 电脑';
+      try {
+        const parsed = JSON.parse(raw) as { deviceName?: unknown };
+        if (typeof parsed.deviceName === 'string' && parsed.deviceName.length <= 64) {
+          deviceName = parsed.deviceName;
+        }
+      } catch {
+        sendJson(res, 400, { error: 'INVALID_BODY' });
+        return;
+      }
+
+      const credentials = hub.registerDevice(deviceName);
+      sendJson(res, 201, credentials);
+      return;
+    }
+
+    const coverMatch = /^\/api\/cover\/([A-Za-z0-9_-]{1,128})$/.exec(path);
+    if (req.method === 'GET' && coverMatch) {
+      const cover = store.getCover(coverMatch[1]!);
+      if (!cover) {
+        sendJson(res, 404, { error: 'NOT_FOUND' });
+        return;
+      }
+      res.writeHead(200, {
+        'Content-Type': cover.mimeType,
+        'Content-Length': cover.data.length,
+        // 内容寻址：同一 ID 永不改变内容，可长期缓存
+        'Cache-Control': 'public, max-age=31536000, immutable',
+        'X-Content-Type-Options': 'nosniff',
+      });
+      res.end(cover.data);
+      return;
+    }
+
+    sendJson(res, 404, { error: 'NOT_FOUND' });
+  }
+
+  const wss = new WebSocketServer({
+    noServer: true,
+    maxPayload: 256 * 1024,
+    handleProtocols: (protocols) => (protocols.has(WS_SUBPROTOCOL) ? WS_SUBPROTOCOL : false),
+  });
+
+  server.on('upgrade', (req, socket, head) => {
+    const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
+    if (url.pathname !== '/ws') {
+      socket.destroy();
+      return;
+    }
+    wss.handleUpgrade(req, socket, head, (ws) => {
+      hub.attach(ws);
+    });
+  });
+
+  await new Promise<void>((resolve) => {
+    server.listen(config.port, config.host, () => resolve());
+  });
+
+  const address = server.address();
+  const actualPort = typeof address === 'object' && address !== null ? address.port : config.port;
+
+  const coverPruneTimer = setInterval(() => {
+    store.pruneCovers(config.coverCacheSize);
+  }, 10 * 60_000);
+  coverPruneTimer.unref?.();
+
+  return {
+    hub,
+    store,
+    port: actualPort,
+    close: async () => {
+      clearInterval(coverPruneTimer);
+      hub.shutdown();
+      wss.close();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      store.close();
+    },
+  };
+}
+
+// 直接运行时启动服务
+const isMain = process.argv[1] !== undefined && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/'));
+if (isMain) {
+  const config = loadConfig();
+  startServer(config)
+    .then((started) => {
+      process.stdout.write(
+        `NMRC server listening on http://${config.host}:${started.port}\n` +
+          `Public base URL: ${config.publicBaseUrl}\n` +
+          `Registration: ${config.registrationToken ? 'enabled' : 'DISABLED (set NMRC_REGISTRATION_TOKEN)'}\n`,
+      );
+    })
+    .catch((err: unknown) => {
+      process.stderr.write(`Failed to start server: ${String(err)}\n`);
+      process.exitCode = 1;
+    });
+}
+
+export { randomUUID };

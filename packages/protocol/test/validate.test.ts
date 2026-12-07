@@ -6,7 +6,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { PROTOCOL_VERSION } from '../src/index.js';
+import { PROTOCOL_VERSION } from '../src/types.js';
 import { parseClientMessage, validateCommand, validatePlaybackState } from '../src/validate.js';
 
 const validState = {

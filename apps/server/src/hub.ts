@@ -1,0 +1,618 @@
+/**
+ * 连接中枢：管理 WebSocket 连接、鉴权、指令转发与状态同步。
+ *
+ * 安全要点：
+ * - 未完成鉴权的连接不得下发任何指令，也不得接收状态。
+ * - 每个连接绑定唯一身份（设备或绑定关系），跨设备指令一律拒绝。
+ * - 解绑后立即拒绝该终端的新指令，包括来自解绑前已建立连接的指令。
+ * - 指令时间戳过旧即拒绝（防重放），并对每个绑定做频率限制。
+ */
+
+import { randomUUID } from 'node:crypto';
+import type { WebSocket } from 'ws';
+
+import {
+  COMMAND_MAX_AGE_MS,
+  HEARTBEAT_INTERVAL_MS,
+  PAIRING_TTL_MS,
+  WS_SUBPROTOCOL,
+  parseClientMessage,
+  type BindingInfo,
+  type ClientMessage,
+  type Command,
+  type CommandResult,
+  type ErrorCode,
+  type PlaybackState,
+  type ServerMessage,
+} from '@nmrc/protocol';
+
+import {
+  generateId,
+  generatePairingCode,
+  generateToken,
+  hashToken,
+  safeEqualHex,
+} from './security/tokens.js';
+import type { Store } from './store.js';
+
+/** 连接身份。 */
+type Identity =
+  | { kind: 'desktop'; deviceId: string }
+  | { kind: 'mobile'; deviceId: string; bindingId: string };
+
+interface Connection {
+  ws: WebSocket;
+  /** 未鉴权时为 null。 */
+  identity: Identity | null;
+  /** 最近一次收到任意消息的时间，用于心跳超时判定。 */
+  lastMessageAt: number;
+  /** 最近一次心跳未响应的时间。 */
+  awaitingPongSince: number | null;
+}
+
+export interface HubOptions {
+  store: Store;
+  /** 扫码后打开的移动端基础 URL，用于拼装绑定链接。 */
+  publicBaseUrl: string;
+  /** 时钟函数，测试时可注入。 */
+  now?: () => number;
+  /** 单个绑定每秒允许的指令数。 */
+  commandsPerSecond?: number;
+}
+
+/** 频率限制窗口内允许的突发量。 */
+const RATE_BURST = 20;
+
+export class Hub {
+  private readonly store: Store;
+  private readonly publicBaseUrl: string;
+  private readonly now: () => number;
+  private readonly ratePerSecond: number;
+
+  private readonly connections = new Set<Connection>();
+  /** deviceId → 桌面端连接。同一设备仅保留最新一条连接。 */
+  private readonly desktops = new Map<string, Connection>();
+  /** bindingId → 移动端连接。 */
+  private readonly mobiles = new Map<string, Connection>();
+  /** deviceId → 最近一次上报的播放状态。 */
+  private readonly states = new Map<string, PlaybackState>();
+  /** bindingId → 令牌桶剩余额度与上次补充时间。 */
+  private readonly rateBuckets = new Map<string, { tokens: number; updatedAt: number }>();
+  /** 已被消费的 commandId，用于去重。 */
+  private readonly seenCommands = new Map<string, number>();
+
+  private heartbeatTimer: NodeJS.Timeout | null = null;
+
+  constructor(options: HubOptions) {
+    this.store = options.store;
+    this.publicBaseUrl = options.publicBaseUrl.replace(/\/+$/, '');
+    this.now = options.now ?? (() => Date.now());
+    this.ratePerSecond = options.commandsPerSecond ?? 10;
+    this.startHeartbeat();
+  }
+
+  // -------------------------------------------------------------------------
+  // 连接生命周期
+  // -------------------------------------------------------------------------
+
+  /** 接管一条新连接。 */
+  attach(ws: WebSocket): void {
+    const conn: Connection = {
+      ws,
+      identity: null,
+      lastMessageAt: this.now(),
+      awaitingPongSince: null,
+    };
+    this.connections.add(conn);
+
+    ws.on('message', (data, isBinary) => {
+      if (isBinary) {
+        this.sendError(conn, 'INVALID_COMMAND', '不支持二进制消息', false);
+        return;
+      }
+      conn.lastMessageAt = this.now();
+      this.handleMessage(conn, data.toString());
+    });
+
+    ws.on('close', () => this.detach(conn));
+    ws.on('error', () => this.detach(conn));
+  }
+
+  private detach(conn: Connection): void {
+    if (!this.connections.delete(conn)) return;
+    this.cleanupIdentity(conn);
+  }
+
+  /** 连接断开时清理其身份映射并通知在线状态变化。 */
+  private cleanupIdentity(conn: Connection): void {
+    const identity = conn.identity;
+    if (!identity) return;
+
+    if (identity.kind === 'desktop') {
+      if (this.desktops.get(identity.deviceId) === conn) {
+        this.desktops.delete(identity.deviceId);
+        this.broadcastPresence(identity.deviceId, false);
+      }
+      return;
+    }
+
+    if (this.mobiles.get(identity.bindingId) === conn) {
+      this.mobiles.delete(identity.bindingId);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 消息分发
+  // -------------------------------------------------------------------------
+
+  private handleMessage(conn: Connection, text: string): void {
+    const parsed = parseClientMessage(text);
+    if (!parsed.ok) {
+      this.sendError(conn, 'INVALID_COMMAND', parsed.reason, false);
+      return;
+    }
+
+    const msg = parsed.value;
+
+    if (msg.type === 'pong') {
+      conn.awaitingPongSince = null;
+      return;
+    }
+
+    if (msg.type === 'mobile.bind') {
+      this.handleMobileBind(conn, msg);
+      return;
+    }
+
+    // 握手消息可由未鉴权连接发起
+    if (msg.type === 'desktop.hello') {
+      if (conn.identity) {
+        this.sendError(conn, 'INVALID_COMMAND', '重复握手', false);
+        return;
+      }
+      this.handleDesktopHello(conn, msg);
+      return;
+    }
+
+    if (msg.type === 'mobile.hello') {
+      if (conn.identity) {
+        this.sendError(conn, 'INVALID_COMMAND', '重复握手', false);
+        return;
+      }
+      this.handleMobileHello(conn, msg);
+      return;
+    }
+
+    // 其余消息一律要求已完成鉴权
+    if (!conn.identity) {
+      this.sendError(conn, 'NOT_AUTHENTICATED', '请先完成握手', true);
+      return;
+    }
+
+    switch (msg.type) {
+      case 'desktop.pair.request':
+        this.handlePairRequest(conn);
+        return;
+      case 'desktop.state':
+        this.handleStateReport(conn, msg.state);
+        return;
+      case 'desktop.command.result':
+        this.handleCommandResult(conn, msg.result);
+        return;
+      case 'desktop.revoke':
+        this.handleDesktopRevoke(conn, msg.bindingId);
+        return;
+      case 'mobile.command':
+        this.handleMobileCommand(conn, msg.command);
+        return;
+      case 'mobile.unbind':
+        this.handleMobileUnbind(conn);
+        return;
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 桌面端
+  // -------------------------------------------------------------------------
+
+  private handleDesktopHello(conn: Connection, msg: Extract<ClientMessage, { type: 'desktop.hello' }>): void {
+    const storedHash = this.store.getDeviceTokenHash(msg.deviceId);
+    if (!storedHash) {
+      this.sendError(conn, 'INVALID_TOKEN', '设备未注册', true);
+      return;
+    }
+    if (!safeEqualHex(storedHash, hashToken(msg.deviceToken))) {
+      this.sendError(conn, 'INVALID_TOKEN', '设备凭证无效', true);
+      return;
+    }
+
+    this.store.updateDeviceName(msg.deviceId, msg.deviceName);
+    this.store.touchDevice(msg.deviceId, this.now());
+
+    // 同一设备的旧连接被新连接顶替
+    const existing = this.desktops.get(msg.deviceId);
+    if (existing && existing !== conn) {
+      existing.identity = null;
+      this.sendError(existing, 'INVALID_TOKEN', '该设备已在别处登录', true);
+      existing.ws.close(4001, 'superseded');
+    }
+
+    conn.identity = { kind: 'desktop', deviceId: msg.deviceId };
+    this.desktops.set(msg.deviceId, conn);
+
+    this.send(conn, {
+      type: 'hello.ack',
+      role: 'desktop',
+      serverTime: this.now(),
+      heartbeatIntervalMs: HEARTBEAT_INTERVAL_MS,
+    });
+    this.broadcastPresence(msg.deviceId, true);
+  }
+
+  private handlePairRequest(conn: Connection): void {
+    const identity = conn.identity;
+    if (identity?.kind !== 'desktop') {
+      this.sendError(conn, 'NOT_AUTHENTICATED', '仅桌面端可申请绑定凭证', true);
+      return;
+    }
+
+    const now = this.now();
+    // 旧凭证立即失效，避免同一设备存在多个可用二维码
+    this.store.invalidatePairingsForDevice(identity.deviceId, now);
+    this.store.purgeExpiredPairings(now);
+
+    const code = generatePairingCode();
+    const expiresAt = now + PAIRING_TTL_MS;
+    this.store.createPairing(hashToken(code), identity.deviceId, expiresAt);
+
+    this.send(conn, {
+      type: 'pair.offer',
+      pairingCode: code,
+      pairingUrl: `${this.publicBaseUrl}/?pair=${encodeURIComponent(code)}`,
+      expiresAt,
+    });
+  }
+
+  private handleStateReport(conn: Connection, state: PlaybackState): void {
+    const identity = conn.identity;
+    if (identity?.kind !== 'desktop') {
+      this.sendError(conn, 'NOT_AUTHENTICATED', '仅桌面端可上报状态', true);
+      return;
+    }
+
+    const previous = this.states.get(identity.deviceId);
+    // 丢弃乱序到达的旧快照
+    if (previous && state.seq <= previous.seq) return;
+
+    this.states.set(identity.deviceId, state);
+    this.store.touchDevice(identity.deviceId, this.now());
+
+    for (const [bindingId, mobile] of this.mobiles) {
+      if (mobile.identity?.kind !== 'mobile') continue;
+      if (mobile.identity.deviceId !== identity.deviceId) continue;
+      if (!this.isBindingActive(bindingId)) continue;
+      this.send(mobile, { type: 'state.update', state });
+    }
+  }
+
+  private handleCommandResult(conn: Connection, result: CommandResult): void {
+    const identity = conn.identity;
+    if (identity?.kind !== 'desktop') return;
+
+    for (const mobile of this.mobiles.values()) {
+      if (mobile.identity?.kind !== 'mobile') continue;
+      if (mobile.identity.deviceId !== identity.deviceId) continue;
+      this.send(mobile, { type: 'command.result', result });
+    }
+  }
+
+  private handleDesktopRevoke(conn: Connection, bindingId: string): void {
+    const identity = conn.identity;
+    if (identity?.kind !== 'desktop') {
+      this.sendError(conn, 'NOT_AUTHENTICATED', '仅桌面端可撤销授权', true);
+      return;
+    }
+
+    const revoked = this.store.revokeBinding(bindingId, identity.deviceId, this.now());
+    if (!revoked) {
+      this.sendError(conn, 'INVALID_COMMAND', '绑定不存在或已撤销', false);
+      return;
+    }
+
+    this.terminateBinding(bindingId, '授权已被电脑端撤销');
+  }
+
+  // -------------------------------------------------------------------------
+  // 移动端
+  // -------------------------------------------------------------------------
+
+  private handleMobileBind(conn: Connection, msg: Extract<ClientMessage, { type: 'mobile.bind' }>): void {
+    if (conn.identity) {
+      this.sendError(conn, 'INVALID_COMMAND', '已鉴权连接不可重新绑定', false);
+      return;
+    }
+
+    const now = this.now();
+    const codeHash = hashToken(msg.pairingCode);
+    const pairing = this.store.getPairing(codeHash);
+
+    if (!pairing) {
+      this.sendError(conn, 'INVALID_TOKEN', '绑定凭证无效', true);
+      return;
+    }
+    if (pairing.consumedAt !== null) {
+      this.sendError(conn, 'PAIRING_CONSUMED', '绑定凭证已被使用', true);
+      return;
+    }
+    if (pairing.expiresAt <= now) {
+      this.sendError(conn, 'PAIRING_EXPIRED', '绑定凭证已过期', true);
+      return;
+    }
+
+    // 原子消费，确保同一凭证仅能被成功使用一次
+    if (!this.store.consumePairing(codeHash, now)) {
+      this.sendError(conn, 'PAIRING_CONSUMED', '绑定凭证已被使用', true);
+      return;
+    }
+
+    const bindingId = generateId('bnd');
+    const bindingToken = generateToken();
+    this.store.createBinding(bindingId, pairing.deviceId, bindingToken, msg.clientName, now);
+
+    conn.identity = { kind: 'mobile', deviceId: pairing.deviceId, bindingId };
+    this.mobiles.set(bindingId, conn);
+    this.store.touchBinding(bindingId, now);
+
+    const device = this.store.getDevice(pairing.deviceId);
+
+    this.send(conn, {
+      type: 'bind.success',
+      bindingToken,
+      bindingId,
+      deviceId: pairing.deviceId,
+      deviceName: device?.name ?? '未知设备',
+    });
+    this.send(conn, {
+      type: 'hello.ack',
+      role: 'mobile',
+      serverTime: now,
+      heartbeatIntervalMs: HEARTBEAT_INTERVAL_MS,
+    });
+
+    // 立即同步当前状态与在线情况
+    const state = this.states.get(pairing.deviceId);
+    if (state) this.send(conn, { type: 'state.update', state });
+    this.send(conn, {
+      type: 'presence.update',
+      deviceId: pairing.deviceId,
+      online: this.desktops.has(pairing.deviceId),
+    });
+  }
+
+  private handleMobileHello(conn: Connection, msg: Extract<ClientMessage, { type: 'mobile.hello' }>): void {
+    if (conn.identity) {
+      this.sendError(conn, 'INVALID_COMMAND', '重复握手', false);
+      return;
+    }
+
+    const binding = this.store.getBindingByTokenHash(hashToken(msg.bindingToken));
+    if (!binding) {
+      this.sendError(conn, 'INVALID_TOKEN', '绑定凭证无效', true);
+      return;
+    }
+    if (binding.revokedAt !== null) {
+      this.sendError(conn, 'BINDING_REVOKED', '授权已被撤销', true);
+      return;
+    }
+
+    const now = this.now();
+
+    // 同一绑定的旧连接被顶替
+    const existing = this.mobiles.get(binding.id);
+    if (existing && existing !== conn) {
+      existing.identity = null;
+      this.sendError(existing, 'INVALID_TOKEN', '该授权已在别处登录', true);
+      existing.ws.close(4001, 'superseded');
+    }
+
+    conn.identity = { kind: 'mobile', deviceId: binding.deviceId, bindingId: binding.id };
+    this.mobiles.set(binding.id, conn);
+    this.store.touchBinding(binding.id, now);
+
+    this.send(conn, {
+      type: 'hello.ack',
+      role: 'mobile',
+      serverTime: now,
+      heartbeatIntervalMs: HEARTBEAT_INTERVAL_MS,
+    });
+
+    const state = this.states.get(binding.deviceId);
+    if (state) this.send(conn, { type: 'state.update', state });
+    this.send(conn, {
+      type: 'presence.update',
+      deviceId: binding.deviceId,
+      online: this.desktops.has(binding.deviceId),
+    });
+  }
+
+  private handleMobileCommand(conn: Connection, command: Command): void {
+    const identity = conn.identity;
+    if (identity?.kind !== 'mobile') {
+      this.sendError(conn, 'NOT_AUTHENTICATED', '仅移动端可下发指令', true);
+      return;
+    }
+
+    const now = this.now();
+
+    // 关键安全边界：解绑后立即拒绝新指令，包括来自解绑前已建立连接的指令
+    if (!this.isBindingActive(identity.bindingId)) {
+      this.sendError(conn, 'BINDING_REVOKED', '授权已被撤销', true);
+      conn.ws.close(4003, 'revoked');
+      return;
+    }
+
+    // 防重放：拒绝过旧指令
+    if (now - command.issuedAt > COMMAND_MAX_AGE_MS || command.issuedAt - now > COMMAND_MAX_AGE_MS) {
+      this.sendError(conn, 'COMMAND_EXPIRED', '指令已过期', false);
+      return;
+    }
+
+    // 去重：同一 commandId 只转发一次
+    const dedupeKey = `${identity.bindingId}:${command.commandId}`;
+    if (this.seenCommands.has(dedupeKey)) {
+      this.sendError(conn, 'INVALID_COMMAND', '重复指令', false);
+      return;
+    }
+
+    if (!this.consumeRate(identity.bindingId, now)) {
+      this.sendError(conn, 'RATE_LIMITED', '操作过于频繁', false);
+      return;
+    }
+
+    const desktop = this.desktops.get(identity.deviceId);
+    if (!desktop) {
+      this.sendError(conn, 'DEVICE_OFFLINE', '电脑当前离线', false);
+      return;
+    }
+
+    this.seenCommands.set(dedupeKey, now);
+    this.store.touchBinding(identity.bindingId, now);
+
+    this.send(desktop, { type: 'command.relay', command });
+    this.send(conn, { type: 'command.dispatched', commandId: command.commandId });
+  }
+
+  private handleMobileUnbind(conn: Connection): void {
+    const identity = conn.identity;
+    if (identity?.kind !== 'mobile') return;
+
+    this.store.revokeBinding(identity.bindingId, identity.deviceId, this.now());
+    this.terminateBinding(identity.bindingId, '已解除绑定');
+  }
+
+  // -------------------------------------------------------------------------
+  // 辅助
+  // -------------------------------------------------------------------------
+
+  /** 绑定是否仍然有效（未被撤销）。 */
+  private isBindingActive(bindingId: string): boolean {
+    const binding = this.store.getBinding(bindingId);
+    return binding !== null && binding.revokedAt === null;
+  }
+
+  /** 终止某个绑定的连接并通知。 */
+  private terminateBinding(bindingId: string, reason: string): void {
+    this.rateBuckets.delete(bindingId);
+    const mobile = this.mobiles.get(bindingId);
+    if (mobile) {
+      this.send(mobile, { type: 'revoked', reason });
+      mobile.identity = null;
+      this.mobiles.delete(bindingId);
+      mobile.ws.close(4003, 'revoked');
+    }
+  }
+
+  /** 令牌桶频率限制。 */
+  private consumeRate(bindingId: string, now: number): boolean {
+    const bucket = this.rateBuckets.get(bindingId) ?? {
+      tokens: RATE_BURST,
+      updatedAt: now,
+    };
+    const elapsed = Math.max(0, now - bucket.updatedAt);
+    const refill = (elapsed / 1000) * this.ratePerSecond;
+    bucket.tokens = Math.min(RATE_BURST, bucket.tokens + refill);
+    bucket.updatedAt = now;
+
+    if (bucket.tokens < 1) {
+      this.rateBuckets.set(bindingId, bucket);
+      return false;
+    }
+
+    bucket.tokens -= 1;
+    this.rateBuckets.set(bindingId, bucket);
+    return true;
+  }
+
+  private broadcastPresence(deviceId: string, online: boolean): void {
+    for (const mobile of this.mobiles.values()) {
+      if (mobile.identity?.kind !== 'mobile') continue;
+      if (mobile.identity.deviceId !== deviceId) continue;
+      this.send(mobile, { type: 'presence.update', deviceId, online });
+    }
+  }
+
+  private send(conn: Connection, msg: ServerMessage): void {
+    if (conn.ws.readyState !== conn.ws.OPEN) return;
+    conn.ws.send(JSON.stringify(msg));
+  }
+
+  private sendError(conn: Connection, code: ErrorCode, message: string, fatal: boolean): void {
+    this.send(conn, { type: 'error', code, message, fatal });
+    if (fatal) conn.ws.close(4002, code);
+  }
+
+  // -------------------------------------------------------------------------
+  // 心跳与清理
+  // -------------------------------------------------------------------------
+
+  private startHeartbeat(): void {
+    this.heartbeatTimer = setInterval(() => {
+      const now = this.now();
+      for (const conn of this.connections) {
+        if (conn.ws.readyState !== conn.ws.OPEN) continue;
+
+        if (conn.awaitingPongSince !== null && now - conn.awaitingPongSince > HEARTBEAT_INTERVAL_MS) {
+          conn.ws.terminate();
+          this.detach(conn);
+          continue;
+        }
+        conn.awaitingPongSince = now;
+        this.send(conn, { type: 'ping', ts: now });
+      }
+
+      this.pruneSeenCommands(now);
+    }, HEARTBEAT_INTERVAL_MS);
+    this.heartbeatTimer.unref?.();
+  }
+
+  /** 清理过期的指令去重记录。 */
+  private pruneSeenCommands(now: number): void {
+    for (const [key, at] of this.seenCommands) {
+      if (now - at > COMMAND_MAX_AGE_MS * 2) this.seenCommands.delete(key);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // 设备注册（HTTP 接口调用）
+  // -------------------------------------------------------------------------
+
+  /** 注册新设备并返回明文凭证。仅在首次安装时调用一次。 */
+  registerDevice(deviceName: string): { deviceId: string; deviceToken: string } {
+    const deviceId = generateId('dev');
+    const deviceToken = generateToken();
+    this.store.createDevice(deviceId, deviceName, deviceToken, this.now());
+    return { deviceId, deviceToken };
+  }
+
+  /** 列出设备的绑定关系，供桌面端设备管理界面使用。 */
+  listBindings(deviceId: string): BindingInfo[] {
+    return this.store.listBindings(deviceId).map((b) => ({
+      bindingId: b.id,
+      clientName: b.clientName,
+      boundAt: b.boundAt,
+      lastSeenAt: b.lastSeenAt,
+      connected: this.mobiles.has(b.id),
+    }));
+  }
+
+  /** 停止心跳并关闭全部连接。 */
+  shutdown(): void {
+    if (this.heartbeatTimer) clearInterval(this.heartbeatTimer);
+    for (const conn of this.connections) conn.ws.terminate();
+    this.connections.clear();
+    this.desktops.clear();
+    this.mobiles.clear();
+  }
+}
+
+export { WS_SUBPROTOCOL };
