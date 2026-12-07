@@ -107,8 +107,11 @@ node apps/server/test/verify-real-client.mjs <绑定码>
 # 跨网验证（需先起隧道）
 node apps/server/test/verify-tunnel.mjs <隧道域名> <绑定码>
 
-# 稳定性测试（每项 N 次）
+# 稳定性测试（每项 N 次，经隧道）
 node apps/server/test/stability-test.mjs <隧道域名> <绑定码> 20
+
+# 稳定性测试（本机直连对照，隔离链路延迟）
+node apps/server/test/stability-test.mjs ws://127.0.0.1:8787/ws <绑定码> 20
 ```
 
 > **绑定码是一次性的**，每个脚本跑一次就要重新生成。有效期 5 分钟。
@@ -192,6 +195,8 @@ cloudflared tunnel --url http://127.0.0.1:8787 --protocol http2 --no-autoupdate
 | 能力降级 | 移动端确认无进度条、无播放模式按钮 |
 | 解绑后拒绝 | 返回 `BINDING_REVOKED` |
 | 路径穿越防护 | `/../../package.json` 返回 SPA index.html，未泄露文件 |
+| 20 次稳定性（本机直连） | 暂停 **15/20**（avg 660 ms）、切歌 **19/20**（avg 203 ms）、音量 **20/20**（avg 72 ms） |
+| 20 次稳定性（公网隧道） | 暂停 14/20、切歌 17/20、音量 15/20（LAX 边缘，未达标，详见 TESTING 1.3） |
 
 ---
 
@@ -201,7 +206,7 @@ cloudflared tunnel --url http://127.0.0.1:8787 --protocol http2 --no-autoupdate
 
 | # | 任务 | 说明 |
 | --- | --- | --- |
-| 1 | **20 次稳定性测试** | 每项至少 19 次在 1 秒内收到实机真实状态。小批量（3 次）已通过；20 次规模曾因隧道断连与凭证过期中断，**需在稳定网络下重跑** |
+| 1 | **20 次稳定性测试复测** | 本机已执行：暂停 15/20、切歌 19/20、音量 20/20，未达 ≥19/20。暂停耗时呈 45/650/1170 ms 三档，根因是网易云 SMTC 约每 600 ms 回写一次状态，非链路问题。复测前置条件：境内稳定中继（替代 quick tunnel） |
 | 2 | **真机浏览器验证** | iOS Safari / Android 浏览器、添加到主屏幕、微信内扫码引导 |
 | 3 | 手机蜂窝网真机跨网 | 当前跨网验证是脚本经公网域名访问，未用真实手机蜂窝网 |
 
@@ -233,6 +238,9 @@ cloudflared tunnel --url http://127.0.0.1:8787 --protocol http2 --no-autoupdate
 | 测试脚本 `wait` 未遵守起始位置 | 旧消息会命中新等待，导致取到过期基准；已统一修复 |
 | `expect` 闭包引用可变变量 | 回调执行时变量已更新，条件永不成立；改为捕获快照副本 |
 | 客户端只在状态**变化**时上报 | 静止时移动端拿不到基准，故新增 `mobile.state.request` |
+| 测试脚本不回应 `ping` | 服务端 25 s 心跳、50 s 未回 `pong` 即断开；长测必然断线，曾被误判为「隧道断连」。四个测试脚本已补 `pong` |
+| 暂停耗时三档离散（45/650/1170 ms） | 网易云约每 600 ms 才回写一次 SMTC 状态，属播放器限制；恢复播放方向约 1.57 s，暂停紧跟恢复时可达 2.6 s |
+| quick tunnel 不可用于验收 | 边缘节点在 LAX，RTT 300–400 ms；本轮 `/api/health` 3.26 s、WS 帧约 50 s 后丢失，并有 429 限流 |
 | 隧道 QUIC 断连 | 加 `--protocol http2` |
 
 ---
