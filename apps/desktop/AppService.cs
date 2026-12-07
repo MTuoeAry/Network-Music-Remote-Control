@@ -261,6 +261,10 @@ public sealed class AppService : IAsyncDisposable
                     // 移动端请求立即同步：读取真实状态并上报
                     await SyncCurrentStateAsync();
                     return;
+
+                case MessageTypes.BindingsList:
+                    HandleBindingsList(root);
+                    return;
             }
         }
         catch (Exception ex)
@@ -395,6 +399,8 @@ public sealed class AppService : IAsyncDisposable
     {
         if (_relay is null) return;
         await _relay.RequestPairingAsync();
+        // 生成二维码后刷新列表（新绑定可能已产生）
+        await _relay.RequestBindingsAsync();
     }
 
     /// <summary>撤销某个移动端授权。</summary>
@@ -402,14 +408,36 @@ public sealed class AppService : IAsyncDisposable
     {
         if (_relay is null) return;
         await _relay.RevokeBindingAsync(bindingId);
+        // 撤销后刷新列表以反映最新状态
+        await _relay.RequestBindingsAsync();
     }
 
     /// <summary>刷新已绑定设备列表。</summary>
     public void RefreshBindings()
     {
-        // 绑定列表由服务端维护；桌面端通过 HTTP 查询
-        // 当前版本先返回空列表，待服务端提供查询接口后补全
-        BindingsChanged?.Invoke(this, Array.Empty<BoundClient>());
+        _relay?.RequestBindingsAsync();
+    }
+
+    /// <summary>解析服务端返回的绑定列表并通知界面。</summary>
+    private void HandleBindingsList(JsonElement root)
+    {
+        if (!root.TryGetProperty("bindings", out var arr) || arr.ValueKind != JsonValueKind.Array)
+        {
+            BindingsChanged?.Invoke(this, Array.Empty<BoundClient>());
+            return;
+        }
+
+        var list = new List<BoundClient>();
+        foreach (var item in arr.EnumerateArray())
+        {
+            string bindingId = item.TryGetProperty("bindingId", out var idEl) ? idEl.GetString() ?? string.Empty : string.Empty;
+            string clientName = item.TryGetProperty("clientName", out var nameEl) ? nameEl.GetString() ?? string.Empty : string.Empty;
+            bool connected = item.TryGetProperty("connected", out var connEl) && connEl.GetBoolean();
+            if (bindingId.Length == 0) continue;
+            list.Add(new BoundClient(bindingId, clientName, connected));
+        }
+
+        BindingsChanged?.Invoke(this, list);
     }
 
     public async ValueTask DisposeAsync()

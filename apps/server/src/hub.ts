@@ -202,6 +202,9 @@ export class Hub {
       case 'desktop.revoke':
         this.handleDesktopRevoke(conn, msg.bindingId);
         return;
+      case 'desktop.bindings.list':
+        this.handleBindingsList(conn);
+        return;
       case 'desktop.cover':
         this.handleCoverUpload(conn, msg);
         return;
@@ -329,6 +332,23 @@ export class Hub {
     }
 
     this.terminateBinding(bindingId, '授权已被电脑端撤销');
+  }
+
+  /**
+   * 桌面端查询已绑定的移动端列表。
+   * 仅返回该设备自身的绑定，不跨设备。
+   */
+  private handleBindingsList(conn: Connection): void {
+    const identity = conn.identity;
+    if (identity?.kind !== 'desktop') {
+      this.sendError(conn, 'NOT_AUTHENTICATED', '仅桌面端可查询绑定列表', true);
+      return;
+    }
+
+    this.send(conn, {
+      type: 'bindings.list',
+      bindings: this.listBindings(identity.deviceId),
+    });
   }
 
   /**

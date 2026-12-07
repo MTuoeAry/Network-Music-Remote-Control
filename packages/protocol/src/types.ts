@@ -155,6 +155,11 @@ export interface DesktopRevoke {
   bindingId: string;
 }
 
+/** 桌面端查询已绑定的移动端列表。 */
+export interface DesktopBindingsList {
+  type: 'desktop.bindings.list';
+}
+
 /**
  * 桌面端上传封面图片。
  * 封面按内容寻址（coverId 为内容哈希），服务端去重存储。
@@ -217,6 +222,7 @@ export type ClientMessage =
   | DesktopStateReport
   | DesktopCommandResult
   | DesktopRevoke
+  | DesktopBindingsList
   | DesktopCoverUpload
   | MobileBind
   | MobileHello
@@ -302,6 +308,12 @@ export interface Revoked {
   reason: string;
 }
 
+/** 已绑定移动端列表，响应桌面端的查询。 */
+export interface BindingsList {
+  type: 'bindings.list';
+  bindings: BindingInfo[];
+}
+
 /** 心跳。 */
 export interface Ping {
   type: 'ping';
@@ -328,6 +340,7 @@ export type ServerMessage =
   | CommandResultMessage
   | PresenceUpdate
   | Revoked
+  | BindingsList
   | Ping
   | ErrorMessage;
 

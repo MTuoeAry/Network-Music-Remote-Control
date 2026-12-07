@@ -710,6 +710,100 @@ describe('状态同步与在线状态', () => {
   });
 });
 
+describe('绑定列表查询', () => {
+  let h: Harness;
+  beforeEach(async () => {
+    h = await createHarness();
+  });
+  afterEach(async () => {
+    await h.close();
+  });
+
+  it('桌面端查询返回已绑定移动端列表', async () => {
+    const { client: desktop } = await connectDesktop(h);
+    const code = await requestPairing(h, desktop);
+    await bindMobile(h, code, 'My-iPhone');
+
+    const from = desktop.cursor;
+    desktop.send({ type: 'desktop.bindings.list' });
+    const msg = await desktop.wait((m) => m.type === 'bindings.list', 2000, from);
+
+    assert.equal(msg.type, 'bindings.list');
+    if (msg.type !== 'bindings.list') return;
+    assert.equal(msg.bindings.length, 1);
+    const first = msg.bindings[0];
+    assert.equal(first?.clientName, 'My-iPhone');
+    assert.equal(first?.connected, true);
+    assert.ok(typeof first?.bindingId === 'string' && first.bindingId.length > 0);
+    assert.ok(typeof first?.boundAt === 'number');
+  });
+
+  it('无绑定时返回空列表', async () => {
+    const { client: desktop } = await connectDesktop(h);
+
+    const from = desktop.cursor;
+    desktop.send({ type: 'desktop.bindings.list' });
+    const msg = await desktop.wait((m) => m.type === 'bindings.list', 2000, from);
+
+    assert.equal(msg.type, 'bindings.list');
+    if (msg.type !== 'bindings.list') return;
+    assert.equal(msg.bindings.length, 0);
+  });
+
+  it('仅返回本设备的绑定，不跨设备泄露', async () => {
+    const { client: desktopA } = await connectDesktop(h);
+    const codeA = await requestPairing(h, desktopA);
+    await bindMobile(h, codeA, 'Phone-A');
+
+    const { client: desktopB } = await connectDesktop(h);
+    const from = desktopB.cursor;
+    desktopB.send({ type: 'desktop.bindings.list' });
+    const msg = await desktopB.wait((m) => m.type === 'bindings.list', 2000, from);
+
+    assert.equal(msg.type, 'bindings.list');
+    if (msg.type !== 'bindings.list') return;
+    assert.equal(msg.bindings.length, 0, '设备 B 不应看到设备 A 的绑定');
+  });
+
+  it('移动端不能查询绑定列表', async () => {
+    const { client: desktop } = await connectDesktop(h);
+    const code = await requestPairing(h, desktop);
+    const mobile = await bindMobile(h, code);
+
+    const from = mobile.client.cursor;
+    mobile.client.send({ type: 'desktop.bindings.list' });
+    const err = await mobile.client.wait((m) => m.type === 'error', 2000, from);
+
+    assert.equal(err.type, 'error');
+    if (err.type !== 'error') return;
+    assert.equal(err.code, 'NOT_AUTHENTICATED');
+  });
+
+  it('撤销后列表不再包含该绑定', async () => {
+    const { client: desktop } = await connectDesktop(h);
+    const code = await requestPairing(h, desktop);
+    const mobile = await bindMobile(h, code);
+
+    const listFrom = desktop.cursor;
+    desktop.send({ type: 'desktop.bindings.list' });
+    const before = await desktop.wait((m) => m.type === 'bindings.list', 2000, listFrom);
+    assert.equal(before.type, 'bindings.list');
+    if (before.type !== 'bindings.list') return;
+    const bindingId = before.bindings[0]?.bindingId;
+    assert.ok(bindingId);
+
+    desktop.send({ type: 'desktop.revoke', bindingId });
+    await mobile.client.wait((m) => m.type === 'revoked');
+
+    const from = desktop.cursor;
+    desktop.send({ type: 'desktop.bindings.list' });
+    const after = await desktop.wait((m) => m.type === 'bindings.list', 2000, from);
+    assert.equal(after.type, 'bindings.list');
+    if (after.type !== 'bindings.list') return;
+    assert.equal(after.bindings.length, 0);
+  });
+});
+
 describe('协议健壮性', () => {
   let h: Harness;
   beforeEach(async () => {
