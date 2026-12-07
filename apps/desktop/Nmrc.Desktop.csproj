@@ -1,0 +1,33 @@
+﻿<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <!-- 需要 Windows 10 1903+ 才能访问 SMTC（GlobalSystemMediaTransportControls） -->
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
+    <Nullable>enable</Nullable>
+    <!-- 关闭隐式 using：启用 WinForms 后其命名空间会与 WPF 冲突（Application/MessageBox/Brush 等） -->
+    <ImplicitUsings>disable</ImplicitUsings>
+    <UseWPF>true</UseWPF>
+    <!-- 系统托盘使用 WinForms NotifyIcon（WPF 无内置托盘控件） -->
+    <UseWindowsForms>true</UseWindowsForms>
+    <RootNamespace>Nmrc.Desktop</RootNamespace>
+    <AssemblyName>Nmrc.Desktop</AssemblyName>
+    <!-- 单文件发布，便于分发安装包 -->
+    <PublishSingleFile>true</PublishSingleFile>
+    <SelfContained>false</SelfContained>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- 高 DPI 由项目属性配置（WinForms 兼容方式），不在 manifest 中声明 -->
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Windows.Compatibility" Version="8.0.10" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="8.0.1" />
+    <PackageReference Include="QRCoder" Version="1.6.0" />
+    <PackageReference Include="System.Text.Json" Version="8.0.5" />
+  </ItemGroup>
+
+</Project>

@@ -1,0 +1,322 @@
+﻿<Window x:Class="Nmrc.Desktop.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+        xmlns:local="clr-namespace:Nmrc.Desktop"
+        mc:Ignorable="d"
+        Title="音乐遥控器"
+        Height="600" Width="880"
+        MinHeight="520" MinWidth="720"
+        Background="{StaticResource BrushBackground}"
+        WindowStartupLocation="CenterScreen"
+        TextOptions.TextFormattingMode="Ideal"
+        UseLayoutRounding="True">
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="200" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- 左侧导航 -->
+        <Border Grid.Column="0"
+                Background="{StaticResource BrushSurface}"
+                BorderBrush="{StaticResource BrushBorder}"
+                BorderThickness="0,0,1,0">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <!-- 品牌区 -->
+                <StackPanel Grid.Row="0" Margin="20,24,20,20">
+                    <TextBlock Text="音乐遥控器"
+                               Style="{StaticResource TextTitle}" />
+                    <TextBlock x:Name="DeviceNameText"
+                               Text="—"
+                               Style="{StaticResource TextCaption}"
+                               Margin="0,4,0,0"
+                               TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+
+                <!-- 导航项 -->
+                <StackPanel Grid.Row="1" Margin="12,0">
+                    <RadioButton x:Name="NavStatus"
+                                 Content="服务状态"
+                                 Style="{StaticResource NavItem}"
+                                 IsChecked="True"
+                                 Checked="OnNavChecked" />
+                    <RadioButton x:Name="NavDevices"
+                                 Content="设备管理"
+                                 Style="{StaticResource NavItem}"
+                                 Checked="OnNavChecked" />
+                    <RadioButton x:Name="NavSettings"
+                                 Content="设置"
+                                 Style="{StaticResource NavItem}"
+                                 Checked="OnNavChecked" />
+                </StackPanel>
+
+                <!-- 底部连接状态 -->
+                <Border Grid.Row="2" Margin="16,0,16,20">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <Ellipse x:Name="ConnDot"
+                                     Width="8" Height="8"
+                                     VerticalAlignment="Center"
+                                     Fill="{StaticResource BrushTextTertiary}" />
+                            <TextBlock x:Name="ConnText"
+                                       Text="未连接"
+                                       Style="{StaticResource TextCaption}"
+                                       Margin="8,0,0,0"
+                                       VerticalAlignment="Center" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- 右侧内容区 -->
+        <Grid Grid.Column="1" Margin="32,28,32,28">
+
+            <!-- ========== 服务状态 ========== -->
+            <ScrollViewer x:Name="PanelStatus" VerticalScrollBarVisibility="Auto">
+                <StackPanel>
+                    <TextBlock Text="服务状态" Style="{StaticResource TextTitle}" />
+
+                    <!-- 当前播放 -->
+                    <Border Style="{StaticResource Card}" Margin="0,20,0,0">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <Border x:Name="CoverBorder"
+                                    Grid.Column="0"
+                                    Width="96" Height="96"
+                                    CornerRadius="{StaticResource RadiusControl}"
+                                    Background="{StaticResource BrushSurfaceHighlight}">
+                                <TextBlock Text="♪"
+                                           FontSize="32"
+                                           Foreground="{StaticResource BrushTextTertiary}"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center" />
+                            </Border>
+
+                            <StackPanel Grid.Column="1" Margin="20,0,0,0" VerticalAlignment="Center">
+                                <TextBlock x:Name="TrackTitle"
+                                           Text="未在播放"
+                                           Style="{StaticResource TextTitle}"
+                                           TextTrimming="CharacterEllipsis" />
+                                <TextBlock x:Name="TrackArtist"
+                                           Text="—"
+                                           Style="{StaticResource TextBody}"
+                                           Margin="0,4,0,0"
+                                           TextTrimming="CharacterEllipsis" />
+                                <TextBlock x:Name="PlayerName"
+                                           Text="未检测到播放器"
+                                           Style="{StaticResource TextCaption}"
+                                           Margin="0,8,0,0" />
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- 运行状态 -->
+                    <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                        <StackPanel>
+                            <TextBlock Text="运行状态" Style="{StaticResource TextLabel}" />
+
+                            <Grid Margin="0,12,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="120" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
+                                </Grid.RowDefinitions>
+
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="网络连接" Style="{StaticResource TextCaption}" />
+                                <TextBlock x:Name="StatusNetwork" Grid.Row="0" Grid.Column="1" Text="—" Style="{StaticResource TextBody}" />
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="播放器" Style="{StaticResource TextCaption}" Margin="0,8,0,0" />
+                                <TextBlock x:Name="StatusPlayer" Grid.Row="1" Grid.Column="1" Text="—" Style="{StaticResource TextBody}" Margin="0,8,0,0" />
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="播放状态" Style="{StaticResource TextCaption}" Margin="0,8,0,0" />
+                                <TextBlock x:Name="StatusPlayback" Grid.Row="2" Grid.Column="1" Text="—" Style="{StaticResource TextBody}" Margin="0,8,0,0" />
+
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="系统音量" Style="{StaticResource TextCaption}" Margin="0,8,0,0" />
+                                <TextBlock x:Name="StatusVolume" Grid.Row="3" Grid.Column="1" Text="—" Style="{StaticResource TextBody}" Margin="0,8,0,0" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 能力说明：明确告知不支持项，避免用户困惑 -->
+                    <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                        <StackPanel>
+                            <TextBlock Text="当前播放器能力" Style="{StaticResource TextLabel}" />
+                            <TextBlock x:Name="CapabilitiesText"
+                                       Text="—"
+                                       Style="{StaticResource TextCaption}"
+                                       Margin="0,12,0,0"
+                                       TextWrapping="Wrap"
+                                       LineHeight="22" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ========== 设备管理 ========== -->
+            <ScrollViewer x:Name="PanelDevices" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                <StackPanel>
+                    <TextBlock Text="设备管理" Style="{StaticResource TextTitle}" />
+
+                    <!-- 绑定二维码 -->
+                    <Border Style="{StaticResource Card}" Margin="0,20,0,0">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Column="0"
+                                    Width="180" Height="180"
+                                    CornerRadius="{StaticResource RadiusControl}"
+                                    Background="#FFFFFF"
+                                    Padding="12">
+                                <Image x:Name="QrImage" Stretch="Uniform" />
+                            </Border>
+
+                            <StackPanel Grid.Column="1" Margin="24,0,0,0" VerticalAlignment="Center">
+                                <TextBlock Text="扫码绑定手机" Style="{StaticResource TextTitle}" />
+                                <TextBlock Text="用手机相机或微信扫描二维码，打开后即可控制这台电脑。"
+                                           Style="{StaticResource TextBody}"
+                                           TextWrapping="Wrap"
+                                           Margin="0,8,0,0" />
+
+                                <StackPanel Margin="0,16,0,0">
+                                    <TextBlock Text="绑定码" Style="{StaticResource TextLabel}" />
+                                    <TextBlock x:Name="PairingCodeText"
+                                               Text="—"
+                                               Style="{StaticResource TextTitle}"
+                                               Margin="0,4,0,0"
+                                               FontFamily="Consolas" />
+                                </StackPanel>
+
+                                <TextBlock x:Name="PairingExpiryText"
+                                           Text="点击下方按钮生成二维码"
+                                           Style="{StaticResource TextCaption}"
+                                           Margin="0,12,0,0" />
+
+                                <StackPanel Orientation="Horizontal" Margin="0,16,0,0">
+                                    <Button x:Name="GenerateQrButton"
+                                            Content="生成二维码"
+                                            Style="{StaticResource ButtonPrimary}"
+                                            Click="OnGenerateQrClick" />
+                                    <Button x:Name="CopyLinkButton"
+                                            Content="复制链接"
+                                            Style="{StaticResource ButtonSecondary}"
+                                            Margin="12,0,0,0"
+                                            IsEnabled="False"
+                                            Click="OnCopyLinkClick" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- 已绑定设备 -->
+                    <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                        <StackPanel>
+                            <TextBlock Text="已绑定的手机" Style="{StaticResource TextLabel}" />
+                            <TextBlock x:Name="BindingsEmptyText"
+                                       Text="还没有绑定任何手机。生成二维码后用手机扫码即可绑定。"
+                                       Style="{StaticResource TextBody}"
+                                       Margin="0,12,0,0"
+                                       TextWrapping="Wrap" />
+                            <ItemsControl x:Name="BindingsList" Margin="0,12,0,0">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Grid Margin="0,0,0,12">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding ClientName}" Style="{StaticResource TextBody}" />
+                                                <TextBlock Text="{Binding StatusText}" Style="{StaticResource TextCaption}" Margin="0,2,0,0" />
+                                            </StackPanel>
+                                            <Button Grid.Column="1"
+                                                    Content="撤销授权"
+                                                    Style="{StaticResource ButtonDanger}"
+                                                    Tag="{Binding BindingId}"
+                                                    Click="OnRevokeClick"
+                                                    VerticalAlignment="Center" />
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+            <!-- ========== 设置 ========== -->
+            <ScrollViewer x:Name="PanelSettings" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
+                <StackPanel>
+                    <TextBlock Text="设置" Style="{StaticResource TextTitle}" />
+
+                    <Border Style="{StaticResource Card}" Margin="0,20,0,0">
+                        <StackPanel>
+                            <CheckBox x:Name="AutoStartCheck"
+                                      Content="开机自动启动"
+                                      Foreground="{StaticResource BrushTextPrimary}"
+                                      FontFamily="{StaticResource FontUI}"
+                                      FontSize="{StaticResource FontSizeBody}"
+                                      Checked="OnAutoStartChanged"
+                                      Unchecked="OnAutoStartChanged" />
+                            <TextBlock Text="启动后自动连接服务器并在后台运行。"
+                                       Style="{StaticResource TextCaption}"
+                                       Margin="24,6,0,0" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                        <StackPanel>
+                            <TextBlock Text="服务器地址" Style="{StaticResource TextLabel}" />
+                            <TextBox x:Name="ServerUrlBox"
+                                     Style="{StaticResource TextBoxField}"
+                                     Margin="0,8,0,0" />
+                            <TextBlock Text="一般无需修改。修改后需重启客户端生效。"
+                                       Style="{StaticResource TextCaption}"
+                                       Margin="0,8,0,0" />
+                            <Button Content="保存"
+                                    Style="{StaticResource ButtonSecondary}"
+                                    Margin="0,12,0,0"
+                                    HorizontalAlignment="Left"
+                                    Click="OnSaveServerClick" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+                        <StackPanel>
+                            <TextBlock Text="诊断信息" Style="{StaticResource TextLabel}" />
+                            <TextBlock x:Name="DiagnosticText"
+                                       Text="—"
+                                       Style="{StaticResource TextCaption}"
+                                       Margin="0,12,0,0"
+                                       TextWrapping="Wrap"
+                                       FontFamily="Consolas"
+                                       LineHeight="20" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+
+        </Grid>
+    </Grid>
+</Window>

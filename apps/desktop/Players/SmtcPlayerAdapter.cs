@@ -1,0 +1,459 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Threading;
+using System.Threading.Tasks;
+using Windows.Media.Control;
+using Windows.Storage.Streams;
+
+using Nmrc.Desktop.Platform;
+
+namespace Nmrc.Desktop.Players;
+
+/// <summary>
+/// 基于 Windows SMTC（全局媒体会话）的播放器适配器。
+/// </summary>
+/// <remarks>
+/// 能力边界来自第 0 阶段实测（doc/TESTING.md 0.7 / 0.10），不假定未验证的能力：
+/// - 网易云音乐 3.1.43 播放时注册 SMTC 会话，歌名 / 歌手 / 封面 / 播放状态可读
+/// - 暂停 / 下一首 / 上一首 能力标志可用
+/// - 播放进度（IsPlaybackPositionEnabled=false）、播放模式、专辑信息不可用
+/// - 随机 / 循环 / 倍速 均未启用
+/// - 控制通过全局媒体键注入实现，音量作用于系统主音量
+///
+/// 重要：控制能力以 SMTC 能力标志为准动态上报，而非写死。
+/// 不同播放器或版本能力不同，界面据此降级。
+/// </remarks>
+public sealed class SmtcPlayerAdapter : IPlayerAdapter
+{
+    private const string AdapterId = "smtc";
+    private const string AdapterName = "Windows 媒体会话";
+
+    private GlobalSystemMediaTransportControlsSessionManager? _manager;
+    private GlobalSystemMediaTransportControlsSession? _session;
+    private SystemVolume? _volume;
+    private CancellationTokenSource? _pollCts;
+    private Task? _pollTask;
+    private long _seq;
+    private string? _lastFingerprint;
+    private bool _disposed;
+
+    /// <summary>轮询间隔。SMTC 事件在部分播放器上不可靠，故以轮询兜底。</summary>
+    private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(500);
+
+    public string Id => AdapterId;
+    public string Name => AdapterName;
+
+    public bool IsRunning => _session is not null;
+
+    public PlayerCapabilities Capabilities { get; private set; } = new PlayerCapabilities
+    {
+        PlayPause = false,
+        Previous = false,
+        Next = false,
+        Seek = false,
+        PlayMode = false,
+        PlayerVolume = false,
+        Cover = false,
+        Metadata = false,
+        Album = false,
+    };
+
+    public event EventHandler<PlaybackSnapshot>? StateChanged;
+
+    public async Task StartAsync(CancellationToken cancellationToken = default)
+    {
+        _volume = new SystemVolume();
+        _manager = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
+
+        _manager.SessionsChanged += OnSessionsChanged;
+        AttachCurrentSession();
+
+        _pollCts = new CancellationTokenSource();
+        _pollTask = PollLoopAsync(_pollCts.Token);
+    }
+
+    public Task StopAsync()
+    {
+        _pollCts?.Cancel();
+        if (_manager is not null)
+        {
+            _manager.SessionsChanged -= OnSessionsChanged;
+        }
+        DetachSession();
+        return Task.CompletedTask;
+    }
+
+    private void OnSessionsChanged(
+        GlobalSystemMediaTransportControlsSessionManager sender,
+        SessionsChangedEventArgs args)
+    {
+        AttachCurrentSession();
+    }
+
+    /// <summary>绑定当前会话并订阅其事件。</summary>
+    private void AttachCurrentSession()
+    {
+        GlobalSystemMediaTransportControlsSession? current;
+        try
+        {
+            current = _manager?.GetCurrentSession();
+        }
+        catch
+        {
+            current = null;
+        }
+
+        if (ReferenceEquals(current, _session)) return;
+
+        DetachSession();
+        _session = current;
+        if (_session is null) return;
+
+        _session.PlaybackInfoChanged += OnPlaybackInfoChanged;
+        _session.MediaPropertiesChanged += OnMediaPropertiesChanged;
+        _session.TimelinePropertiesChanged += OnTimelinePropertiesChanged;
+    }
+
+    private void DetachSession()
+    {
+        if (_session is null) return;
+        _session.PlaybackInfoChanged -= OnPlaybackInfoChanged;
+        _session.MediaPropertiesChanged -= OnMediaPropertiesChanged;
+        _session.TimelinePropertiesChanged -= OnTimelinePropertiesChanged;
+        _session = null;
+    }
+
+    private void OnPlaybackInfoChanged(
+        GlobalSystemMediaTransportControlsSession sender, PlaybackInfoChangedEventArgs args)
+        => _ = PublishAsync();
+
+    private void OnMediaPropertiesChanged(
+        GlobalSystemMediaTransportControlsSession sender, MediaPropertiesChangedEventArgs args)
+        => _ = PublishAsync();
+
+    private void OnTimelinePropertiesChanged(
+        GlobalSystemMediaTransportControlsSession sender, TimelinePropertiesChangedEventArgs args)
+        => _ = PublishAsync();
+
+    /// <summary>轮询兜底：部分播放器不触发 SMTC 事件。</summary>
+    private async Task PollLoopAsync(CancellationToken token)
+    {
+        while (!token.IsCancellationRequested)
+        {
+            try
+            {
+                await Task.Delay(PollInterval, token);
+                await PublishAsync();
+            }
+            catch (OperationCanceledException)
+            {
+                break;
+            }
+            catch
+            {
+                // 轮询失败不应中断循环
+            }
+        }
+    }
+
+    public async Task<PlaybackSnapshot?> GetSnapshotAsync(CancellationToken cancellationToken = default)
+    {
+        if (_manager is null) return null;
+
+        AttachCurrentSession();
+        var session = _session;
+
+        int volume = _volume?.GetLevelPercent() ?? 0;
+        bool muted = _volume?.GetMute() ?? false;
+
+        if (session is null)
+        {
+            // 无会话：播放器未运行或未播放
+            Capabilities = new PlayerCapabilities
+            {
+                PlayPause = false,
+                Previous = false,
+                Next = false,
+                Seek = false,
+                PlayMode = false,
+                PlayerVolume = false,
+                Cover = false,
+                Metadata = false,
+                Album = false,
+            };
+
+            return new PlaybackSnapshot
+            {
+                Status = "idle",
+                Player = null,
+                Track = null,
+                Volume = volume,
+                Muted = muted,
+                Position = null,
+                Duration = null,
+                Capabilities = Capabilities,
+                UpdatedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+                Seq = Interlocked.Increment(ref _seq),
+            };
+        }
+
+        var info = session.GetPlaybackInfo();
+        var controls = info.Controls;
+
+        bool hasMetadata = false;
+        string title = string.Empty;
+        string artist = string.Empty;
+        string? album = null;
+        string? coverId = null;
+
+        try
+        {
+            var props = await session.TryGetMediaPropertiesAsync();
+            if (props is not null)
+            {
+                title = props.Title ?? string.Empty;
+                artist = props.Artist ?? string.Empty;
+                album = string.IsNullOrWhiteSpace(props.AlbumTitle) ? null : props.AlbumTitle;
+                hasMetadata = !string.IsNullOrWhiteSpace(title);
+                coverId = await ResolveCoverIdAsync(props);
+            }
+        }
+        catch
+        {
+            // 元数据读取失败时保持空值，不以假数据填充
+        }
+
+        // 播放进度：仅当能力标志启用时才上报
+        double? position = null;
+        double? duration = null;
+        if (controls.IsPlaybackPositionEnabled)
+        {
+            try
+            {
+                var timeline = session.GetTimelineProperties();
+                position = timeline.Position.TotalSeconds;
+                duration = timeline.EndTime.TotalSeconds;
+            }
+            catch
+            {
+                // 保持 null
+            }
+        }
+
+        Capabilities = new PlayerCapabilities
+        {
+            PlayPause = controls.IsPlayEnabled || controls.IsPauseEnabled,
+            Previous = controls.IsPreviousEnabled,
+            Next = controls.IsNextEnabled,
+            Seek = controls.IsPlaybackPositionEnabled,
+            PlayMode = controls.IsShuffleEnabled || controls.IsRepeatEnabled,
+            // 音量始终作用于系统主音量，播放器独立音量不可控
+            PlayerVolume = false,
+            Cover = coverId is not null,
+            Metadata = hasMetadata,
+            // 专辑能力以实际是否上报为准
+            Album = album is not null,
+        };
+
+        string status = info.PlaybackStatus switch
+        {
+            GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing => "playing",
+            GlobalSystemMediaTransportControlsSessionPlaybackStatus.Paused => "paused",
+            _ => "idle",
+        };
+
+        return new PlaybackSnapshot
+        {
+            Status = status,
+            Player = new PlayerIdentity(ResolvePlayerId(session.SourceAppUserModelId), ResolvePlayerName(session.SourceAppUserModelId)),
+            Track = hasMetadata
+                ? new TrackInfo
+                {
+                    Title = title,
+                    Artist = artist,
+                    Album = album,
+                    CoverId = coverId,
+                }
+                : null,
+            Volume = volume,
+            Muted = muted,
+            Position = position,
+            Duration = duration,
+            Capabilities = Capabilities,
+            UpdatedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            Seq = Interlocked.Increment(ref _seq),
+        };
+    }
+
+    /// <summary>读取封面并计算内容寻址 ID。封面不可用时返回 null。</summary>
+    private static async Task<string?> ResolveCoverIdAsync(
+        GlobalSystemMediaTransportControlsSessionMediaProperties props)
+    {
+        try
+        {
+            if (props.Thumbnail is null) return null;
+
+            using var stream = await props.Thumbnail.OpenReadAsync();
+            if (stream is null || stream.Size == 0) return null;
+
+            using var reader = new DataReader(stream);
+            uint loaded = await reader.LoadAsync((uint)stream.Size);
+            if (loaded == 0) return null;
+
+            var bytes = new byte[loaded];
+            reader.ReadBytes(bytes);
+
+            // 内容寻址：同一封面得到同一 ID，便于服务端与客户端缓存去重
+            var hash = SHA256.HashData(bytes);
+            return Convert.ToHexString(hash).ToLowerInvariant()[..32];
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public async Task<(byte[] Data, string MimeType)?> GetCoverAsync(CancellationToken cancellationToken = default)
+    {
+        var session = _session;
+        if (session is null) return null;
+
+        try
+        {
+            var props = await session.TryGetMediaPropertiesAsync();
+            if (props?.Thumbnail is null) return null;
+
+            using var stream = await props.Thumbnail.OpenReadAsync();
+            if (stream is null || stream.Size == 0) return null;
+
+            string mimeType = string.IsNullOrWhiteSpace(stream.ContentType) ? "image/jpeg" : stream.ContentType;
+
+            using var reader = new DataReader(stream);
+            uint loaded = await reader.LoadAsync((uint)stream.Size);
+            if (loaded == 0) return null;
+
+            var bytes = new byte[loaded];
+            reader.ReadBytes(bytes);
+            return (bytes, mimeType);
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public Task<(bool Ok, string? Error)> ExecuteAsync(
+        ControlCommand command,
+        int? volume = null,
+        CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            switch (command)
+            {
+                case ControlCommand.PlayPause:
+                    MediaKeys.PlayPause();
+                    break;
+                case ControlCommand.Play:
+                case ControlCommand.Pause:
+                    // 播放与暂停均映射到播放暂停键：无法保证当前状态，交给系统切换
+                    MediaKeys.PlayPause();
+                    break;
+                case ControlCommand.Next:
+                    MediaKeys.Next();
+                    break;
+                case ControlCommand.Previous:
+                    MediaKeys.Previous();
+                    break;
+                case ControlCommand.SetVolume:
+                    if (volume is null) return Task.FromResult((false, (string?)"缺少音量参数"));
+                    _volume?.SetLevelPercent(volume.Value);
+                    break;
+                case ControlCommand.ToggleMute:
+                    MediaKeys.ToggleMute();
+                    break;
+                default:
+                    return Task.FromResult((false, (string?)"不支持的指令"));
+            }
+
+            return Task.FromResult((true, (string?)null));
+        }
+        catch (Exception ex)
+        {
+            return Task.FromResult((false, (string?)$"执行失败：{ex.Message}"));
+        }
+    }
+
+    /// <summary>状态有变化时触发事件，避免无意义的上报。</summary>
+    private async Task PublishAsync()
+    {
+        PlaybackSnapshot? snapshot;
+        try
+        {
+            snapshot = await GetSnapshotAsync();
+        }
+        catch
+        {
+            return;
+        }
+
+        if (snapshot is null) return;
+
+        string fingerprint = string.Join('|',
+            snapshot.Status,
+            snapshot.Player?.Id ?? string.Empty,
+            snapshot.Track?.Title ?? string.Empty,
+            snapshot.Track?.Artist ?? string.Empty,
+            snapshot.Track?.Album ?? string.Empty,
+            snapshot.Track?.CoverId ?? string.Empty,
+            snapshot.Volume.ToString(),
+            snapshot.Muted.ToString(),
+            snapshot.Position?.ToString("F1") ?? string.Empty);
+
+        if (fingerprint == _lastFingerprint) return;
+        _lastFingerprint = fingerprint;
+
+        StateChanged?.Invoke(this, snapshot);
+    }
+
+    /// <summary>将应用 ID 映射为适配器 ID。</summary>
+    private static string ResolvePlayerId(string? appUserModelId)
+    {
+        if (string.IsNullOrWhiteSpace(appUserModelId)) return AdapterId;
+        string lower = appUserModelId.ToLowerInvariant();
+        if (lower.Contains("cloudmusic")) return "cloudmusic";
+        if (lower.Contains("qqmusic")) return "qqmusic";
+        if (lower.Contains("kgmusic") || lower.Contains("kugou")) return "kugou";
+        if (lower.Contains("kuwo")) return "kuwo";
+        if (lower.Contains("spotify")) return "spotify";
+        return "smtc";
+    }
+
+    /// <summary>将应用 ID 映射为展示名。</summary>
+    private static string ResolvePlayerName(string? appUserModelId)
+    {
+        if (string.IsNullOrWhiteSpace(appUserModelId)) return AdapterName;
+        string lower = appUserModelId.ToLowerInvariant();
+        if (lower.Contains("cloudmusic")) return "网易云音乐";
+        if (lower.Contains("qqmusic")) return "QQ 音乐";
+        if (lower.Contains("kgmusic") || lower.Contains("kugou")) return "酷狗音乐";
+        if (lower.Contains("kuwo")) return "酷我音乐";
+        if (lower.Contains("spotify")) return "Spotify";
+        if (lower.Contains("msedge") || lower.Contains("chrome")) return "浏览器";
+        return appUserModelId;
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed) return;
+        _disposed = true;
+
+        await StopAsync();
+        _volume?.Dispose();
+        _pollCts?.Dispose();
+    }
+}
