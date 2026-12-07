@@ -89,6 +89,9 @@ let current = (await mobile.wait((m) => m.type === 'state.update')).state;
 log(`绑定成功，当前: ${current.player?.name} / ${current.track?.title} / ${current.status}`);
 log(`开始稳定性测试，每项 ${rounds} 次，目标 ${TARGET_MS} ms 内\n`);
 
+/** 测试前的系统音量，结束时需恢复：本测试会反复调音量。 */
+const initialVolume = current.volume;
+
 const results = {};
 
 async function runCase(name, issue, expect, prepare) {
@@ -215,19 +218,40 @@ await runCase(
   (st, base) => (st.track?.title ?? '') !== (base.track?.title ?? ''),
 );
 
-// 3. 音量调节（交替上下）
-let volumeUp = true;
+// 3. 音量调节（严格限制在 0–2，避免打扰）
+// 项目所有者要求：调试期间系统音量不得超过 2。
+// 同时不能以「当前值 ±6」为基准——状态回传有延迟时基准会落后，反复叠加会把
+// 系统音量一路拉到底（实测从 65 掉到 1）。改用固定绝对目标，并在结束时恢复。
+const VOLUME_CEILING = 2;
+const clampVolume = (v) => Math.max(0, Math.min(VOLUME_CEILING, Math.round(v)));
+// 首轮必须选与当前音量不同的目标，否则不会有状态变化可等（会误判超时）
+const volumeTargets =
+  clampVolume(initialVolume) >= VOLUME_CEILING ? [0, VOLUME_CEILING] : [VOLUME_CEILING, 0];
+
+let volumeToggle = 0;
 await runCase(
   'volume',
-  (base) => {
-    const target = volumeUp
-      ? Math.min(100, base.volume + 6)
-      : Math.max(0, base.volume - 6);
-    volumeUp = !volumeUp;
+  () => {
+    const target = volumeTargets[volumeToggle % 2];
+    volumeToggle++;
     return { name: 'setVolume', volume: target };
   },
   (st, base) => st.volume !== base.volume,
 );
+
+// 恢复测试前的系统音量（同样不超过上限），避免留下副作用
+const restoreVolume = clampVolume(initialVolume);
+mobile.send({
+  type: 'mobile.command',
+  command: {
+    commandId: `restore-${Date.now()}`,
+    name: 'setVolume',
+    volume: restoreVolume,
+    issuedAt: Date.now(),
+  },
+});
+await new Promise((r) => setTimeout(r, 1500));
+log(`已恢复系统音量：${restoreVolume}（上限 ${VOLUME_CEILING}）\n`);
 
 log('========== 汇总 ==========');
 let allPass = true;
