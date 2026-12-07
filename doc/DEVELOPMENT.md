@@ -197,7 +197,39 @@ GIT_SSH_COMMAND="ssh -o BatchMode=yes" git push
 
 ---
 
-## 11. 验证纪律
+## 11. 打包分发
+
+```bash
+npm run package:desktop
+```
+
+产物：`artifacts/desktop-win-x64/Nmrc.Desktop.exe`（自包含单文件，约 184 MB，
+目标机无需安装 .NET 运行时；Win10 19041+ / Win11 x64）。
+
+| 项 | 说明 |
+| --- | --- |
+| 打包方式 | `dotnet publish -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true` |
+| 产物目录 | `artifacts/`（已在 `.gitignore`，可重复生成） |
+| 首次运行 | 需设置 `NMRC_REGISTRATION_TOKEN` 完成注册；凭证写入 `%APPDATA%\Nmrc\config.json` |
+| 免运行时 | 自包含；若改 `--self-contained false` 则体积可降到几 MB，但要求目标机装 .NET 8 Desktop Runtime |
+| 安装包 | 尚未制作（MSIX/Inno Setup 需要**代码签名证书**，属产品决策） |
+| SmartScreen | 未签名 exe 首次运行会有「未知发布者」提示，正式分发前应签名 |
+
+压缩分发：
+
+```powershell
+Compress-Archive -Path artifacts/desktop-win-x64/* -DestinationPath artifacts/Nmrc-Desktop-0.1.0-win-x64.zip -Force
+```
+
+> 客户端与后端应同版本发布；`PROTOCOL_VERSION` 变更时必须同步升级，
+> 否则服务端会以 `PROTOCOL_MISMATCH` 拒绝连接。
+
+**已验证**：发布版 exe 可独立启动，成功连接后端、上报状态并上传封面
+（客户端日志 `SyncCurrentStateAsync sent=True`）。
+
+---
+
+## 12. 验证纪律
 
 - 验收以真实运行结果为准：记录环境、步骤、结果、证据位置。
 - 区分「已实现 / 已验证 / 待验证 / 暂不支持」，不要用未验证的推断替代实测。
