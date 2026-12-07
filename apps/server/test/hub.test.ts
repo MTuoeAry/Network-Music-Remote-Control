@@ -641,6 +641,39 @@ describe('状态同步与在线状态', () => {
     if (first?.type === 'state.update') assert.equal(first.state.volume, 50);
   });
 
+  it('桌面端重启后 seq 重置仍能上报状态（回归：状态曾被永久丢弃）', async () => {
+    const { client: desktop, deviceId, deviceToken } = await connectDesktop(h);
+    const code = await requestPairing(h, desktop);
+    const mobile = await bindMobile(h, code);
+
+    // 旧进程上报到较高的 seq
+    const from = mobile.client.cursor;
+    desktop.send({ type: 'desktop.state', state: makeState(100, { volume: 40 }) });
+    await mobile.client.wait((m) => m.type === 'state.update', 2000, from);
+
+    // 模拟客户端重启：旧连接断开，新进程的 seq 从 0 重新计数
+    desktop.ws.close();
+    await new Promise((r) => setTimeout(r, 100));
+
+    const restarted = await h.connect();
+    restarted.send({
+      type: 'desktop.hello',
+      protocolVersion: PROTOCOL_VERSION,
+      deviceId,
+      deviceToken,
+      clientVersion: '0.1.0-test',
+      deviceName: 'TestPC',
+    });
+    await restarted.wait((m) => m.type === 'hello.ack');
+
+    // 新连接的首帧 seq 远小于旧进程，仍必须转发给移动端
+    const after = mobile.client.cursor;
+    restarted.send({ type: 'desktop.state', state: makeState(1, { volume: 55 }) });
+    const update = await mobile.client.wait((m) => m.type === 'state.update', 2000, after);
+    assert.equal(update.type, 'state.update');
+    if (update.type === 'state.update') assert.equal(update.state.volume, 55);
+  });
+
   it('转发 seq 相同但内容已变化的状态（回归：指令执行后的真实状态曾被丢弃）', async () => {
     const { client: desktop } = await connectDesktop(h);
     const code = await requestPairing(h, desktop);
