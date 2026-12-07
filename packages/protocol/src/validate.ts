@@ -17,7 +17,7 @@ import {
   type PlaybackStatus,
   type PlayerInfo,
   type Track,
-} from './index.js';
+} from './types.js';
 
 export interface ValidationOk<T> {
   ok: true;
@@ -155,7 +155,7 @@ function validateCapabilities(raw: unknown): ValidationResult<Capabilities> {
   const result = {} as Capabilities;
   for (const key of keys) {
     const v = raw[key];
-    if (typeof v !== 'boolean') return fail(`capabilities.${key} 必须为布尔值`);
+    if (typeof v !== 'boolean') return fail(`capabilities.${String(key)} 必须为布尔值`);
     result[key] = v;
   }
   return ok(result);
