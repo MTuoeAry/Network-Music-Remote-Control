@@ -321,6 +321,16 @@ public sealed class RelayClient : IAsyncDisposable
     public Task<bool> RevokeBindingAsync(string bindingId)
         => TrySendAsync(new { type = "desktop.revoke", bindingId });
 
+    /// <summary>上传封面（base64）。服务端按内容寻址去重。</summary>
+    public Task<bool> UploadCoverAsync(string coverId, string mimeType, byte[] data)
+        => TrySendAsync(new
+        {
+            type = "desktop.cover",
+            coverId,
+            mimeType,
+            data = Convert.ToBase64String(data),
+        });
+
     private void SetState(ConnectionState state)
     {
         if (State == state) return;

@@ -1,0 +1,227 @@
+/**
+ * 移动端应用入口。
+ *
+ * 流程：
+ * 1. 未绑定 → 引导页（扫码或手动输入绑定码）
+ * 2. 已绑定 → 建立会话，展示控制界面
+ * 3. 授权失效 → 提示并引导重新绑定
+ *
+ * 微信内置浏览器处理：微信沙盒与系统浏览器存储隔离，
+ * 在微信内完成绑定会导致后续从主屏幕 PWA 打开时凭证丢失，
+ * 因此检测到微信时引导用户跳转系统浏览器。
+ */
+
+import { RemoteClient } from './remote';
+import {
+  extractAmbientColor,
+  renderBindInput,
+  renderLoading,
+  renderMain,
+  renderOnboarding,
+  renderRevoked,
+} from './view';
+import { isWeChatInApp, loadBinding, saveBinding } from './storage';
+
+type Screen = 'onboarding' | 'bind' | 'loading' | 'main' | 'revoked';
+
+const app = document.getElementById('app');
+if (!app) throw new Error('缺少 #app 容器');
+
+/** 服务端地址：默认使用当前来源（同源部署），也可用 ?server= 覆盖。 */
+function resolveServerBase(): string {
+  const params = new URLSearchParams(window.location.search);
+  const override = params.get('server');
+  if (override) return override.replace(/\/+$/, '');
+  return window.location.origin;
+}
+
+/** 读取扫码带来的绑定码。 */
+function readPairingCode(): string | null {
+  const params = new URLSearchParams(window.location.search);
+  const code = params.get('pair');
+  return code && code.trim().length > 0 ? code.trim().toUpperCase() : null;
+}
+
+const client = new RemoteClient(resolveServerBase());
+
+let screen: Screen = 'loading';
+let bindError: string | null = null;
+let bindBusy = false;
+let lastCoverId: string | null = null;
+
+function render(): void {
+  if (!app) return;
+  app.replaceChildren();
+
+  switch (screen) {
+    case 'onboarding':
+      app.append(renderOnboarding({ onStart: () => goBind() }));
+      return;
+
+    case 'bind':
+      app.append(
+        renderBindInput({
+          onSubmit: (code) => void submitBind(code),
+          onCancel: () => {
+            screen = 'onboarding';
+            render();
+          },
+          error: bindError,
+          busy: bindBusy,
+        }),
+      );
+      return;
+
+    case 'loading':
+      app.append(renderLoading());
+      return;
+
+    case 'revoked':
+      app.append(
+        renderRevoked({
+          onRebind: () => {
+            bindError = null;
+            screen = 'onboarding';
+            render();
+          },
+        }),
+      );
+      return;
+
+    case 'main':
+      app.append(
+        renderMain(client.getState(), {
+          onCommand: (name) => client.sendCommand(name),
+          onVolume: (value) => client.sendCommand('setVolume', value),
+          onUnbind: () => client.unbind(),
+        }),
+      );
+      return;
+  }
+}
+
+function goBind(): void {
+  bindError = null;
+  screen = 'bind';
+  render();
+}
+
+/** 提交绑定码。 */
+async function submitBind(code: string): Promise<void> {
+  bindBusy = true;
+  bindError = null;
+  render();
+
+  const clientName = describeClient();
+  const result = await client.bind(code, clientName);
+
+  bindBusy = false;
+
+  if (!result.ok) {
+    bindError = result.error ?? '绑定失败';
+    screen = 'bind';
+    render();
+    return;
+  }
+
+  // 校验凭证是否真正落盘（隐私模式或存储受限时会失败）
+  const stored = loadBinding();
+  if (!stored) {
+    bindError = '无法保存绑定信息，请检查浏览器存储权限后重试';
+    screen = 'bind';
+    render();
+    return;
+  }
+
+  // 清除地址栏中的绑定码，避免泄露
+  const url = new URL(window.location.href);
+  url.searchParams.delete('pair');
+  window.history.replaceState({}, '', url.toString());
+
+  screen = 'main';
+  render();
+}
+
+/** 生成移动端展示名。 */
+function describeClient(): string {
+  const ua = navigator.userAgent;
+  if (/iPhone/i.test(ua)) return 'iPhone';
+  if (/iPad/i.test(ua)) return 'iPad';
+  if (/Android/i.test(ua)) return 'Android 手机';
+  return '手机浏览器';
+}
+
+// 订阅状态变化
+client.subscribe((state) => {
+  if (state.revoked) {
+    screen = 'revoked';
+    render();
+    return;
+  }
+
+  if (screen === 'main' || screen === 'loading') {
+    if (state.link === 'idle' && !client.isBound()) {
+      screen = 'onboarding';
+      render();
+      return;
+    }
+    screen = 'main';
+    render();
+  }
+
+  // 封面变化时更新氛围色（仅作背景晕染，不影响文字对比度）
+  const coverId = state.playback?.track?.coverId ?? null;
+  if (coverId !== lastCoverId) {
+    lastCoverId = coverId;
+    if (coverId) {
+      void extractAmbientColor(coverId).then((color) => {
+        document.documentElement.style.setProperty('--ambient', color ?? 'transparent');
+      });
+    } else {
+      document.documentElement.style.setProperty('--ambient', 'transparent');
+    }
+  }
+});
+
+// 启动
+function start(): void {
+  // 微信内置浏览器：提示跳转系统浏览器，避免凭证留在微信沙盒
+  if (isWeChatInApp() && !client.isBound()) {
+    bindError = '检测到微信内置浏览器。请点击右上角选择「在浏览器中打开」后再绑定，避免授权信息丢失。';
+  }
+
+  const code = readPairingCode();
+  if (code) {
+    void submitBind(code);
+    return;
+  }
+
+  if (client.isBound()) {
+    screen = 'loading';
+    render();
+    client.connect();
+    return;
+  }
+
+  screen = 'onboarding';
+  render();
+}
+
+start();
+
+// 页面隐藏时不主动断开：重连由客户端统一管理
+// 仅在卸载时清理定时器
+window.addEventListener('pagehide', () => {
+  // 保留连接以便快速恢复；destroy 仅用于完全退出
+});
+
+// 注册 Service Worker（支持添加到主屏幕后离线打开外壳）
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    void navigator.serviceWorker.register('/sw.js').catch(() => {
+      // 注册失败不影响功能
+    });
+  });
+}
+
+export { saveBinding };

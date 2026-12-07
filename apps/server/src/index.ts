@@ -17,6 +17,8 @@
 
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { randomUUID } from 'node:crypto';
+import { createReadStream, existsSync, statSync } from 'node:fs';
+import { extname, join, normalize, resolve, sep } from 'node:path';
 
 import { WebSocketServer } from 'ws';
 
@@ -35,6 +37,8 @@ export interface ServerConfig {
   registrationToken: string | null;
   /** 封面缓存条数上限。 */
   coverCacheSize: number;
+  /** 移动端 PWA 静态文件目录。为空时不托管静态文件。 */
+  webRoot: string | null;
 }
 
 export function loadConfig(): ServerConfig {
@@ -50,10 +54,72 @@ export function loadConfig(): ServerConfig {
     publicBaseUrl,
     registrationToken,
     coverCacheSize: Number.parseInt(process.env['NMRC_COVER_CACHE'] ?? '200', 10),
+    webRoot: process.env['NMRC_WEB_ROOT'] ?? null,
   };
 }
 
 const MAX_BODY_BYTES = 8 * 1024;
+
+/** 静态文件 MIME 映射。 */
+const MIME_TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.ico': 'image/x-icon',
+};
+
+/**
+ * 尝试以静态文件响应请求。
+ * 含路径穿越防护：解析后的路径必须位于 webRoot 之内。
+ * 返回 true 表示已处理该请求。
+ */
+function tryServeStatic(
+  req: IncomingMessage,
+  res: ServerResponse,
+  path: string,
+  webRoot: string,
+): boolean {
+  if (req.method !== 'GET' && req.method !== 'HEAD') return false;
+
+  const root = resolve(webRoot);
+  // 根路径映射到 index.html；其余按相对路径解析
+  const relative = path === '/' ? 'index.html' : path.replace(/^\/+/, '');
+  const target = resolve(join(root, normalize(relative)));
+
+  // 防止 ../ 穿越到 webRoot 之外
+  if (target !== root && !target.startsWith(root + sep)) return false;
+
+  let filePath = target;
+  if (!existsSync(filePath) || !statSync(filePath).isFile()) {
+    // SPA 回退：未知路径返回 index.html，由前端路由处理
+    filePath = join(root, 'index.html');
+    if (!existsSync(filePath)) return false;
+  }
+
+  const stat = statSync(filePath);
+  const mime = MIME_TYPES[extname(filePath).toLowerCase()] ?? 'application/octet-stream';
+  const isHashedAsset = /\/assets\//.test(filePath.replace(/\\/g, '/'));
+
+  res.writeHead(200, {
+    'Content-Type': mime,
+    'Content-Length': stat.size,
+    // 带内容哈希的构建产物可长期缓存；入口文件需每次校验
+    'Cache-Control': isHashedAsset ? 'public, max-age=31536000, immutable' : 'no-cache',
+    'X-Content-Type-Options': 'nosniff',
+  });
+
+  if (req.method === 'HEAD') {
+    res.end();
+    return true;
+  }
+
+  createReadStream(filePath).pipe(res);
+  return true;
+}
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
   const payload = JSON.stringify(body);
@@ -160,6 +226,11 @@ export async function startServer(config: ServerConfig): Promise<StartedServer> 
         'X-Content-Type-Options': 'nosniff',
       });
       res.end(cover.data);
+      return;
+    }
+
+    // 托管移动端 PWA 静态文件（含 SPA 回退）
+    if (config.webRoot && tryServeStatic(req, res, path, config.webRoot)) {
       return;
     }
 

@@ -1,3 +1,4 @@
+using System.IO;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -147,12 +148,57 @@ public sealed class AppService : IAsyncDisposable
     {
         LatestSnapshot = snapshot;
         SnapshotChanged?.Invoke(this, snapshot);
-        await ReportStateAsync(snapshot);
+        bool sent = await ReportStateAsync(snapshot);
+        Log($"StateChanged: status={snapshot.Status} track={snapshot.Track?.Title ?? "null"} sent={sent}");
+
+        // 封面变化时上传，确保移动端可取
+        await UploadCoverIfNeededAsync(snapshot);
     }
 
-    private Task ReportStateAsync(PlaybackSnapshot snapshot)
+    /// <summary>已上传过的封面 ID，避免重复传输。</summary>
+    private readonly HashSet<string> _uploadedCovers = new();
+
+    /// <summary>
+    /// 上传封面到服务端（按内容寻址去重）。
+    /// 服务端已存在同一封面时重复上传是幂等的，但仍做本地去重以节省带宽。
+    /// </summary>
+    private async Task UploadCoverIfNeededAsync(PlaybackSnapshot snapshot)
     {
-        if (_relay is null) return Task.CompletedTask;
+        string? coverId = snapshot.Track?.CoverId;
+        if (string.IsNullOrWhiteSpace(coverId)) return;
+        if (_uploadedCovers.Contains(coverId)) return;
+        if (_relay is null) return;
+
+        try
+        {
+            var cover = await _player.GetCoverAsync();
+            if (cover is null)
+            {
+                Log($"UploadCover: coverId={coverId} 读取封面失败（返回 null）");
+                return;
+            }
+
+            _uploadedCovers.Add(coverId);
+
+            // 控制缓存规模，避免长期运行后集合无限增长
+            if (_uploadedCovers.Count > 200)
+            {
+                _uploadedCovers.Clear();
+                _uploadedCovers.Add(coverId);
+            }
+
+            bool sent = await _relay.UploadCoverAsync(coverId, cover.Value.MimeType, cover.Value.Data);
+            Log($"UploadCover: coverId={coverId} mime={cover.Value.MimeType} bytes={cover.Value.Data.Length} sent={sent}");
+        }
+        catch (Exception ex)
+        {
+            Log($"UploadCover: 异常 {ex.Message}");
+        }
+    }
+
+    private Task<bool> ReportStateAsync(PlaybackSnapshot snapshot)
+    {
+        if (_relay is null) return Task.FromResult(false);
 
         // 字段名与 packages/protocol 的 PlaybackState 保持一致
         return _relay.ReportStateAsync(new
@@ -258,21 +304,43 @@ public sealed class AppService : IAsyncDisposable
     private async Task ReportResultAsync(string commandId, bool ok, string? error)
     {
         if (_relay is null) return;
-        await _relay.ReportCommandResultAsync(
+        bool sent = await _relay.ReportCommandResultAsync(
             commandId,
             ok,
             error,
             DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        Log($"ReportResult: commandId={commandId} ok={ok} sent={sent}");
     }
 
     /// <summary>读取当前真实状态并上报。</summary>
     public async Task SyncCurrentStateAsync()
     {
         var snapshot = await _player.GetSnapshotAsync();
-        if (snapshot is null) return;
+        if (snapshot is null)
+        {
+            Log("SyncCurrentStateAsync: 快照为 null");
+            return;
+        }
         LatestSnapshot = snapshot;
         SnapshotChanged?.Invoke(this, snapshot);
-        await ReportStateAsync(snapshot);
+        bool sent = await ReportStateAsync(snapshot);
+        Log($"SyncCurrentStateAsync: status={snapshot.Status} player={snapshot.Player?.Name ?? "null"} track={snapshot.Track?.Title ?? "null"} sent={sent}");
+    }
+
+    /// <summary>诊断日志：写入用户临时目录，便于排查链路问题。</summary>
+    private static void Log(string message)
+    {
+        try
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "nmrc-logs");
+            Directory.CreateDirectory(dir);
+            string line = $"{DateTimeOffset.Now:HH:mm:ss.fff} {message}{Environment.NewLine}";
+            File.AppendAllText(Path.Combine(dir, "desktop.log"), line);
+        }
+        catch
+        {
+            // 日志失败不影响主流程
+        }
     }
 
     /// <summary>申请绑定二维码。</summary>

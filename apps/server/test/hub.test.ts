@@ -638,6 +638,26 @@ describe('状态同步与在线状态', () => {
     if (first?.type === 'state.update') assert.equal(first.state.volume, 50);
   });
 
+  it('转发 seq 相同但内容已变化的状态（回归：指令执行后的真实状态曾被丢弃）', async () => {
+    const { client: desktop } = await connectDesktop(h);
+    const code = await requestPairing(h, desktop);
+    const mobile = await bindMobile(h, code);
+
+    const from = mobile.client.cursor;
+    desktop.send({ type: 'desktop.state', state: makeState(7, { status: 'playing' }) });
+    await mobile.client.wait((m) => m.type === 'state.update', 2000, from);
+
+    // 同 seq 但状态已变：桌面端在指令执行后立即重读上报，必须转发
+    desktop.send({ type: 'desktop.state', state: makeState(7, { status: 'paused' }) });
+    const changed = await mobile.client.wait(
+      (m) => m.type === 'state.update' && m.state.status === 'paused',
+      2000,
+      from,
+    );
+    assert.equal(changed.type, 'state.update');
+    assert.equal(changed.state.status, 'paused');
+  });
+
   it('桌面端离线时通知移动端', async () => {
     const { client: desktop } = await connectDesktop(h);
     const code = await requestPairing(h, desktop);

@@ -124,16 +124,44 @@ desktop.send({ type: 'desktop.state', state: state2 });
 const update2 = await mobile.wait((m) => m.type === 'state.update' && m.state.seq === 2, 3000, from5);
 log('[8] 状态同步更新为:', update2.state.track.title);
 
-// 8. 解绑后拒绝指令
+// 8. 封面上传与读取
+const coverId = 'a'.repeat(32);
+const pngBase64 =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+const fromCover = mobile.cursor;
+desktop.send({ type: 'desktop.cover', coverId, mimeType: 'image/png', data: pngBase64 });
+await new Promise((r) => setTimeout(r, 200));
+
+const coverRes = await fetch(`${BASE}/api/cover/${coverId}`);
+log('[9] 封面读取:', coverRes.status, coverRes.headers.get('content-type'), '缓存策略:', coverRes.headers.get('cache-control'));
+
+// 重复上传同一封面应幂等（不报错）
+desktop.send({ type: 'desktop.cover', coverId, mimeType: 'image/png', data: pngBase64 });
+await new Promise((r) => setTimeout(r, 100));
+const coverRes2 = await fetch(`${BASE}/api/cover/${coverId}`);
+log('[10] 封面重复上传后仍可读:', coverRes2.status);
+
+// 非法封面类型应被拒绝
+const fromBad = desktop.cursor;
+desktop.send({ type: 'desktop.cover', coverId: 'b'.repeat(32), mimeType: 'text/html', data: pngBase64 });
+const badErr = await desktop.wait((m) => m.type === 'error', 2000, fromBad);
+log('[11] 非法封面类型被拒绝:', badErr.code);
+
+// 9. 解绑后拒绝指令
 desktop.send({ type: 'desktop.revoke', bindingId: bound.bindingId });
 await mobile.wait((m) => m.type === 'revoked');
-log('[9] 授权已撤销, 移动端收到通知');
+log('[12] 授权已撤销, 移动端收到通知');
 
 // 重新用旧凭证连接，应被拒绝
 const mobile2 = await connect();
 mobile2.send({ type: 'mobile.hello', protocolVersion: PROTOCOL_VERSION, bindingToken: bound.bindingToken });
 const err = await mobile2.wait((m) => m.type === 'error');
-log('[10] 解绑后重连被拒绝:', err.code, '-', err.message);
+log('[13] 解绑后重连被拒绝:', err.code, '-', err.message);
+
+// 10. PWA 静态资源
+const pwa = await fetch(`${BASE}/`);
+const html = await pwa.text();
+log('[14] PWA 首页:', pwa.status, html.includes('音乐遥控器') ? '内容正确' : '内容异常');
 
 log('\n=== 端到端冒烟测试全部通过 ===');
 desktop.ws.close();
