@@ -153,6 +153,7 @@ cloudflared tunnel --url http://127.0.0.1:8787 --protocol http2 --no-autoupdate
 | 指令执行后多次复查状态 | 播放器响应有延迟（切歌实测 >2 秒），读一次会拿到旧值 |
 | `mobile.state.request` 协议 | 移动端连接后需主动拿基准状态，否则只能被动等变化 |
 | 服务端 `seq` 仅丢弃更小值 | 指令后同 seq 的状态必须转发，否则手机看不到变化 |
+| 桌面端重新握手时清空状态缓存 | 客户端重启后 `seq` 从 0 计数，旧缓存的高 `seq` 会把新状态全部丢弃，导致手机状态永久冻结（已实测复现并修复） |
 | `error` 字段允许 `null` | 桌面端成功时序列化为 null，曾导致结果无法回传 |
 | 封面 MIME 规范化 | 网易云返回 `image/jpeg,image/jpe,image/jpg`，白名单会拒 |
 | 指令白名单 | 未识别指令一律拒绝，不做「尽力执行」 |
@@ -197,6 +198,8 @@ cloudflared tunnel --url http://127.0.0.1:8787 --protocol http2 --no-autoupdate
 | 路径穿越防护 | `/../../package.json` 返回 SPA index.html，未泄露文件 |
 | 20 次稳定性（本机直连） | 暂停 **15/20**（avg 660 ms）、切歌 **19/20**（avg 203 ms）、音量 **20/20**（avg 72 ms） |
 | 20 次稳定性（公网隧道） | 暂停 14/20、切歌 17/20、音量 15/20（LAX 边缘，未达标，详见 TESTING 1.3） |
+| play/pause 精确语义 | 通过：重复下发不反向；暂停态 play 72 ms、播放态 pause 1157 ms |
+| 客户端重启后状态一致性 | 通过：`seq` 606 → 1 重置后仍持续上报（修复前会永久冻结） |
 
 ---
 
@@ -214,7 +217,7 @@ cloudflared tunnel --url http://127.0.0.1:8787 --protocol http2 --no-autoupdate
 
 | # | 任务 | 说明 |
 | --- | --- | --- |
-| 4 | 补文档 | `doc/DEVELOPMENT.md`、`ARCHITECTURE.md`、`API.md`、`DEPLOYMENT.md`（规范要求，尚未写） |
+| 4 | 补文档 | 已完成：`DEVELOPMENT.md`、`ARCHITECTURE.md`、`API.md`、`DEPLOYMENT.md` |
 | 5 | 断线重连压测 | 桌面端指数退避已实现，未做长时间断网验证 |
 | 6 | QQ 音乐兼容性 | 项目所有者确认本轮不装，顺延 |
 | 7 | 生产部署 | 正式环境需自有域名 + 备案服务，不能依赖临时隧道 |
@@ -283,7 +286,11 @@ GIT_SSH_COMMAND="ssh -o BatchMode=yes" git push
 | `doc/项目开发与工程管理要求.md` | 工程规范、Git 与文档要求 |
 | `doc/项目补充要求.md` | 补充约束 |
 | `doc/ROADMAP.md` | 当前阶段、下一项任务、人工配合清单 |
-| `doc/TESTING.md` | **全部实测记录**（第 0 阶段探测 + 第 1 阶段端到端） |
+| `doc/TESTING.md` | **全部实测记录**（第 0 阶段探测 + 第 1 阶段端到端与稳定性） |
+| `doc/ARCHITECTURE.md` | 架构、数据模型、关键流程、一致性规则 |
+| `doc/API.md` | HTTP 接口、WebSocket 协议、错误码、校验规则 |
+| `doc/DEVELOPMENT.md` | 环境、命令、调试、扩展播放器、改协议清单 |
+| `doc/DEPLOYMENT.md` | 生产部署（域名/备案/反代/systemd/备份/验收） |
 | `doc/DESIGN.md` | 视觉与交互规范（配色、排版、状态、动效、禁止事项） |
 | `AGENTS.md` | Agent 接手指南与权限边界 |
 
