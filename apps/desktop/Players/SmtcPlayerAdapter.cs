@@ -41,8 +41,11 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter
     private string? _lastFingerprint;
     private bool _disposed;
 
-    /// <summary>轮询间隔。SMTC 事件在部分播放器上不可靠，故以轮询兜底。</summary>
-    private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(500);
+    /// <summary>
+    /// 轮询间隔。SMTC 事件在部分播放器上不可靠，故以轮询兜底。
+    /// 指令执行后 AppService 会主动多次复查，此处仅作兜底，取值不宜过大。
+    /// </summary>
+    private static readonly TimeSpan PollInterval = TimeSpan.FromMilliseconds(300);
 
     public string Id => AdapterId;
     public string Name => AdapterName;
