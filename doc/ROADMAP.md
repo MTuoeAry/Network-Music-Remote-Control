@@ -2,30 +2,35 @@
 
 ## 当前状态
 
-- 第 0 阶段进行中。Git 与工程基线已初始化（提交 `7b96d32`），首轮播放器实测已部分完成。
-- **已验证**：网易云音乐 3.1.44 为 CEF 架构，**无本地 API 监听端口、UI 自动化控件树完全不可用**；
-  本机 SMTC 机制可用。唯一可行的自动化通道是 Windows SMTC 与全局媒体键注入。
-- **阻塞项**：网易云在「已登录且正在播放」状态下是否向 SMTC 注册会话并可读出曲目信息，**尚未验证**。
-  需人工在网易云中登录并播放任意歌曲后重跑 `tools/probe/smtc-probe.ps1`。
+- 第 0 阶段进行中。Git 与工程基线已重建并推送至私有远程仓库
+  （`MTuoeAry/Network-Music-Remote-Control`，`main` 分支）。
+- **已验证（解除原阻塞项）**：网易云音乐 3.1.43 在**播放状态下会注册 SMTC 会话**，
+  歌名、歌手、封面、播放状态均可读，播放 / 暂停 / 切歌能力可用。
+  详见[测试记录 0.7](TESTING.md#07-网易云播放状态下的-smtc-实测已验证解除原阻塞项)。
+- **已验证暂不支持**：播放进度（`IsPlaybackPositionEnabled=False`）、播放模式（随机 / 循环）、
+  专辑信息（网易云未上报）。首版界面需按能力检测降级，不展示进度条。
+- **新发现**：网易云监听 `127.0.0.1:20017`（首轮记录「无本地端口」有误）。
+  若该端口提供稳定控制接口，可能优于媒体键注入，**列为下一项任务**。
+- **待验证**：媒体键注入对播放中网易云的实际响应；127.0.0.1:20017 的协议与接口；封面传输体积。
 - QQ 音乐本轮不安装（项目所有者已确认），其兼容性验证顺延。
 - 跨网络控制验证未开始；技术栈未最终确定。
 - 详细实测结果与证据见[测试记录](TESTING.md)。
 
 ### 下一项任务
 
-1. 人工配合：在网易云音乐中登录账号并播放任意歌曲，随后运行
-   `tools/probe/smtc-probe.ps1`，确认 SMTC 会话与歌名 / 歌手 / 专辑 / 封面 / 播放状态 / 进度可读性。
-2. 依上一步结果，用 `tools/probe/media-key.ps1` 验证播放、暂停、上一首、下一首、音量、静音的实际响应。
-3. 完成 SMTC 探测链路对照实验（`tools/probe/smtc-control.html`），排除探测脚本自身缺陷。
+1. **探测 `127.0.0.1:20017`** 的协议与可用接口（高优先级，可能改变技术选型）。
+2. 用 `tools/probe/media-key.ps1` 验证播放、暂停、上一首、下一首、音量、静音的实际响应。
+3. 读取封面缩略图，评估尺寸与传输方案。
 4. 基于以上结论确定技术栈（重点评估 Windows 客户端是否必须用 C#/.NET 以获得完整 SMTC 能力）。
 
 ### 人工配合操作清单
 
 | 项 | 说明 | 状态 |
 | --- | --- | --- |
-| 网易云登录并播放 | 未登录、无播放列表时 SMTC 不注册会话，必须真实播放 | 待所有者配合 |
+| 网易云登录并播放 | **已完成**，SMTC 会话与元数据可读性已验证 | 已验证 |
 | 手机蜂窝网 | 跨网验证必需 | 所有者已确认可用 |
 | QQ 音乐安装 | 本轮不做，顺延 | 已确认跳过 |
+| GitHub 私有仓库与 SSH 公钥 | 已创建仓库并添加公钥，走 SSH over 443 推送 | 已完成 |
 
 ## 第 0 阶段 核心技术验证
 
@@ -48,18 +53,62 @@
 
 每轮交接更新当前状态，并记录日期、主要变更和提交、实测环境与结果、待验证项或阻塞以及下一项任务。详细证据可链接到测试记录。
 
+### 2026-12-07 第 0 阶段二次实测（解除阻塞项）
+
+**主要变更与提交**
+
+- 重建 Git 仓库（`main` 分支），因工作区 `.git` 目录缺失，原提交 `7b96d32` 不可见。
+  新建根提交并推送至私有远程仓库 `MTuoeAry/Network-Music-Remote-Control`。
+- 仓库传输改用 **SSH over 443**：本机代理对 `github.com:443` 返回 502 Bad Gateway，
+  HTTPS 推送不可用；`ssh.github.com:443` 可达，故生成 `~/.ssh/id_ed25519_github` 并配置 SSH。
+- `.gitignore` 新增 `.workbuddy/`（Agent 本地会话数据，不纳入版本管理）。
+- 依据实测修正 [doc/TESTING.md](TESTING.md) 与本文件中失实的环境记录和结论。
+
+**实测环境**：Windows 11 Build 10.0.26100.9457；网易云音乐 3.1.43.205627；
+Node.js v22.23.4；Git 2.36.0.windows.1；.NET SDK 8.0.302；探测进程 Session 1。
+
+> 注意：首轮记录的环境（网易云 3.1.44.205670、`D:\Soft\CloudMusic\`、Git 2.55.0、.NET 未安装）
+> 与本机实况不符，ROADMAP 原列的 `smtc-debug.ps1` 在工作区中也不存在。
+> 本轮已按实况修正；**结论需标注播放器版本，不同版本行为可能不同**。
+
+**实测结果（关键突破）**
+
+- **原阻塞项解除**：网易云播放时注册 SMTC 会话（`AppUserModelId=cloudmusic.exe`），
+  `PlaybackStatus=Playing`，歌名 `jealous.`、歌手 `ford`、封面（`HasThumbnail=True`）均可读。
+- 控制能力：暂停 / 下一首 / 上一首 Enabled；随机 / 循环 / 倍速 Disabled。
+- **播放进度不可用**：`IsPlaybackPositionEnabled=False`，时间轴全为 0。
+- 专辑 / 专辑艺术家 / 曲目号 / 流派均为空（网易云未上报）。
+- **推翻首轮「无本地端口」结论**：网易云监听 `127.0.0.1:20017`，TCP 连接成功。
+
+**待验证项**
+
+- 127.0.0.1:20017 的协议与可用接口（可能优于媒体键注入）。
+- 媒体键注入对播放中网易云的实际控制响应。
+- 封面缩略图读取与传输体积。
+
+**技术要点（避免后续重复踩坑）**
+
+- PowerShell 无法枚举 `GetSessions()` 返回的 WinRT 集合（`System.__ComObject`，
+  `@($s).Count` 恒为 0，`InvokeMember('Size')` 抛 `NullReferenceException`）。
+  规避方式：改用 `GetCurrentSession()`；正式客户端如需枚举多播放器应用 C# 处理。
+- `IAsyncOperation<T>` 需经 `System.WindowsRuntimeSystemExtensions.AsTask` 桥接后同步等待。
+- `smtc-probe.ps1` 末行输出 `RESULT=OKX`（多余字符），正式客户端不复用其输出格式。
+- 本机代理环境对 `github.com:443` 返回 502，Git 需走 SSH over 443。
+
+**下一项任务**：见上文「下一项任务」。
+
 ### 2026-12-07 第 0 阶段首轮实测（开发暂停）
 
 **主要变更与提交**
 
 - `7b96d32` chore: initialize repository with requirement baseline
   — 初始化 Git（`main` 分支），新增 `.gitignore`、`.gitattributes`、`.editorconfig`（统一 LF），纳入需求与规范文档基线。
+  （该提交在当前工作区已不可见，仓库于同日重建。）
 - 新增 `tools/probe/` 第 0 阶段最小验证脚本（见下表），并建立 [doc/TESTING.md](TESTING.md) 实测记录。
 
 | 脚本 | 用途 |
 | --- | --- |
 | `smtc-probe.ps1` | 只读读取当前 SMTC 会话：应用 ID、播放状态、控制能力标志、曲目元数据、时间轴 |
-| `smtc-debug.ps1` | 调试 WinRT 会话集合返回类型（记录 PowerShell 无法枚举的坑） |
 | `env-diag.ps1` | 环境诊断：进程会话 ID、音频设备、SMTC Manager 可用性 |
 | `media-key.ps1` | 通过 `keybd_event` 注入全局媒体键（播放暂停 / 上下首 / 音量 / 静音） |
 | `uia-explore.ps1` | 遍历目标窗口 UI 自动化控件树 |
@@ -74,24 +123,15 @@
 - 网易云进程窗口类链为 `OrpheusBrowserHost` → `CefBrowserWindow` → `Chrome_WidgetWin_0`，
   确认为 **CEF（Chromium 内核）架构**。
 - UI 自动化控件树整窗仅 5 个节点，**无任何可操作控件**。
-- 网易云 3.1.44 **不监听任何本地 TCP 端口**，旧版本曾有的本地 API 已不可用。
+- 首轮记录「网易云 3.1.44 不监听任何本地 TCP 端口」——**该结论已在二次实测中被推翻**。
 - 本机 SMTC Manager 可正常获取；未播放时 `GetCurrentSession()` 返回空。
 - 媒体键注入调用成功，但网易云未在播放，未观察到响应。
 
-**待验证项与阻塞**
+**待验证项与阻塞（已由二次实测解除）**
 
-- **阻塞**：网易云「已登录且正在播放」时的 SMTC 会话与元数据可读性未验证。需人工登录并播放后重跑探测脚本。
+- ~~**阻塞**：网易云「已登录且正在播放」时的 SMTC 会话与元数据可读性未验证。~~ → **已验证可行**
 - SMTC 探测链路对照实验未完成（Edge 页面按钮未能通过 UI 自动化定位，实验中断）。
 - 播放 / 暂停 / 切歌 / 音量 / 静音的实际响应未验证。
 - 封面读取未验证。
 - 跨网络控制验证未开始。
-
-**技术要点（避免后续重复踩坑）**
-
-- PowerShell 无法枚举 `GetSessions()` 返回的 WinRT 集合（`System.__ComObject`，
-  `@($s).Count` 恒为 0，`InvokeMember('Size')` 抛 `NullReferenceException`）。
-  规避方式：改用 `GetCurrentSession()`；正式客户端如需枚举多播放器应用 C# 处理。
-- `IAsyncOperation<T>` 需经 `System.WindowsRuntimeSystemExtensions.AsTask` 桥接后同步等待。
-
-**下一项任务**：见上文「下一项任务」与「人工配合操作清单」。
 
