@@ -2,7 +2,7 @@
  * 跨端共享协议定义。
  *
  * 三个角色：desktop（Windows 客户端）、mobile（网页 PWA / 微信小程序）、server（中转后端）。
- * 通信统一走 WebSocket + JSON 文本帧，字段名使用 snake_case 以便服务端与其他语言互操作。
+ * 通信统一走 WebSocket + JSON 文本帧，字段名使用 camelCase（与 TypeScript 生态一致）。
  *
  * 设计要点：
  * - 能力检测（Capabilities）由桌面端根据播放器实测结果上报，移动端据此动态降级界面，
