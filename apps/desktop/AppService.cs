@@ -1,0 +1,330 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Net.Http;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+
+using Nmrc.Desktop.Net;
+using Nmrc.Desktop.Players;
+
+namespace Nmrc.Desktop;
+
+/// <summary>已绑定移动端信息。</summary>
+public sealed record BoundClient(string BindingId, string ClientName, bool Connected);
+
+/// <summary>
+/// 应用核心服务：串联播放器适配器与中转后端。
+/// </summary>
+/// <remarks>
+/// 职责：
+/// - 启动播放器监听，状态变化时上报服务端
+/// - 接收服务端转发的控制指令，执行后回传真实结果
+/// - 管理绑定二维码与授权撤销
+/// - 断线重连后重新同步状态
+///
+/// 状态以桌面端为唯一事实来源：指令执行后必须重新读取真实状态再上报，
+/// 不做乐观更新。
+/// </remarks>
+public sealed class AppService : IAsyncDisposable
+{
+    private readonly ClientConfig _config;
+    private readonly IPlayerAdapter _player;
+    private RelayClient? _relay;
+    private CancellationTokenSource? _cts;
+    private Task? _runTask;
+    private HttpClient? _http;
+    private bool _disposed;
+
+    /// <summary>最近一次状态快照，用于界面展示与重连后补发。</summary>
+    public PlaybackSnapshot? LatestSnapshot { get; private set; }
+
+    public ConnectionState ConnectionState => _relay?.State ?? ConnectionState.Disconnected;
+
+    /// <summary>状态变化（供界面刷新）。</summary>
+    public event EventHandler<PlaybackSnapshot>? SnapshotChanged;
+
+    /// <summary>连接状态变化。</summary>
+    public event EventHandler<ConnectionState>? ConnectionChanged;
+
+    /// <summary>绑定凭证已签发（界面展示二维码）。</summary>
+    public event EventHandler<(string Code, string Url, long ExpiresAt)>? PairOfferReceived;
+
+    /// <summary>已绑定设备列表变化。</summary>
+    public event EventHandler<IReadOnlyList<BoundClient>>? BindingsChanged;
+
+    /// <summary>发生需要展示的错误。</summary>
+    public event EventHandler<string>? ErrorOccurred;
+
+    public AppService(ClientConfig config, IPlayerAdapter player)
+    {
+        _config = config;
+        _player = player;
+    }
+
+    /// <summary>启动服务：注册设备（如未注册）、连接后端、监听播放器。</summary>
+    public async Task StartAsync()
+    {
+        _cts = new CancellationTokenSource();
+        var token = _cts.Token;
+
+        await _player.StartAsync(token);
+        _player.StateChanged += OnPlayerStateChanged;
+
+        if (!_config.IsRegistered)
+        {
+            try
+            {
+                await RegisterDeviceAsync(token);
+            }
+            catch (Exception ex)
+            {
+                ErrorOccurred?.Invoke(this, $"设备注册失败：{ex.Message}");
+                throw;
+            }
+        }
+
+        _relay = new RelayClient(
+            new Uri(_config.ServerUrl),
+            _config.DeviceId!,
+            _config.DeviceToken!,
+            _config.DeviceName,
+            "0.1.0");
+
+        _relay.MessageReceived += OnRelayMessageAsync;
+        _relay.StateChanged += (_, state) => ConnectionChanged?.Invoke(this, state);
+        _relay.PairOfferReceived += (_, offer) => PairOfferReceived?.Invoke(this, offer);
+        _relay.FatalError += (_, message) => ErrorOccurred?.Invoke(this, $"连接被拒绝：{message}");
+
+        _runTask = _relay.RunAsync(token);
+    }
+
+    /// <summary>
+    /// 向服务端注册设备并保存长期凭证。
+    /// 仅在首次安装时执行一次。
+    /// </summary>
+    private async Task RegisterDeviceAsync(CancellationToken token)
+    {
+        _http ??= new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+
+        // 注册接口需要注册令牌；开发环境可通过环境变量提供
+        string registrationToken = Environment.GetEnvironmentVariable("NMRC_REGISTRATION_TOKEN") ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(registrationToken))
+        {
+            throw new InvalidOperationException(
+                "未配置 NMRC_REGISTRATION_TOKEN，无法注册设备。服务端未启用注册接口时需由管理员签发凭证。");
+        }
+
+        var baseUri = new Uri(_config.ServerUrl.Replace("ws://", "http://").Replace("wss://", "https://"));
+        var registerUri = new Uri(baseUri, "/api/device/register");
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, registerUri)
+        {
+            Content = new StringContent(
+                JsonSerializer.Serialize(new { deviceName = _config.DeviceName }),
+                Encoding.UTF8,
+                "application/json"),
+        };
+        request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", registrationToken);
+
+        using var response = await _http.SendAsync(request, token);
+        response.EnsureSuccessStatusCode();
+
+        string body = await response.Content.ReadAsStringAsync(token);
+        using var doc = JsonDocument.Parse(body);
+        var root = doc.RootElement;
+
+        _config.DeviceId = root.GetProperty("deviceId").GetString();
+        _config.DeviceToken = root.GetProperty("deviceToken").GetString();
+        _config.Save();
+    }
+
+    /// <summary>播放器状态变化：读取真实快照并上报。</summary>
+    private async void OnPlayerStateChanged(object? sender, PlaybackSnapshot snapshot)
+    {
+        LatestSnapshot = snapshot;
+        SnapshotChanged?.Invoke(this, snapshot);
+        await ReportStateAsync(snapshot);
+    }
+
+    private Task ReportStateAsync(PlaybackSnapshot snapshot)
+    {
+        if (_relay is null) return Task.CompletedTask;
+
+        // 字段名与 packages/protocol 的 PlaybackState 保持一致
+        return _relay.ReportStateAsync(new
+        {
+            status = snapshot.Status,
+            player = snapshot.Player is null
+                ? null
+                : new { id = snapshot.Player.Id, name = snapshot.Player.Name },
+            track = snapshot.Track is null
+                ? null
+                : new
+                {
+                    title = snapshot.Track.Title,
+                    artist = snapshot.Track.Artist,
+                    album = snapshot.Track.Album,
+                    coverId = snapshot.Track.CoverId,
+                },
+            volume = snapshot.Volume,
+            muted = snapshot.Muted,
+            position = snapshot.Position,
+            duration = snapshot.Duration,
+            capabilities = new
+            {
+                playPause = snapshot.Capabilities.PlayPause,
+                previous = snapshot.Capabilities.Previous,
+                next = snapshot.Capabilities.Next,
+                seek = snapshot.Capabilities.Seek,
+                playMode = snapshot.Capabilities.PlayMode,
+                playerVolume = snapshot.Capabilities.PlayerVolume,
+                cover = snapshot.Capabilities.Cover,
+                metadata = snapshot.Capabilities.Metadata,
+                album = snapshot.Capabilities.Album,
+            },
+            updatedAt = snapshot.UpdatedAt,
+            seq = snapshot.Seq,
+        });
+    }
+
+    /// <summary>处理服务端消息。</summary>
+    private async Task OnRelayMessageAsync(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            string? type = root.TryGetProperty("type", out var t) ? t.GetString() : null;
+
+            switch (type)
+            {
+                case MessageTypes.CommandRelay:
+                    await HandleCommandAsync(root);
+                    return;
+
+                case MessageTypes.HelloAck:
+                    // 连接建立后立即同步当前状态
+                    await SyncCurrentStateAsync();
+                    return;
+            }
+        }
+        catch (Exception ex)
+        {
+            ErrorOccurred?.Invoke(this, $"处理消息失败：{ex.Message}");
+        }
+    }
+
+    /// <summary>执行控制指令并回传真实结果。</summary>
+    private async Task HandleCommandAsync(JsonElement root)
+    {
+        if (!root.TryGetProperty("command", out var commandEl)) return;
+
+        string commandId = commandEl.GetProperty("commandId").GetString() ?? string.Empty;
+        string name = commandEl.GetProperty("name").GetString() ?? string.Empty;
+        int? volume = commandEl.TryGetProperty("volume", out var volEl) && volEl.ValueKind == JsonValueKind.Number
+            ? volEl.GetInt32()
+            : null;
+
+        // 指令白名单：未识别的一律拒绝
+        ControlCommand? command = name switch
+        {
+            "playPause" => ControlCommand.PlayPause,
+            "play" => ControlCommand.Play,
+            "pause" => ControlCommand.Pause,
+            "next" => ControlCommand.Next,
+            "previous" => ControlCommand.Previous,
+            "setVolume" => ControlCommand.SetVolume,
+            "toggleMute" => ControlCommand.ToggleMute,
+            _ => null,
+        };
+
+        if (command is null)
+        {
+            await ReportResultAsync(commandId, false, "不支持的指令");
+            return;
+        }
+
+        var (ok, error) = await _player.ExecuteAsync(command.Value, volume);
+        await ReportResultAsync(commandId, ok, error);
+
+        // 执行后重新读取真实状态并上报，不做乐观更新
+        await SyncCurrentStateAsync();
+    }
+
+    private async Task ReportResultAsync(string commandId, bool ok, string? error)
+    {
+        if (_relay is null) return;
+        await _relay.ReportCommandResultAsync(
+            commandId,
+            ok,
+            error,
+            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+    }
+
+    /// <summary>读取当前真实状态并上报。</summary>
+    public async Task SyncCurrentStateAsync()
+    {
+        var snapshot = await _player.GetSnapshotAsync();
+        if (snapshot is null) return;
+        LatestSnapshot = snapshot;
+        SnapshotChanged?.Invoke(this, snapshot);
+        await ReportStateAsync(snapshot);
+    }
+
+    /// <summary>申请绑定二维码。</summary>
+    public async Task RequestPairingAsync()
+    {
+        if (_relay is null) return;
+        await _relay.RequestPairingAsync();
+    }
+
+    /// <summary>撤销某个移动端授权。</summary>
+    public async Task RevokeAsync(string bindingId)
+    {
+        if (_relay is null) return;
+        await _relay.RevokeBindingAsync(bindingId);
+    }
+
+    /// <summary>刷新已绑定设备列表。</summary>
+    public void RefreshBindings()
+    {
+        // 绑定列表由服务端维护；桌面端通过 HTTP 查询
+        // 当前版本先返回空列表，待服务端提供查询接口后补全
+        BindingsChanged?.Invoke(this, Array.Empty<BoundClient>());
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_disposed) return;
+        _disposed = true;
+
+        _player.StateChanged -= OnPlayerStateChanged;
+        _cts?.Cancel();
+
+        if (_relay is not null)
+        {
+            _relay.MessageReceived -= OnRelayMessageAsync;
+            await _relay.DisposeAsync();
+        }
+
+        if (_runTask is not null)
+        {
+            try
+            {
+                await _runTask;
+            }
+            catch
+            {
+                // 忽略停止过程中的异常
+            }
+        }
+
+        await _player.DisposeAsync();
+        _http?.Dispose();
+        _cts?.Dispose();
+    }
+}
