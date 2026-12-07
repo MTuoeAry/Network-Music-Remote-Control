@@ -21,7 +21,9 @@ public sealed class BindingItem
 {
     public required string BindingId { get; init; }
     public required string ClientName { get; init; }
-    public required string StatusText { get; init; }
+
+    /// <summary>在线状态与绑定/活跃时间，用于区分多台手机。</summary>
+    public required string BoundText { get; init; }
 }
 
 /// <summary>
@@ -368,6 +370,26 @@ public partial class MainWindow : Window
     // 设备管理
     // -------------------------------------------------------------------------
 
+    /// <summary>绑定状态说明：在线/离线 + 时间，便于区分多台手机。</summary>
+    private static string DescribeBinding(BoundClient binding)
+    {
+        string bound = binding.BoundAt > 0
+            ? DateTimeOffset.FromUnixTimeMilliseconds(binding.BoundAt).ToLocalTime().ToString("MM-dd HH:mm")
+            : "未知";
+
+        if (binding.Connected) return $"在线 · 绑定于 {bound}";
+
+        if (binding.LastSeenAt is > 0)
+        {
+            string seen = DateTimeOffset.FromUnixTimeMilliseconds(binding.LastSeenAt.Value)
+                .ToLocalTime()
+                .ToString("MM-dd HH:mm");
+            return $"离线 · 最后活跃 {seen}";
+        }
+
+        return $"离线 · 绑定于 {bound}";
+    }
+
     private void OnBindingsChanged(object? sender, IReadOnlyList<BoundClient> bindings)
         => Dispatcher.Invoke(() =>
         {
@@ -376,7 +398,7 @@ public partial class MainWindow : Window
                 {
                     BindingId = b.BindingId,
                     ClientName = b.ClientName,
-                    StatusText = b.Connected ? "在线" : "离线",
+                    BoundText = DescribeBinding(b),
                 })
                 .ToList();
 

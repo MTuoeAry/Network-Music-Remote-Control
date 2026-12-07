@@ -14,6 +14,7 @@
 import { RemoteClient } from './remote';
 import {
   extractAmbientColor,
+  isUnbindArmed,
   renderBindInput,
   renderLoading,
   renderMain,
@@ -51,8 +52,43 @@ let bindError: string | null = null;
 let bindBusy = false;
 let lastCoverId: string | null = null;
 
+/** 上次渲染的内容签名。无变化时跳过重建，避免封面图片反复重建导致闪烁。 */
+let lastRenderKey = '';
+
+function buildRenderKey(): string {
+  const state = client.getState();
+  return JSON.stringify({
+    screen,
+    bindError,
+    bindBusy,
+    armed: isUnbindArmed(),
+    link: state.link,
+    online: state.deviceOnline,
+    name: state.deviceName,
+    revoked: state.revoked,
+    pending: state.pending,
+    error: state.error,
+    playback: state.playback
+      ? {
+          status: state.playback.status,
+          track: state.playback.track,
+          player: state.playback.player,
+          volume: state.playback.volume,
+          muted: state.playback.muted,
+          position: state.playback.position,
+          capabilities: state.playback.capabilities,
+        }
+      : null,
+  });
+}
+
 function render(): void {
   if (!app) return;
+
+  const key = buildRenderKey();
+  if (key === lastRenderKey) return;
+  lastRenderKey = key;
+
   app.replaceChildren();
 
   switch (screen) {

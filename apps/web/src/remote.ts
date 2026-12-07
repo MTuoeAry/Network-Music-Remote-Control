@@ -28,6 +28,8 @@ export interface PendingCommand {
   commandId: string;
   name: CommandName;
   startedAt: number;
+  /** setVolume 的目标值，用于等待期间保持滑块位置，避免回弹。 */
+  volume?: number;
 }
 
 /** 指令确认超时（毫秒）。超时后恢复按钮可点并提示未确认。 */
@@ -60,6 +62,7 @@ export class RemoteClient {
   private reconnectAttempt = 0;
   private reconnectTimer: number | null = null;
   private pendingTimer: number | null = null;
+  private errorTimer: number | null = null;
   private destroyed = false;
 
   private state: RemoteState = {
@@ -90,6 +93,24 @@ export class RemoteClient {
 
   getState(): RemoteState {
     return this.state;
+  }
+
+  /**
+   * 设置并自动清除错误提示。
+   * 之前错误会一直留在界面上，直到下次握手才消失，看起来像卡死。
+   */
+  private setError(message: string | null): void {
+    if (this.errorTimer !== null) {
+      window.clearTimeout(this.errorTimer);
+      this.errorTimer = null;
+    }
+    this.update({ error: message });
+    if (message === null) return;
+
+    this.errorTimer = window.setTimeout(() => {
+      this.errorTimer = null;
+      if (this.state.error === message) this.update({ error: null });
+    }, 4000);
   }
 
   /** 是否已绑定。 */
@@ -230,7 +251,7 @@ export class RemoteClient {
       case 'command.result':
         if (!msg.result.ok) {
           this.clearPending();
-          this.update({ error: msg.result.error ?? '操作失败' });
+          this.setError(msg.result.error ?? '操作失败');
         }
         return;
 
@@ -257,7 +278,7 @@ export class RemoteClient {
           this.update({ revoked: true, link: 'idle', error: msg.message });
           return;
         }
-        this.update({ error: msg.message });
+        this.setError(msg.message);
         return;
     }
   }
@@ -268,10 +289,13 @@ export class RemoteClient {
    */
   sendCommand(name: CommandName, volume?: number): void {
     if (this.state.link !== 'online') {
-      this.update({ error: '当前未连接，无法操作' });
+      this.setError('当前未连接，无法操作');
       return;
     }
-    if (this.state.pending) return;
+
+    // 允许连续操作：新指令覆盖上一个等待态。
+    // 旧实现直接 return，快速连点会表现为“按钮失灵”。
+    if (this.state.pending) this.clearPending();
 
     const command: Command = {
       commandId: crypto.randomUUID(),
@@ -282,16 +306,24 @@ export class RemoteClient {
 
     const sent = this.send({ type: 'mobile.command', command });
     if (!sent) {
-      this.update({ error: '发送失败，请重试' });
+      this.setError('发送失败，请重试');
       return;
     }
 
-    this.update({ pending: { commandId: command.commandId, name, startedAt: Date.now() } });
+    this.update({
+      pending: {
+        commandId: command.commandId,
+        name,
+        startedAt: Date.now(),
+        ...(volume !== undefined ? { volume } : {}),
+      },
+    });
 
     // 超时未确认则恢复按钮，提示未确认
     this.pendingTimer = window.setTimeout(() => {
       if (this.state.pending?.commandId === command.commandId) {
-        this.update({ pending: null, error: '操作未确认，请重试' });
+        this.update({ pending: null });
+        this.setError('操作未确认，请重试');
       }
     }, COMMAND_CONFIRM_TIMEOUT_MS);
   }

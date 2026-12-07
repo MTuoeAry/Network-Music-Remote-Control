@@ -68,6 +68,11 @@ export interface RenderHandlers {
 /** 解绑确认是否已展开。跨重渲染保留，避免状态更新时被意外收起。 */
 let unbindArmed = false;
 
+/** 供入口在重渲染前去重判断，避免无变化时重建 DOM（封面会因此闪烁）。 */
+export function isUnbindArmed(): boolean {
+  return unbindArmed;
+}
+
 /**
  * 渲染主控制界面。
  * 控件是否可用、是否显示，全部由 capabilities 与连接状态决定。
@@ -199,6 +204,12 @@ export function renderMain(state: RemoteState, handlers: RenderHandlers): HTMLEl
   if (pendingName === 'toggleMute') muteBtn.setAttribute('data-pending', 'true');
   muteBtn.addEventListener('click', () => handlers.onCommand('toggleMute'));
 
+  // 等待确认期间保持用户选择的位置，避免滑块回弹；
+  // 这只是控件位置，不代表播放状态，真实音量仍以 state.update 为准。
+  const pendingVolume =
+    state.pending?.name === 'setVolume' ? state.pending.volume : undefined;
+  const shownVolume = pendingVolume ?? playback?.volume ?? 0;
+
   const slider = h('input', {
     type: 'range',
     min: '0',
@@ -206,10 +217,11 @@ export function renderMain(state: RemoteState, handlers: RenderHandlers): HTMLEl
     step: '1',
     'aria-label': '音量',
   }) as HTMLInputElement;
-  slider.value = String(playback?.volume ?? 0);
+  slider.value = String(shownVolume);
   slider.disabled = !controllable;
+  if (pendingVolume !== undefined) slider.setAttribute('data-pending', 'true');
 
-  const valueText = h('span', { class: 'value' }, String(playback?.volume ?? 0));
+  const valueText = h('span', { class: 'value' }, String(shownVolume));
 
   // 拖动时只更新显示值；松手后才下发指令，避免高频指令
   slider.addEventListener('input', () => {
@@ -222,10 +234,8 @@ export function renderMain(state: RemoteState, handlers: RenderHandlers): HTMLEl
   volume.append(muteBtn, h('div', { class: 'slider' }, slider), valueText);
   root.append(volume);
 
-  // 明确提示音量作用对象（需求要求）
-  root.append(
-    h('div', { class: 'volume-note' }, '音量调节的是 Windows 系统音量'),
-  );
+  // 明确提示音量作用对象（需求要求），保持单行，避免底部堆两行灰字
+  root.append(h('div', { class: 'volume-note' }, 'Windows 系统音量'));
 
   // ---------- 解除绑定（两步确认，避免误触） ----------
   // 绑定令牌存在手机上，用户必须能自己撤销，否则只能依赖电脑端操作。

@@ -2,12 +2,13 @@
  * Service Worker：缓存应用外壳，支持添加到主屏幕后快速打开。
  *
  * 策略：
- * - 静态资源：缓存优先，后台更新。
+ * - 导航请求（打开页面）：网络优先，失败回退缓存 —— 否则发版后用户永远看到旧界面。
+ * - 带哈希的静态资源：缓存优先（内容不可变），后台不重复请求。
  * - API 与 WebSocket：永不缓存（状态必须实时，不得返回陈旧数据）。
  */
 
-const CACHE = 'nmrc-shell-v1';
-const SHELL = ['/', '/manifest.webmanifest', '/icon.svg'];
+const CACHE = 'nmrc-shell-v2';
+const SHELL = ['/', '/manifest.webmanifest', '/icon.svg', '/icon-180.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -38,17 +39,44 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Service Worker 自身不缓存，否则无法更新
+  if (url.pathname === '/sw.js') return;
+
+  // 只处理同源请求；?server= 跨源资源交给浏览器
+  if (url.origin !== self.location.origin) return;
+
+  // 导航请求：网络优先，离线回退外壳
+  if (request.mode === 'navigate') {
+    event.respondWith(
+      fetch(request)
+        .then((response) => {
+          if (response.ok) {
+            const copy = response.clone();
+            void caches.open(CACHE).then((cache) => cache.put('/', copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match('/').then((cached) => cached ?? Response.error())),
+    );
+    return;
+  }
+
+  // 带内容哈希的构建产物：缓存优先
+  const isImmutableAsset = url.pathname.startsWith('/assets/') || url.pathname.startsWith('/icon');
+
   event.respondWith(
     caches.match(request).then((cached) => {
+      if (cached && isImmutableAsset) return cached;
+
       const network = fetch(request)
         .then((response) => {
-          if (response.ok && url.origin === self.location.origin) {
+          if (response.ok) {
             const copy = response.clone();
             void caches.open(CACHE).then((cache) => cache.put(request, copy));
           }
           return response;
         })
-        .catch(() => cached);
+        .catch(() => cached ?? Response.error());
 
       return cached ?? network;
     }),
