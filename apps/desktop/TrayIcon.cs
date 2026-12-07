@@ -2,6 +2,8 @@ using System;
 using System.Windows;
 using System.Windows.Forms;
 
+using Nmrc.Desktop.Players;
+
 namespace Nmrc.Desktop;
 
 /// <summary>
@@ -9,27 +11,49 @@ namespace Nmrc.Desktop;
 /// </summary>
 /// <remarks>
 /// 关闭窗口时最小化到托盘，后台继续运行；
-/// 托盘菜单提供「显示主窗口」与「退出」。
+/// 托盘菜单提供当前曲目、播放控制、「显示主窗口」与「退出」。
 /// 使用 WinForms NotifyIcon（WPF 无内置托盘控件）。
 /// </remarks>
 public sealed class TrayIcon : IDisposable
 {
     private readonly NotifyIcon _notifyIcon;
     private readonly Window _window;
+    private readonly AppService _service;
+    private readonly ToolStripMenuItem _nowPlayingItem;
+    private readonly ToolStripMenuItem _playPauseItem;
+    private readonly ToolStripMenuItem _previousItem;
+    private readonly ToolStripMenuItem _nextItem;
     private bool _disposed;
 
-    public TrayIcon(Window window)
+    public TrayIcon(Window window, AppService service)
     {
         _window = window;
+        _service = service;
 
         var menu = new ContextMenuStrip();
+
+        // 当前曲目：仅作展示，不可点击
+        _nowPlayingItem = new ToolStripMenuItem("未在播放") { Enabled = false };
+        menu.Items.Add(_nowPlayingItem);
+        menu.Items.Add(new ToolStripSeparator());
+
+        // 播放控制：与手机端指令走同一执行与状态复查路径
+        _playPauseItem = new ToolStripMenuItem("播放 / 暂停");
+        _playPauseItem.Click += (_, _) => Execute(ControlCommand.PlayPause);
+        _previousItem = new ToolStripMenuItem("上一首");
+        _previousItem.Click += (_, _) => Execute(ControlCommand.Previous);
+        _nextItem = new ToolStripMenuItem("下一首");
+        _nextItem.Click += (_, _) => Execute(ControlCommand.Next);
+        menu.Items.Add(_playPauseItem);
+        menu.Items.Add(_previousItem);
+        menu.Items.Add(_nextItem);
+
+        menu.Items.Add(new ToolStripSeparator());
         var showItem = new ToolStripMenuItem("显示主窗口");
         showItem.Click += (_, _) => ShowWindow();
         var exitItem = new ToolStripMenuItem("退出");
         exitItem.Click += (_, _) => ExitApplication();
-
         menu.Items.Add(showItem);
-        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(exitItem);
 
         _notifyIcon = new NotifyIcon
@@ -44,6 +68,55 @@ public sealed class TrayIcon : IDisposable
 
         // 关闭窗口时最小化到托盘而非退出
         _window.Closing += OnWindowClosing;
+
+        _service.SnapshotChanged += OnSnapshotChanged;
+        UpdateMenu(_service.LatestSnapshot);
+    }
+
+    /// <summary>状态变化时更新曲目与可用性。NotifyIcon 非 WPF 控件，需切回 UI 线程。</summary>
+    private void OnSnapshotChanged(object? sender, PlaybackSnapshot snapshot)
+        => _window.Dispatcher.Invoke(() => UpdateMenu(snapshot));
+
+    private void UpdateMenu(PlaybackSnapshot? snapshot)
+    {
+        if (snapshot?.Track is { } track && !string.IsNullOrWhiteSpace(track.Title))
+        {
+            string artist = string.IsNullOrWhiteSpace(track.Artist) ? "未知歌手" : track.Artist;
+            _nowPlayingItem.Text = Truncate($"{track.Title} — {artist}", 48);
+            _notifyIcon.Text = Truncate($"{track.Title} — {artist}", 63); // NotifyIcon.Text 上限 63
+        }
+        else
+        {
+            _nowPlayingItem.Text = "未在播放";
+            _notifyIcon.Text = "音乐遥控器";
+        }
+
+        bool hasSession = snapshot?.Player is not null;
+        _playPauseItem.Enabled = hasSession && (snapshot?.Capabilities.PlayPause ?? false);
+        _previousItem.Enabled = hasSession && (snapshot?.Capabilities.Previous ?? false);
+        _nextItem.Enabled = hasSession && (snapshot?.Capabilities.Next ?? false);
+
+        _playPauseItem.Text = snapshot?.Status == "playing" ? "暂停" : "播放";
+    }
+
+    private static string Truncate(string text, int max)
+        => text.Length <= max ? text : text[..(max - 1)] + "…";
+
+    /// <summary>执行托盘控制指令；失败时用气泡提示，不静默失败。</summary>
+    private async void Execute(ControlCommand command)
+    {
+        try
+        {
+            var (ok, error) = await _service.ExecuteLocalAsync(command);
+            if (!ok)
+            {
+                ShowNotification("操作失败", error ?? "播放器未响应");
+            }
+        }
+        catch (Exception ex)
+        {
+            ShowNotification("操作失败", ex.Message);
+        }
     }
 
     /// <summary>加载托盘图标。资源缺失时回退到系统默认图标。</summary>
@@ -107,6 +180,7 @@ public sealed class TrayIcon : IDisposable
         _disposed = true;
 
         _window.Closing -= OnWindowClosing;
+        _service.SnapshotChanged -= OnSnapshotChanged;
         _notifyIcon.Visible = false;
         _notifyIcon.Dispose();
     }

@@ -65,6 +65,9 @@ export interface RenderHandlers {
   serverBase: string;
 }
 
+/** 解绑确认是否已展开。跨重渲染保留，避免状态更新时被意外收起。 */
+let unbindArmed = false;
+
 /**
  * 渲染主控制界面。
  * 控件是否可用、是否显示，全部由 capabilities 与连接状态决定。
@@ -223,6 +226,42 @@ export function renderMain(state: RemoteState, handlers: RenderHandlers): HTMLEl
   root.append(
     h('div', { class: 'volume-note' }, '音量调节的是 Windows 系统音量'),
   );
+
+  // ---------- 解除绑定（两步确认，避免误触） ----------
+  // 绑定令牌存在手机上，用户必须能自己撤销，否则只能依赖电脑端操作。
+  const footer = h('div', { class: 'footer' });
+
+  const showTrigger = (): void => {
+    footer.replaceChildren();
+    const trigger = h('button', { class: 'link-btn', type: 'button' }, '解除绑定');
+    trigger.addEventListener('click', () => {
+      unbindArmed = true;
+      showConfirm();
+    });
+    footer.append(trigger);
+  };
+
+  const showConfirm = (): void => {
+    footer.replaceChildren();
+    const row = h('div', { class: 'unbind-confirm' });
+    row.append(h('span', { class: 'unbind-text' }, '解绑后需重新扫码绑定'));
+    const confirm = h('button', { class: 'link-btn danger', type: 'button' }, '确认解绑');
+    confirm.addEventListener('click', () => {
+      unbindArmed = false;
+      handlers.onUnbind();
+    });
+    const cancel = h('button', { class: 'link-btn', type: 'button' }, '取消');
+    cancel.addEventListener('click', () => {
+      unbindArmed = false;
+      showTrigger();
+    });
+    row.append(confirm, cancel);
+    footer.append(row);
+  };
+
+  if (unbindArmed) showConfirm();
+  else showTrigger();
+  root.append(footer);
 
   // ---------- 提示 ----------
   const toast = h('div', { class: 'toast' });

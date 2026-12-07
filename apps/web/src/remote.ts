@@ -310,11 +310,11 @@ export class RemoteClient {
     if (this.state.pending) this.update({ pending: null });
   }
 
-  /** 主动解绑。 */
+  /** 主动解绑。区别于被电脑端撤销：这里应回到首次引导，而不是「授权已失效」。 */
   unbind(): void {
     this.send({ type: 'mobile.unbind' });
     clearBinding();
-    this.update({ revoked: true, link: 'idle', playback: null, deviceOnline: false });
+    this.update({ link: 'idle', playback: null, deviceOnline: false, revoked: false, error: null });
     this.socket?.close();
     this.socket = null;
   }
