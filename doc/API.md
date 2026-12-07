@@ -1,0 +1,286 @@
+# 接口与协议参考
+
+本文定义后端 HTTP 接口、WebSocket 协议与校验规则，与 `packages/protocol` 实现一一对应。
+字段名统一 **camelCase**；所有消息为 JSON 文本帧（不支持二进制帧）。
+
+> 协议版本：`PROTOCOL_VERSION = 1`；WebSocket 子协议标识：`nmrc.v1`。
+
+---
+
+## 1. HTTP 接口
+
+仅三个接口，无任何命令执行接口。
+
+### 1.1 `GET /api/health`
+
+健康检查，用于探活与反代配置验证。
+
+```json
+{ "ok": true, "time": 1796657970615 }
+```
+
+响应头含 `Cache-Control: no-store`、`X-Content-Type-Options: nosniff`。
+
+### 1.2 `POST /api/device/register`
+
+桌面端首次安装时注册设备，签发长期凭证。
+
+| 项 | 值 |
+| --- | --- |
+| 鉴权 | `Authorization: Bearer <NMRC_REGISTRATION_TOKEN>` |
+| 请求体 | `{ "deviceName": "ORANGESTARPC" }`（可选，≤64 字符，默认「Windows 电脑」） |
+| 请求体上限 | 8 KB |
+
+响应 `201`：
+
+```json
+{ "deviceId": "dev_B7WhX33CfjmSezM0", "deviceToken": "sbXRw90w..." }
+```
+
+错误：
+
+| 状态 | 条件 |
+| --- | --- |
+| 403 `REGISTRATION_DISABLED` | 服务端未配置注册令牌（默认开发模式） |
+| 401 `UNAUTHORIZED` | 令牌缺失或不匹配 |
+| 413 `BODY_TOO_LARGE` | 请求体超过 8 KB |
+| 400 `INVALID_BODY` | 请求体不是合法 JSON |
+
+> 明文 `deviceToken` 只在此响应中出现一次，服务端只保存 SHA-256 摘要。
+
+### 1.3 `GET /api/cover/:id`
+
+读取封面图片。`id` 为内容寻址哈希，需匹配 `[A-Za-z0-9_-]{1,128}`。
+
+- 命中：`200`，`Content-Type` 为存储的 MIME，`Cache-Control: public, max-age=31536000, immutable`
+- 未命中：`404 { "error": "NOT_FOUND" }`
+
+### 1.4 静态资源（可选）
+
+设置 `NMRC_WEB_ROOT` 后，后端同源托管移动端 PWA：
+
+- 未知路径回退 `index.html`（SPA 路由）
+- 含路径穿越防护：解析后路径必须位于根目录内，否则按未命中处理
+- `/assets/**` 长缓存；入口文件 `no-cache`
+
+---
+
+## 2. WebSocket 连接
+
+| 项 | 值 |
+| --- | --- |
+| 路径 | `/ws`（其他路径直接断开） |
+| 子协议 | `nmrc.v1`（协商失败则拒绝升级） |
+| 帧类型 | 仅文本；二进制帧返回 `INVALID_COMMAND` |
+| 单帧上限 | 256 KB（`maxPayload`）；客户端消息另限 64 KB |
+
+### 2.1 角色与握手
+
+| 角色 | 握手消息 | 说明 |
+| --- | --- | --- |
+| 桌面端 | `desktop.hello` | 用注册得到的 `deviceId` + `deviceToken` 鉴权 |
+| 移动端（扫码） | `mobile.bind` | 用一次性 `pairingCode` 换取长期 `bindingToken` |
+| 移动端（已绑定） | `mobile.hello` | 用 `bindingToken` 恢复会话 |
+
+同一设备/绑定的旧连接会被新连接顶替，旧连接收到 `error` 后以 **4001** 关闭。
+
+### 2.2 心跳
+
+- 服务端每 **25 秒** 向所有连接发送 `{ "type": "ping", "ts": <ms> }`。
+- 客户端必须回 `{ "type": "pong", "ts": <原 ts> }`。
+- 服务端在发出 ping 后 **25 秒** 内未收到任何消息则 `terminate()` 连接。
+  → 客户端总容忍窗口约 50 秒。
+- 移动端 PWA、桌面客户端与全部测试脚本均已实现 pong；
+
+> 自定义客户端务必回应心跳，否则长连接会在约 50 秒后被断开。
+
+### 2.3 关闭码
+
+| 码 | 含义 |
+| --- | --- |
+| 4001 | 已被新连接顶替（superseded） |
+| 4002 | 致命错误，按 `error.code` 处理，不应重连 |
+| 4003 | 授权已撤销（revoked） |
+
+---
+
+## 3. 客户端 → 服务端消息
+
+| type | 角色 | 字段 | 说明 |
+| --- | --- | --- | --- |
+| `desktop.hello` | 桌面 | `protocolVersion` `deviceId` `deviceToken` `clientVersion` `deviceName` | 首次握手；失败即为致命错误 |
+| `desktop.pair.request` | 桌面 | — | 申请一次性绑定码；会使该设备旧绑定码失效 |
+| `desktop.state` | 桌面 | `state` | 上报播放状态（唯一事实来源） |
+| `desktop.command.result` | 桌面 | `result` | 指令真实执行结果 |
+| `desktop.revoke` | 桌面 | `bindingId` | 撤销某移动端授权 |
+| `desktop.bindings.list` | 桌面 | — | 查询已绑定移动端列表 |
+| `desktop.cover` | 桌面 | `coverId` `mimeType` `data`(base64) | 上传封面，服务端按内容寻址去重 |
+| `mobile.bind` | 移动 | `protocolVersion` `pairingCode` `clientName` | 扫码绑定 |
+| `mobile.hello` | 移动 | `protocolVersion` `bindingToken` | 恢复会话 |
+| `mobile.command` | 移动 | `command` | 下发控制指令 |
+| `mobile.unbind` | 移动 | — | 主动解绑 |
+| `mobile.state.request` | 移动 | — | 请求立即同步状态 |
+| `pong` | 双方 | `ts` | 心跳响应 |
+
+### 3.1 `playbackState` 结构
+
+```json
+{
+  "status": "playing",
+  "player": { "id": "cloudmusic", "name": "网易云音乐" },
+  "track": {
+    "title": "杀死一只知更鸟",
+    "artist": "8bite",
+    "album": null,
+    "coverId": "47d2613aeaa806d828ea13f4cc06a258"
+  },
+  "volume": 65,
+  "muted": false,
+  "position": null,
+  "duration": null,
+  "capabilities": {
+    "playPause": true, "previous": true, "next": true,
+    "seek": false, "playMode": false, "playerVolume": false,
+    "cover": true, "metadata": true, "album": false
+  },
+  "updatedAt": 1796658123456,
+  "seq": 42
+}
+```
+
+约束：
+
+| 字段 | 规则 |
+| --- | --- |
+| `status` | `playing` \| `paused` \| `idle` |
+| `player` | 对象或 `null`；`id`/`name` 非空且 ≤64 |
+| `track` | 对象或 `null`；`title` 非空 ≤512；`artist` ≤512；`album`/`coverId` 可为 `null` |
+| `volume` | 0–100 整数（系统主音量） |
+| `muted` | 布尔 |
+| `position` / `duration` | `null` 或 ≥0 的有限数；仅 `capabilities.seek=true` 时有意义 |
+| `capabilities` | 9 个键必须齐全且为布尔 |
+| `updatedAt` | 桌面端生成该快照的 Unix 毫秒 |
+| `seq` | 非负整数，递增 |
+
+### 3.2 `command` 结构
+
+```json
+{ "commandId": "3f2a...", "name": "setVolume", "volume": 40, "issuedAt": 1796658123456 }
+```
+
+| 指令 | 参数 | 说明 |
+| --- | --- | --- |
+| `playPause` | — | 切换播放/暂停 |
+| `play` | — | **精确播放**（SMTC `TryPlayAsync`）；播放中重复下发保持播放 |
+| `pause` | — | **精确暂停**（SMTC `TryPauseAsync`）；暂停中重复下发保持暂停 |
+| `next` / `previous` | — | 切歌 |
+| `setVolume` | `volume` 0–100 整数 | 系统主音量；**仅此指令允许 volume 字段** |
+| `toggleMute` | — | 切换系统静音 |
+
+- `commandId` 非空、≤64；服务端按 `bindingId + commandId` 去重。
+- `issuedAt` 必须为正整数毫秒；与服务端时钟偏差超过 **30 秒** 即拒绝（防重放）。
+
+### 3.3 `commandResult` 结构
+
+```json
+{ "commandId": "3f2a...", "ok": true, "error": null, "executedAt": 1796658123600 }
+```
+
+`error` 允许缺省、`null` 或字符串（桌面端成功时序列化为 `null`）。
+`ok=false` 时移动端会清除等待态并展示 `error`，**不会**伪造状态变化。
+
+---
+
+## 4. 服务端 → 客户端消息
+
+| type | 目标 | 字段 | 说明 |
+| --- | --- | --- | --- |
+| `hello.ack` | 双方 | `role` `serverTime` `heartbeatIntervalMs` | 握手成功 |
+| `pair.offer` | 桌面 | `pairingCode` `pairingUrl` `expiresAt` | 绑定码与二维码 URL |
+| `bind.success` | 移动 | `bindingToken` `bindingId` `deviceId` `deviceName` | 绑定成功，长期凭证仅此一次下发 |
+| `state.update` | 移动 | `state` | 转发桌面端上报的真实状态 |
+| `command.relay` | 桌面 | `command` | 转发的控制指令 |
+| `command.dispatched` | 移动 | `commandId` | 指令已送达桌面端（**不代表已执行**） |
+| `command.result` | 移动 | `result` | 桌面端真实执行结果 |
+| `state.request` | 桌面 | — | 要求立即读取并上报状态 |
+| `presence.update` | 移动 | `deviceId` `online` | 电脑在线状态变化 |
+| `bindings.list` | 桌面 | `bindings[]` | 已绑定移动端列表（≤100 条） |
+| `revoked` | 移动 | `reason` | 授权被撤销，应清除本地凭证 |
+| `ping` | 双方 | `ts` | 心跳 |
+| `error` | 双方 | `code` `message` `fatal` | 错误；`fatal=true` 后连接关闭 |
+
+`bindings[]` 条目：`{ bindingId, clientName, boundAt, lastSeenAt, connected }`。
+
+---
+
+## 5. 错误码
+
+| code | 触发场景 | fatal |
+| --- | --- | --- |
+| `PROTOCOL_MISMATCH` | 协议版本不一致（校验层拒绝） | 视调用方 |
+| `INVALID_TOKEN` | 设备令牌/绑定令牌无效、设备未注册 | 是 |
+| `PAIRING_EXPIRED` | 绑定码过期（默认 5 分钟） | 是 |
+| `PAIRING_CONSUMED` | 绑定码已被使用 | 是 |
+| `BINDING_REVOKED` | 授权已撤销（含解绑前建立的旧连接） | 是 |
+| `DEVICE_OFFLINE` | 目标电脑离线 | 否 |
+| `INVALID_COMMAND` | 消息结构非法、未知指令、重复指令、非法参数 | 否 |
+| `COMMAND_EXPIRED` | `issuedAt` 超出 30 秒窗口 | 否 |
+| `RATE_LIMITED` | 超过每绑定 10 次/秒（突发 20） | 否 |
+| `NOT_AUTHENTICATED` | 未握手就发送业务消息 | 是 |
+| `INTERNAL_ERROR` | 服务端内部异常 | 否 |
+
+---
+
+## 6. 服务端状态语义
+
+| 项 | 行为 |
+| --- | --- |
+| 状态缓存 | 每设备仅保留最近一帧（内存），不落库 |
+| `seq` 去重 | 丢弃 `seq` **更小** 的快照；`seq` 相同但内容变化必须转发 |
+| 重连重置 | 桌面端重新握手成功后清空该设备缓存，使重启后 `seq` 从 0 开始仍可上报 |
+| 状态请求 | 移动端 `mobile.state.request` → 服务端向桌面端发 `state.request` → 桌面端读取实机后上报 |
+| 指令路径 | 移动端 → 服务端（鉴权/白名单/防重放/限流）→ 桌面端执行 → 结果 + 真实状态回传 |
+| 解绑 | 撤销后立即断开该绑定连接并拒绝后续指令，即使连接在撤销前已建立 |
+| 绑定码 | 一次性、5 分钟；同一设备重新申请时旧码立即失效 |
+| 封面 | 内容寻址（`coverId` 为哈希），重复上传幂等，按写入时间保留最近 N 条 |
+
+---
+
+## 7. 调用示例
+
+### 7.1 桌面端首次连接
+
+```jsonc
+// →
+{ "type": "desktop.hello", "protocolVersion": 1, "deviceId": "dev_x", "deviceToken": "…",
+  "clientVersion": "0.1.0", "deviceName": "ORANGESTARPC" }
+// ←
+{ "type": "hello.ack", "role": "desktop", "serverTime": 1796658123456, "heartbeatIntervalMs": 25000 }
+```
+
+### 7.2 手机绑定
+
+```jsonc
+// →
+{ "type": "mobile.bind", "protocolVersion": 1, "pairingCode": "AUPXQFLW98GTAJWPEN", "clientName": "iPhone" }
+// ←
+{ "type": "bind.success", "bindingToken": "…", "bindingId": "bnd_…", "deviceId": "dev_x", "deviceName": "ORANGESTARPC" }
+{ "type": "state.update", "state": { … } }
+{ "type": "presence.update", "deviceId": "dev_x", "online": true }
+```
+
+### 7.3 控制并确认
+
+```jsonc
+// → 手机
+{ "type": "mobile.command", "command": { "commandId": "c1", "name": "pause", "issuedAt": 1796658123456 } }
+// ← 手机：已送达
+{ "type": "command.dispatched", "commandId": "c1" }
+// ← 桌面：执行结果
+{ "type": "desktop.command.result", "result": { "commandId": "c1", "ok": true, "error": null, "executedAt": 1796658123500 } }
+// ← 手机：真实状态（唯一可据此更新界面的消息）
+{ "type": "state.update", "state": { "status": "paused", … } }
+```
+
+> 客户端界面**只能**依据 `state.update` 更新播放数据；`command.dispatched`
+> 与 `command.result` 仅用于等待态与错误提示。
