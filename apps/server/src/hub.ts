@@ -211,6 +211,9 @@ export class Hub {
       case 'mobile.unbind':
         this.handleMobileUnbind(conn);
         return;
+      case 'mobile.state.request':
+        this.handleStateRequest(conn);
+        return;
     }
   }
 
@@ -285,9 +288,9 @@ export class Hub {
 
     const previous = this.states.get(identity.deviceId);
     // 丢弃乱序到达的旧快照。
-    // 注意：仅当 seq 更小才丢弃。桌面端在指令执行后可能立即重读并上报同一时刻的状态，
-    // 其 seq 可能与上一次相同但内容已变化（如播放状态切换），此时必须转发，
-    // 否则移动端收不到指令生效后的真实状态。
+    // 注意：仅当 seq 更小才丢弃。桌面端在指令执行后或响应状态请求时
+    // 可能上报 seq 相同但内容已变化的状态（如播放状态切换），
+    // 此时必须转发，否则移动端收不到真实状态。
     if (previous && state.seq < previous.seq) return;
 
     this.states.set(identity.deviceId, state);
@@ -527,6 +530,30 @@ export class Hub {
 
     this.store.revokeBinding(identity.bindingId, identity.deviceId, this.now());
     this.terminateBinding(identity.bindingId, '已解除绑定');
+  }
+
+  /**
+   * 移动端请求立即同步状态。
+   * 转发给桌面端，由桌面端读取真实状态后上报；
+   * 桌面端离线时返回设备离线错误。
+   */
+  private handleStateRequest(conn: Connection): void {
+    const identity = conn.identity;
+    if (identity?.kind !== 'mobile') return;
+
+    if (!this.isBindingActive(identity.bindingId)) {
+      this.sendError(conn, 'BINDING_REVOKED', '授权已被撤销', true);
+      conn.ws.close(4003, 'revoked');
+      return;
+    }
+
+    const desktop = this.desktops.get(identity.deviceId);
+    if (!desktop) {
+      this.sendError(conn, 'DEVICE_OFFLINE', '电脑当前离线', false);
+      return;
+    }
+
+    this.send(desktop, { type: 'state.request' });
   }
 
   // -------------------------------------------------------------------------

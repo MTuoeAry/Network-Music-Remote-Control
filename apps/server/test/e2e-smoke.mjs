@@ -18,9 +18,11 @@ class Client {
     this.waiters = [];
     ws.on('message', (d) => {
       const m = JSON.parse(d.toString());
+      const index = this.messages.length;
       this.messages.push(m);
       this.waiters = this.waiters.filter((w) => {
-        if (w.pred(m)) { w.resolve(m); return false; }
+        // 必须满足起始位置约束，否则先前已到达的旧消息会命中新的等待
+        if (index >= w.from && w.pred(m)) { w.resolve(m); return false; }
         return true;
       });
     });
@@ -32,7 +34,7 @@ class Client {
     if (hit) return Promise.resolve(hit);
     return new Promise((res, rej) => {
       const t = setTimeout(() => rej(new Error('timeout')), ms);
-      this.waiters.push({ pred, resolve: (m) => { clearTimeout(t); res(m); } });
+      this.waiters.push({ pred, from, resolve: (m) => { clearTimeout(t); res(m); } });
     });
   }
 }

@@ -256,6 +256,11 @@ public sealed class AppService : IAsyncDisposable
                     // 连接建立后立即同步当前状态
                     await SyncCurrentStateAsync();
                     return;
+
+                case MessageTypes.StateRequest:
+                    // 移动端请求立即同步：读取真实状态并上报
+                    await SyncCurrentStateAsync();
+                    return;
             }
         }
         catch (Exception ex)
@@ -297,8 +302,50 @@ public sealed class AppService : IAsyncDisposable
         var (ok, error) = await _player.ExecuteAsync(command.Value, volume);
         await ReportResultAsync(commandId, ok, error);
 
-        // 执行后重新读取真实状态并上报，不做乐观更新
-        await SyncCurrentStateAsync();
+        // 执行后重新读取真实状态并上报，不做乐观更新。
+        // 播放器响应存在延迟（切歌尤其明显），立即读取会拿到旧状态，
+        // 因此做多次复查：一旦检测到状态变化即上报，避免移动端长时间等待轮询。
+        await SyncStateAfterCommandAsync();
+    }
+
+    /// <summary>
+    /// 指令执行后复查真实状态。
+    /// 以较短间隔多次读取，状态一旦变化立即上报，避免移动端等待轮询周期。
+    /// 切歌等操作播放器响应较慢（实测可达 2 秒以上），故复查窗口需覆盖该范围。
+    /// </summary>
+    private async Task SyncStateAfterCommandAsync()
+    {
+        var before = LatestSnapshot;
+
+        // 复查间隔递增：前期密集（快速响应场景），后期拉长（切歌等慢响应）
+        // 累计约 3 秒，覆盖网易云切歌的实测响应时间
+        int[] delaysMs = { 60, 90, 130, 180, 250, 320, 400, 500, 600 };
+
+        foreach (int delay in delaysMs)
+        {
+            await Task.Delay(delay);
+
+            var snapshot = await _player.GetSnapshotAsync();
+            if (snapshot is null) continue;
+
+            bool changed = before is null
+                || snapshot.Status != before.Status
+                || snapshot.Track?.Title != before.Track?.Title
+                || snapshot.Volume != before.Volume
+                || snapshot.Muted != before.Muted;
+
+            LatestSnapshot = snapshot;
+            SnapshotChanged?.Invoke(this, snapshot);
+            await ReportStateAsync(snapshot);
+
+            if (changed)
+            {
+                Log($"SyncAfterCommand: 状态已变化 status={snapshot.Status} track={snapshot.Track?.Title ?? "null"} volume={snapshot.Volume}");
+                return;
+            }
+        }
+
+        Log("SyncAfterCommand: 复查结束仍未检测到变化");
     }
 
     private async Task ReportResultAsync(string commandId, bool ok, string? error)

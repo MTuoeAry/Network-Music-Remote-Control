@@ -195,6 +195,15 @@ export interface MobileUnbind {
   type: 'mobile.unbind';
 }
 
+/**
+ * 移动端请求桌面端立即上报当前状态。
+ * 用于移动端刚连接、状态丢失或需要重新同步基准时，
+ * 不必等待桌面端下一次状态变化。
+ */
+export interface MobileStateRequest {
+  type: 'mobile.state.request';
+}
+
 /** 心跳响应。 */
 export interface Pong {
   type: 'pong';
@@ -213,6 +222,7 @@ export type ClientMessage =
   | MobileHello
   | MobileCommand
   | MobileUnbind
+  | MobileStateRequest
   | Pong;
 
 // ---------------------------------------------------------------------------
@@ -268,6 +278,11 @@ export interface CommandRelay {
   command: Command;
 }
 
+/** 服务端转发给桌面端的状态同步请求。 */
+export interface StateRequest {
+  type: 'state.request';
+}
+
 /** 指令执行结果。 */
 export interface CommandResultMessage {
   type: 'command.result';
@@ -309,6 +324,7 @@ export type ServerMessage =
   | StateUpdate
   | CommandDispatched
   | CommandRelay
+  | StateRequest
   | CommandResultMessage
   | PresenceUpdate
   | Revoked

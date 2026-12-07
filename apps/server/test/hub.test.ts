@@ -29,16 +29,18 @@ import { createServer, type Server } from 'node:http';
 /** 简易测试用客户端：收集服务端消息并支持按类型等待。 */
 class TestClient {
   readonly messages: ServerMessage[] = [];
-  private waiters: Array<{ pred: (m: ServerMessage) => boolean; resolve: (m: ServerMessage) => void }> = [];
+  private waiters: Array<{ pred: (m: ServerMessage) => boolean; from: number; resolve: (m: ServerMessage) => void }> = [];
   closed = false;
   closeCode: number | null = null;
 
   constructor(readonly ws: WebSocket) {
     ws.on('message', (data) => {
       const msg = JSON.parse(data.toString()) as ServerMessage;
+      const index = this.messages.length;
       this.messages.push(msg);
       this.waiters = this.waiters.filter((w) => {
-        if (w.pred(msg)) {
+        // 必须满足起始位置约束，否则先前已到达的旧消息会命中新的等待
+        if (index >= w.from && w.pred(msg)) {
           w.resolve(msg);
           return false;
         }
@@ -67,6 +69,7 @@ class TestClient {
       const timer = setTimeout(() => reject(new Error('等待消息超时')), timeoutMs);
       this.waiters.push({
         pred,
+        from: fromIndex,
         resolve: (m) => {
           clearTimeout(timer);
           resolve(m);

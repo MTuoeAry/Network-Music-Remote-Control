@@ -352,6 +352,9 @@ export function parseClientMessage(text: string): ValidationResult<ClientMessage
     case 'mobile.unbind':
       return ok({ type });
 
+    case 'mobile.state.request':
+      return ok({ type });
+
     case 'pong': {
       const ts = raw['ts'];
       if (!isSafeInt(ts)) return fail('pong.ts 非法');
@@ -438,6 +441,9 @@ export function parseServerMessage(text: string): ValidationResult<ServerMessage
       if (!isNonEmptyBoundedString(commandId, 64)) return fail('commandId 非法');
       return ok({ type, commandId });
     }
+
+    case 'state.request':
+      return ok({ type });
 
     case 'command.result': {
       const resultResult = validateCommandResult(raw['result']);

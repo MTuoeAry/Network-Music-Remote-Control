@@ -15,6 +15,7 @@ public static class MessageTypes
     public const string PairOffer = "pair.offer";
     public const string StateUpdate = "state.update";
     public const string CommandRelay = "command.relay";
+    public const string StateRequest = "state.request";
     public const string PresenceUpdate = "presence.update";
     public const string Revoked = "revoked";
     public const string Ping = "ping";
