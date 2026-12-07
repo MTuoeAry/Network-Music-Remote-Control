@@ -6,8 +6,8 @@
         xmlns:local="clr-namespace:Nmrc.Desktop"
         mc:Ignorable="d"
         Title="音乐遥控器"
-        Height="600" Width="880"
-        MinHeight="520" MinWidth="720"
+        Height="760" Width="1000"
+        MinHeight="640" MinWidth="860"
         Background="{StaticResource BrushBackground}"
         WindowStartupLocation="CenterScreen"
         TextOptions.TextFormattingMode="Ideal"
@@ -83,7 +83,7 @@
 
             <!-- ========== 服务状态 ========== -->
             <ScrollViewer x:Name="PanelStatus" VerticalScrollBarVisibility="Auto">
-                <StackPanel>
+                <StackPanel MaxWidth="720" HorizontalAlignment="Center">
                     <TextBlock Text="服务状态" Style="{StaticResource TextTitle}" />
 
                     <!-- 当前播放 -->
@@ -96,7 +96,7 @@
 
                             <Border x:Name="CoverBorder"
                                     Grid.Column="0"
-                                    Width="96" Height="96"
+                                    Width="112" Height="112"
                                     CornerRadius="{StaticResource RadiusControl}"
                                     Background="{StaticResource BrushSurfaceHighlight}">
                                 <TextBlock Text="♪"
@@ -173,7 +173,7 @@
 
             <!-- ========== 设备管理 ========== -->
             <ScrollViewer x:Name="PanelDevices" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
-                <StackPanel>
+                <StackPanel MaxWidth="720" HorizontalAlignment="Center">
                     <TextBlock Text="设备管理" Style="{StaticResource TextTitle}" />
 
                     <!-- 绑定二维码 -->
@@ -241,22 +241,27 @@
                             <ItemsControl x:Name="BindingsList" Margin="0,12,0,0">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Grid Margin="0,0,0,12">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-                                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                                                <TextBlock Text="{Binding ClientName}" Style="{StaticResource TextBody}" />
-                                                <TextBlock Text="{Binding StatusText}" Style="{StaticResource TextCaption}" Margin="0,2,0,0" />
-                                            </StackPanel>
-                                            <Button Grid.Column="1"
-                                                    Content="撤销授权"
-                                                    Style="{StaticResource ButtonDanger}"
-                                                    Tag="{Binding BindingId}"
-                                                    Click="OnRevokeClick"
-                                                    VerticalAlignment="Center" />
-                                        </Grid>
+                                        <Border BorderBrush="{StaticResource BrushBorder}"
+                                                BorderThickness="0,0,0,1"
+                                                Padding="0,0,0,12"
+                                                Margin="0,0,0,12">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding ClientName}" Style="{StaticResource TextBody}" />
+                                                    <TextBlock Text="{Binding BoundText}" Style="{StaticResource TextCaption}" Margin="0,2,0,0" />
+                                                </StackPanel>
+                                                <Button Grid.Column="1"
+                                                        Content="撤销授权"
+                                                        Style="{StaticResource ButtonDanger}"
+                                                        Tag="{Binding BindingId}"
+                                                        Click="OnRevokeClick"
+                                                        VerticalAlignment="Center" />
+                                            </Grid>
+                                        </Border>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
@@ -267,7 +272,7 @@
 
             <!-- ========== 设置 ========== -->
             <ScrollViewer x:Name="PanelSettings" VerticalScrollBarVisibility="Auto" Visibility="Collapsed">
-                <StackPanel>
+                <StackPanel MaxWidth="720" HorizontalAlignment="Center">
                     <TextBlock Text="设置" Style="{StaticResource TextTitle}" />
 
                     <Border Style="{StaticResource Card}" Margin="0,20,0,0">

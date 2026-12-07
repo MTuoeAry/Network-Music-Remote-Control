@@ -15,7 +15,12 @@ using Nmrc.Desktop.Players;
 namespace Nmrc.Desktop;
 
 /// <summary>已绑定移动端信息。</summary>
-public sealed record BoundClient(string BindingId, string ClientName, bool Connected);
+public sealed record BoundClient(
+    string BindingId,
+    string ClientName,
+    bool Connected,
+    long BoundAt,
+    long? LastSeenAt);
 
 /// <summary>
 /// 应用核心服务：串联播放器适配器与中转后端。
@@ -448,8 +453,14 @@ public sealed class AppService : IAsyncDisposable
             string bindingId = item.TryGetProperty("bindingId", out var idEl) ? idEl.GetString() ?? string.Empty : string.Empty;
             string clientName = item.TryGetProperty("clientName", out var nameEl) ? nameEl.GetString() ?? string.Empty : string.Empty;
             bool connected = item.TryGetProperty("connected", out var connEl) && connEl.GetBoolean();
+            long boundAt = item.TryGetProperty("boundAt", out var boundEl) && boundEl.ValueKind == JsonValueKind.Number
+                ? boundEl.GetInt64()
+                : 0;
+            long? lastSeenAt = item.TryGetProperty("lastSeenAt", out var seenEl) && seenEl.ValueKind == JsonValueKind.Number
+                ? seenEl.GetInt64()
+                : null;
             if (bindingId.Length == 0) continue;
-            list.Add(new BoundClient(bindingId, clientName, connected));
+            list.Add(new BoundClient(bindingId, clientName, connected, boundAt, lastSeenAt));
         }
 
         BindingsChanged?.Invoke(this, list);
