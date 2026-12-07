@@ -1,0 +1,395 @@
+/**
+ * 跨端共享协议定义。
+ *
+ * 三个角色：desktop（Windows 客户端）、mobile（网页 PWA / 微信小程序）、server（中转后端）。
+ * 通信统一走 WebSocket + JSON 文本帧，字段名使用 snake_case 以便服务端与其他语言互操作。
+ *
+ * 设计要点：
+ * - 能力检测（Capabilities）由桌面端根据播放器实测结果上报，移动端据此动态降级界面，
+ *   严禁在前端硬编码「假定支持」的能力。
+ * - 状态以桌面端为唯一事实来源（single source of truth），移动端不得本地乐观更新。
+ * - 指令必须携带 command_id，用于端到端确认与去重。
+ */
+
+export const PROTOCOL_VERSION = 1;
+
+/** 连接角色。 */
+export type Role = 'desktop' | 'mobile';
+
+/** 播放状态。桌面端无会话时上报 'idle'。 */
+export type PlaybackStatus = 'playing' | 'paused' | 'idle';
+
+/**
+ * 播放器能力检测结果。
+ * 每一项都对应一个界面元素，移动端必须按此渲染，不得假定全部为 true。
+ */
+export interface Capabilities {
+  /** 播放 / 暂停。 */
+  playPause: boolean;
+  /** 上一首。 */
+  previous: boolean;
+  /** 下一首。 */
+  next: boolean;
+  /** 播放进度显示与拖动。网易云 3.1.43 实测为 false。 */
+  seek: boolean;
+  /** 播放模式切换（随机 / 循环）。网易云 3.1.43 实测为 false。 */
+  playMode: boolean;
+  /** 播放器独立音量。实测不支持，仅能控制系统主音量。 */
+  playerVolume: boolean;
+  /** 封面可读取。 */
+  cover: boolean;
+  /** 曲名与歌手可读取。 */
+  metadata: boolean;
+  /** 专辑信息可读取。网易云 3.1.43 实测为空。 */
+  album: boolean;
+}
+
+/** 当前曲目信息。 */
+export interface Track {
+  title: string;
+  artist: string;
+  /** 专辑名。播放器未上报时为 null，前端需容忍缺失。 */
+  album: string | null;
+  /** 封面引用 ID；无封面或未缓存时为 null。 */
+  coverId: string | null;
+}
+
+/** 播放器标识。 */
+export interface PlayerInfo {
+  /** 适配器 ID，如 'cloudmusic'。 */
+  id: string;
+  /** 展示名，如「网易云音乐」。 */
+  name: string;
+}
+
+/** 播放状态快照。桌面端为唯一事实来源。 */
+export interface PlaybackState {
+  status: PlaybackStatus;
+  /** 无可用播放器会话时为 null。 */
+  player: PlayerInfo | null;
+  /** 无会话或未播放时为 null。 */
+  track: Track | null;
+  /** 系统主音量，0-100。 */
+  volume: number;
+  /** 系统静音状态。 */
+  muted: boolean;
+  /** 播放进度（秒）。仅当 capabilities.seek 为 true 时有意义，否则为 null。 */
+  position: number | null;
+  /** 曲目总时长（秒）。仅当 capabilities.seek 为 true 时有意义，否则为 null。 */
+  duration: number | null;
+  /** 能力检测结果。 */
+  capabilities: Capabilities;
+  /** 桌面端生成该快照的 Unix 毫秒时间戳。 */
+  updatedAt: number;
+  /** 递增序号，用于移动端丢弃乱序到达的旧状态。 */
+  seq: number;
+}
+
+/** 可下发控制指令。仅允许这些值，服务端做白名单校验。 */
+export type CommandName =
+  | 'playPause'
+  | 'play'
+  | 'pause'
+  | 'next'
+  | 'previous'
+  | 'setVolume'
+  | 'toggleMute';
+
+/** 控制指令。 */
+export interface Command {
+  /** 客户端生成的唯一 ID（UUID），用于端到端确认。 */
+  commandId: string;
+  name: CommandName;
+  /** setVolume 时必填，0-100 的整数。 */
+  volume?: number;
+  /** 客户端发出指令的 Unix 毫秒时间戳，服务端用于拒绝过期指令（防重放）。 */
+  issuedAt: number;
+}
+
+/** 指令执行结果。由桌面端在真实执行后回传。 */
+export interface CommandResult {
+  commandId: string;
+  /** 是否已成功下发到系统。 */
+  ok: boolean;
+  /** 失败原因（用户可读）。 */
+  error?: string;
+  /** 桌面端完成执行的 Unix 毫秒时间戳。 */
+  executedAt: number;
+}
+
+// ---------------------------------------------------------------------------
+// 客户端 → 服务端
+// ---------------------------------------------------------------------------
+
+/** 桌面端握手。deviceToken 为首次注册后服务端签发的长期凭证。 */
+export interface DesktopHello {
+  type: 'desktop.hello';
+  protocolVersion: number;
+  deviceId: string;
+  deviceToken: string;
+  /** 客户端版本，用于服务端兼容判断。 */
+  clientVersion: string;
+  /** 展示用的设备名。 */
+  deviceName: string;
+}
+
+/** 桌面端申请一个新的绑定二维码凭证。 */
+export interface DesktopPairRequest {
+  type: 'desktop.pair.request';
+}
+
+/** 桌面端上报播放状态。 */
+export interface DesktopStateReport {
+  type: 'desktop.state';
+  state: PlaybackState;
+}
+
+/** 桌面端回传指令执行结果。 */
+export interface DesktopCommandResult {
+  type: 'desktop.command.result';
+  result: CommandResult;
+}
+
+/** 桌面端撤销某个移动端的授权。 */
+export interface DesktopRevoke {
+  type: 'desktop.revoke';
+  bindingId: string;
+}
+
+/** 移动端凭扫码取得的绑定凭证发起绑定。 */
+export interface MobileBind {
+  type: 'mobile.bind';
+  protocolVersion: number;
+  /** 一次性绑定凭证。 */
+  pairingCode: string;
+  /** 移动端展示名，如「iPhone Safari」。 */
+  clientName: string;
+}
+
+/** 移动端握手。bindingToken 为绑定成功后服务端签发的长期凭证。 */
+export interface MobileHello {
+  type: 'mobile.hello';
+  protocolVersion: number;
+  bindingToken: string;
+}
+
+/** 移动端下发控制指令。 */
+export interface MobileCommand {
+  type: 'mobile.command';
+  command: Command;
+}
+
+/** 移动端主动解绑。 */
+export interface MobileUnbind {
+  type: 'mobile.unbind';
+}
+
+/** 心跳响应。 */
+export interface Pong {
+  type: 'pong';
+  /** 回显服务端 ping 的时间戳。 */
+  ts: number;
+}
+
+export type ClientMessage =
+  | DesktopHello
+  | DesktopPairRequest
+  | DesktopStateReport
+  | DesktopCommandResult
+  | DesktopRevoke
+  | MobileBind
+  | MobileHello
+  | MobileCommand
+  | MobileUnbind
+  | Pong;
+
+// ---------------------------------------------------------------------------
+// 服务端 → 客户端
+// ---------------------------------------------------------------------------
+
+/** 握手成功。 */
+export interface HelloAck {
+  type: 'hello.ack';
+  role: Role;
+  /** 服务端当前 Unix 毫秒时间戳，供客户端校正时钟偏差。 */
+  serverTime: number;
+  /** 心跳间隔（毫秒）。 */
+  heartbeatIntervalMs: number;
+}
+
+/** 绑定凭证已签发。 */
+export interface PairOffer {
+  type: 'pair.offer';
+  /** 一次性绑定凭证，短有效期。 */
+  pairingCode: string;
+  /** 扫码后打开的完整 URL。 */
+  pairingUrl: string;
+  /** 凭证过期时间（Unix 毫秒）。 */
+  expiresAt: number;
+}
+
+/** 绑定成功，返回长期凭证。 */
+export interface BindSuccess {
+  type: 'bind.success';
+  /** 长期绑定凭证，仅此一次下发，客户端需持久化。 */
+  bindingToken: string;
+  bindingId: string;
+  deviceId: string;
+  deviceName: string;
+}
+
+/** 播放状态更新。服务端转发桌面端上报的最新状态。 */
+export interface StateUpdate {
+  type: 'state.update';
+  state: PlaybackState;
+}
+
+/** 指令已送达桌面端。 */
+export interface CommandDispatched {
+  type: 'command.dispatched';
+  commandId: string;
+}
+
+/** 指令执行结果。 */
+export interface CommandResultMessage {
+  type: 'command.result';
+  result: CommandResult;
+}
+
+/** 设备在线状态变化。 */
+export interface PresenceUpdate {
+  type: 'presence.update';
+  deviceId: string;
+  online: boolean;
+}
+
+/** 授权被撤销。收到后客户端应清除本地凭证并回到绑定引导。 */
+export interface Revoked {
+  type: 'revoked';
+  reason: string;
+}
+
+/** 心跳。 */
+export interface Ping {
+  type: 'ping';
+  ts: number;
+}
+
+/** 错误。code 供程序判断，message 供展示。 */
+export interface ErrorMessage {
+  type: 'error';
+  code: ErrorCode;
+  message: string;
+  /** 致命错误为 true，客户端应停止重连。 */
+  fatal: boolean;
+}
+
+export type ServerMessage =
+  | HelloAck
+  | PairOffer
+  | BindSuccess
+  | StateUpdate
+  | CommandDispatched
+  | CommandResultMessage
+  | PresenceUpdate
+  | Revoked
+  | Ping
+  | ErrorMessage;
+
+// ---------------------------------------------------------------------------
+// 错误码
+// ---------------------------------------------------------------------------
+
+/**
+ * 错误码。前端按 code 分支处理，不解析 message 文本。
+ * 与需求「服务端拒绝未授权终端、过期或已使用的绑定凭证」对应。
+ */
+export type ErrorCode =
+  /** 协议版本不兼容。 */
+  | 'PROTOCOL_MISMATCH'
+  /** 凭证无效或不存在。 */
+  | 'INVALID_TOKEN'
+  /** 绑定凭证已过期。 */
+  | 'PAIRING_EXPIRED'
+  /** 绑定凭证已被使用。 */
+  | 'PAIRING_CONSUMED'
+  /** 授权已被撤销。 */
+  | 'BINDING_REVOKED'
+  /** 目标设备不在线。 */
+  | 'DEVICE_OFFLINE'
+  /** 指令不合法（未知指令名或参数越界）。 */
+  | 'INVALID_COMMAND'
+  /** 指令时间戳过旧，疑似重放。 */
+  | 'COMMAND_EXPIRED'
+  /** 频率超限。 */
+  | 'RATE_LIMITED'
+  /** 尚未完成握手。 */
+  | 'NOT_AUTHENTICATED'
+  /** 服务端内部错误。 */
+  | 'INTERNAL_ERROR';
+
+// ---------------------------------------------------------------------------
+// 辅助类型与常量
+// ---------------------------------------------------------------------------
+
+/** 已绑定移动端信息，供桌面端设备管理界面展示。 */
+export interface BindingInfo {
+  bindingId: string;
+  clientName: string;
+  boundAt: number;
+  lastSeenAt: number | null;
+  /** 当前是否持有活跃连接。 */
+  connected: boolean;
+}
+
+/** 全部能力均不支持时的默认值。新增适配器时应从实测结果覆盖。 */
+export const NO_CAPABILITIES: Capabilities = Object.freeze({
+  playPause: false,
+  previous: false,
+  next: false,
+  seek: false,
+  playMode: false,
+  playerVolume: false,
+  cover: false,
+  metadata: false,
+  album: false,
+});
+
+/** 空状态快照。 */
+export function idleState(seq: number, now: number): PlaybackState {
+  return {
+    status: 'idle',
+    player: null,
+    track: null,
+    volume: 0,
+    muted: false,
+    position: null,
+    duration: null,
+    capabilities: { ...NO_CAPABILITIES },
+    updatedAt: now,
+    seq,
+  };
+}
+
+/** 合法指令名集合，服务端与桌面端共用做白名单校验。 */
+export const COMMAND_NAMES: readonly CommandName[] = Object.freeze([
+  'playPause',
+  'play',
+  'pause',
+  'next',
+  'previous',
+  'setVolume',
+  'toggleMute',
+]);
+
+/** 指令允许的最大时间漂移（毫秒）。超出即视为重放或时钟异常。 */
+export const COMMAND_MAX_AGE_MS = 30_000;
+
+/** 心跳间隔（毫秒）。 */
+export const HEARTBEAT_INTERVAL_MS = 25_000;
+
+/** 绑定凭证有效期（毫秒）。 */
+export const PAIRING_TTL_MS = 5 * 60_000;
+
+/** WebSocket 子协议标识。 */
+export const WS_SUBPROTOCOL = 'nmrc.v1';
