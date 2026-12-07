@@ -468,6 +468,49 @@ body {
   to { transform: rotate(360deg); }
 }
 
+/* 解除绑定：文字按钮，两步确认 */
+.footer {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 44px;
+  margin-top: 4px;
+  padding-bottom: var(--safe-bottom);
+}
+
+.link-btn {
+  appearance: none;
+  background: none;
+  border: none;
+  padding: 10px 8px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--text-tertiary);
+  cursor: pointer;
+  border-radius: 8px;
+}
+
+.link-btn:active {
+  opacity: 0.65;
+}
+
+.link-btn.danger {
+  color: var(--error);
+  font-weight: 500;
+}
+
+.unbind-confirm {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.unbind-text {
+  font-size: 13px;
+  color: var(--text-tertiary);
+  margin-right: 8px;
+}
+
 /* 遵循系统减弱动效设置 */
 @media (prefers-reduced-motion: reduce) {
   *,

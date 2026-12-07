@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -115,6 +116,7 @@ public partial class MainWindow : Window
             StatusPlayback.Text = "—";
             StatusVolume.Text = "—";
             CapabilitiesText.Text = "—";
+            _ = UpdateCoverAsync(null);
             return;
         }
 
@@ -147,6 +149,76 @@ public partial class MainWindow : Window
             : $"{snapshot.Volume}%（Windows 系统音量）";
 
         CapabilitiesText.Text = BuildCapabilitiesText(snapshot.Capabilities);
+
+        // 封面按内容 ID 去重加载，避免每次状态刷新都重读图片
+        _ = UpdateCoverAsync(snapshot.Track?.CoverId);
+    }
+
+    /// <summary>已展示的封面 ID，避免重复读取。</summary>
+    private string? _shownCoverId;
+
+    /// <summary>
+    /// 读取并展示真实封面。
+    /// 封面不可用时回退占位图，不以假图占位。
+    /// </summary>
+    private async Task UpdateCoverAsync(string? coverId)
+    {
+        if (string.Equals(coverId, _shownCoverId, StringComparison.Ordinal)) return;
+        _shownCoverId = coverId;
+
+        if (string.IsNullOrWhiteSpace(coverId))
+        {
+            ShowCoverPlaceholder();
+            return;
+        }
+
+        try
+        {
+            var cover = await _service.GetCoverAsync();
+            if (cover is null)
+            {
+                ShowCoverPlaceholder();
+                return;
+            }
+
+            var image = new BitmapImage();
+            using (var stream = new MemoryStream(cover.Value.Data))
+            {
+                image.BeginInit();
+                image.CacheOption = BitmapCacheOption.OnLoad;
+                image.StreamSource = stream;
+                image.EndInit();
+            }
+            image.Freeze();
+
+            Dispatcher.Invoke(() =>
+            {
+                CoverBorder.Background = new ImageBrush(image) { Stretch = Stretch.UniformToFill };
+                CoverBorder.Child = null;
+            });
+        }
+        catch
+        {
+            // 封面读取失败不影响主流程，保留占位
+            ShowCoverPlaceholder();
+        }
+    }
+
+    /// <summary>恢复封面占位（无封面或读取失败）。</summary>
+    private void ShowCoverPlaceholder()
+    {
+        Dispatcher.Invoke(() =>
+        {
+            CoverBorder.Background = (Brush)FindResource("BrushSurfaceHighlight");
+            CoverBorder.Child = new TextBlock
+            {
+                Text = "♪",
+                FontSize = 32,
+                Foreground = (Brush)FindResource("BrushTextTertiary"),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+            };
+        });
     }
 
     /// <summary>生成能力说明，明确列出不支持项，避免用户困惑。</summary>

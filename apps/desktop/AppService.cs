@@ -418,6 +418,21 @@ public sealed class AppService : IAsyncDisposable
         _relay?.RequestBindingsAsync();
     }
 
+    /// <summary>读取当前封面，供界面展示。封面不可用时返回 null。</summary>
+    public Task<(byte[] Data, string MimeType)?> GetCoverAsync()
+        => _player.GetCoverAsync();
+
+    /// <summary>
+    /// 执行本地控制（托盘菜单等），不经服务端指令通道。
+    /// 执行后同样复查真实状态，保证界面与实机一致。
+    /// </summary>
+    public async Task<(bool Ok, string? Error)> ExecuteLocalAsync(ControlCommand command)
+    {
+        var (ok, error) = await _player.ExecuteAsync(command);
+        await SyncStateAfterCommandAsync();
+        return (ok, error);
+    }
+
     /// <summary>解析服务端返回的绑定列表并通知界面。</summary>
     private void HandleBindingsList(JsonElement root)
     {

@@ -61,7 +61,7 @@ public partial class App : WpfApplication
         }
 
         var window = new MainWindow(_config, _service);
-        _tray = new TrayIcon(window);
+        _tray = new TrayIcon(window, _service);
 
         MainWindow = window;
         window.Show();
