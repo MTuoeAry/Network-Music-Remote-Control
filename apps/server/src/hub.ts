@@ -249,6 +249,11 @@ export class Hub {
     conn.identity = { kind: 'desktop', deviceId: msg.deviceId };
     this.desktops.set(msg.deviceId, conn);
 
+    // 客户端重启后 seq 会从 0 重新计数，而缓存里是上一进程的高 seq。
+    // 若不清理，后续所有状态都会因「seq 更小」被当作乱序快照丢弃，
+    // 移动端状态永久冻结。此处以新连接为界重置基准。
+    this.states.delete(msg.deviceId);
+
     this.send(conn, {
       type: 'hello.ack',
       role: 'desktop',
