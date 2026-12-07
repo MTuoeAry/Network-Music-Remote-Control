@@ -1,0 +1,70 @@
+# ---------- 依赖与构建产物 ----------
+node_modules/
+dist/
+build/
+out/
+bin/
+obj/
+target/
+.next/
+.vite/
+*.tsbuildinfo
+
+# ---------- .NET / Visual Studio ----------
+*.user
+*.suo
+*.userprefs
+.vs/
+.vscode/*
+!.vscode/extensions.json
+*.nupkg
+*.snupkg
+TestResults/
+*.trx
+*.coverage
+*.coveragexml
+
+# ---------- 运行时与缓存 ----------
+.cache/
+.temp/
+.tmp/
+tmp/
+*.log
+logs/
+npm-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.eslintcache
+
+# ---------- 环境与密钥 ----------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+secrets/
+
+# ---------- 实测产物 ----------
+# 实测产生的截图、音频、日志原始数据保留在 doc/evidence 下，需显式纳入版本管理
+# 此处仅忽略体积过大的临时转储
+*.dump
+*.tmp.png
+
+# ---------- 隧道工具 ----------
+# 验证阶段使用的临时隧道二进制与凭据不纳入仓库
+.tunnel/
+tunnel.json
+cloudflared.exe
+ngrok.exe
+*.tunnel.yml
+
+# ---------- 操作系统 ----------
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---------- Agent 本地工作数据 ----------
+# .workbuddy 存放 Agent 会话记忆等本地数据，不纳入版本管理
+.workbuddy/
