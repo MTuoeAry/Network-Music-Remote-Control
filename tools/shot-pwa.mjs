@@ -63,6 +63,8 @@ for (const vp of viewports) {
       player: q('.track .player')?.textContent ?? null,
       status: q('.statusbar')?.textContent ?? null,
       hasCover: Boolean(q('.cover-wrap img')),
+      // 封面必须来自服务端基址（?server= 覆盖时不能仍指向当前页面源）
+      coverSrc: q('.cover-wrap img')?.getAttribute('src') ?? null,
       buttons: [...document.querySelectorAll('.controls .ctrl')].map((b) =>
         b.getAttribute('aria-label'),
       ),

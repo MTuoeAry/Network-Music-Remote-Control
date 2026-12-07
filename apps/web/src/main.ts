@@ -31,8 +31,9 @@ if (!app) throw new Error('缺少 #app 容器');
 function resolveServerBase(): string {
   const params = new URLSearchParams(window.location.search);
   const override = params.get('server');
-  if (override) return override.replace(/\/+$/, '');
-  return window.location.origin;
+  const base = override ? override : window.location.origin;
+  // 允许用 ws:// 形式覆盖；封面等 HTTP 资源需要对应的 http(s) 基址
+  return base.replace(/\/+$/, '').replace(/^ws(s?):\/\//i, 'http$1://');
 }
 
 /** 读取扫码带来的绑定码。 */
@@ -42,7 +43,8 @@ function readPairingCode(): string | null {
   return code && code.trim().length > 0 ? code.trim().toUpperCase() : null;
 }
 
-const client = new RemoteClient(resolveServerBase());
+const serverBase = resolveServerBase();
+const client = new RemoteClient(serverBase);
 
 let screen: Screen = 'loading';
 let bindError: string | null = null;
@@ -94,6 +96,7 @@ function render(): void {
           onCommand: (name) => client.sendCommand(name),
           onVolume: (value) => client.sendCommand('setVolume', value),
           onUnbind: () => client.unbind(),
+          serverBase,
         }),
       );
       return;
@@ -174,7 +177,7 @@ client.subscribe((state) => {
   if (coverId !== lastCoverId) {
     lastCoverId = coverId;
     if (coverId) {
-      void extractAmbientColor(coverId).then((color) => {
+      void extractAmbientColor(coverId, serverBase).then((color) => {
         document.documentElement.style.setProperty('--ambient', color ?? 'transparent');
       });
     } else {
