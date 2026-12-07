@@ -200,6 +200,7 @@ cloudflared tunnel --url http://127.0.0.1:8787 --protocol http2 --no-autoupdate
 | 20 次稳定性（公网隧道） | 暂停 14/20、切歌 17/20、音量 15/20（LAX 边缘，未达标，详见 TESTING 1.3） |
 | play/pause 精确语义 | 通过：重复下发不反向；暂停态 play 72 ms、播放态 pause 1157 ms |
 | 客户端重启后状态一致性 | 通过：`seq` 606 → 1 重置后仍持续上报（修复前会永久冻结） |
+| 断线重连与会话恢复 | 通过：后端中断 12 秒后客户端约 10 秒重连；原令牌 `mobile.hello` 免重扫 |
 
 ---
 
@@ -218,7 +219,7 @@ cloudflared tunnel --url http://127.0.0.1:8787 --protocol http2 --no-autoupdate
 | # | 任务 | 说明 |
 | --- | --- | --- |
 | 4 | 补文档 | 已完成：`DEVELOPMENT.md`、`ARCHITECTURE.md`、`API.md`、`DEPLOYMENT.md` |
-| 5 | 断线重连压测 | 桌面端指数退避已实现，未做长时间断网验证 |
+| 5 | 断线重连压测 | 短时中断（12 秒）已验证；分钟级长断网与弱网抖动未验证 |
 | 6 | QQ 音乐兼容性 | 项目所有者确认本轮不装，顺延 |
 | 7 | 生产部署 | 正式环境需自有域名 + 备案服务，不能依赖临时隧道 |
 | 8 | 打包分发 | 客户端尚未做安装包（当前 `dotnet run`） |
