@@ -14,6 +14,9 @@ using QRCoder;
 
 using Nmrc.Desktop.Net;
 using Nmrc.Desktop.Players;
+using Nmrc.Desktop.Updates;
+using Nmrc.Desktop.Platform;
+using System.Text.Json;
 
 namespace Nmrc.Desktop;
 /// <summary>绑定列表项。</summary>
@@ -40,6 +43,10 @@ public partial class MainWindow : Window
     private readonly DispatcherTimer _expiryTimer;
     private long _pairingExpiresAt;
     private string? _pairingUrl;
+    private readonly ClientUpdater _updater;
+    private DesktopRelease? _availableRelease;
+    private bool _updateBusy;
+    private DateTime _updateResultWrittenAt;
 
     public MainWindow(ClientConfig config, AppService service)
     {
@@ -47,6 +54,7 @@ public partial class MainWindow : Window
 
         _config = config;
         _service = service;
+        _updater = new ClientUpdater(config);
 
         _service.SnapshotChanged += OnSnapshotChanged;
         _service.ConnectionChanged += OnConnectionChanged;
@@ -80,6 +88,7 @@ public partial class MainWindow : Window
         _service.PairOfferReceived -= OnPairOfferReceived;
         _service.BindingsChanged -= OnBindingsChanged;
         _service.ErrorOccurred -= OnErrorOccurred;
+        _updater.Dispose();
     }
 
     // -------------------------------------------------------------------------
@@ -99,6 +108,7 @@ public partial class MainWindow : Window
         {
             _service.RefreshBindings();
         }
+        if (NavSettings.IsChecked == true && IsLoaded) RefreshDiagnostic();
     }
 
     // -------------------------------------------------------------------------
@@ -273,6 +283,10 @@ public partial class MainWindow : Window
         ConnText.Text = text;
         ConnDot.Fill = dot;
         StatusNetwork.Text = text;
+        StatusNetwork.ToolTip = _service.ConnectionIssue ?? (state == ConnectionState.Connected ? "已通过中转服务授权校验" : "正在等待中转服务连接与授权校验");
+        ConnectionHintText.Text = _service.ConnectionIssue ?? string.Empty;
+        ConnectionHintText.Visibility = string.IsNullOrWhiteSpace(_service.ConnectionIssue) ? Visibility.Collapsed : Visibility.Visible;
+        RefreshDiagnostic();
     }
 
     private void OnErrorOccurred(object? sender, string message)
@@ -460,11 +474,105 @@ public partial class MainWindow : Window
 
     private void RefreshDiagnostic()
     {
+        VersionText.Text = $"当前版本 {DesktopVersion.Current}";
         DiagnosticText.Text =
-            $"客户端版本：0.1.0\n" +
-            $"设备 ID：{_config.DeviceId ?? "未注册"}\n" +
-            $"服务器：{_config.ServerUrl}\n" +
+            $"客户端版本：{DesktopVersion.Current}\n" +
+            $"连接状态：{ConnText.Text}\n" +
+            $"最近成功连接：{_service.LastConnectedAt?.ToString("MM-dd HH:mm:ss") ?? "尚未连接"}\n" +
+            $"连接说明：{_service.ConnectionIssue ?? "未检测到连接故障"}\n" +
+            $"服务器：{new Uri(_config.ServerUrl).GetLeftPart(UriPartial.Authority)}\n" +
             $"系统：{Environment.OSVersion.VersionString}\n" +
             $"进程会话：{Process.GetCurrentProcess().SessionId}";
+        if (!_updateBusy && _availableRelease is null)
+        {
+            try
+            {
+                var writtenAt = File.GetLastWriteTimeUtc(UpdateInstaller.ResultPath);
+                if (File.Exists(UpdateInstaller.ResultPath) && writtenAt != _updateResultWrittenAt)
+                {
+                    var result = JsonSerializer.Deserialize<UpdateResult>(File.ReadAllText(UpdateInstaller.ResultPath));
+                    if (result is not null) UpdateStatusText.Text = $"{result.Version}：{result.Message}";
+                    _updateResultWrittenAt = writtenAt;
+                }
+            }
+            catch { /* 诊断文件不可读不影响使用 */ }
+        }
+    }
+
+    private async void OnCheckUpdateClick(object sender, RoutedEventArgs e)
+    {
+        if (_updateBusy) return;
+        _updateBusy = true;
+        CheckUpdateButton.IsEnabled = false;
+        InstallUpdateButton.Visibility = Visibility.Collapsed;
+        UpdateStatusText.Text = "正在检查更新…";
+        try
+        {
+            _availableRelease = await _updater.CheckAsync();
+            if (_availableRelease is null) UpdateStatusText.Text = "更新包暂未提供，当前版本可继续使用。";
+            else if (Version.Parse(_availableRelease.Version) <= Version.Parse(DesktopVersion.Current)) UpdateStatusText.Text = "当前已是最新版本。";
+            else
+            {
+                UpdateStatusText.Text = $"发现新版本 {_availableRelease.Version}（{_availableRelease.SizeBytes / 1024 / 1024} MB）。安装后会自动重新打开，保留已有手机授权。";
+                InstallUpdateButton.Visibility = Visibility.Visible;
+            }
+        }
+        catch (Exception ex) { UpdateStatusText.Text = $"检查未完成：{DescribeUpdateFailure(ex)}"; }
+        finally { _updateBusy = false; CheckUpdateButton.IsEnabled = true; }
+    }
+
+    private async void OnInstallUpdateClick(object sender, RoutedEventArgs e)
+    {
+        if (_updateBusy || _availableRelease is null) return;
+        _updateBusy = true;
+        CheckUpdateButton.IsEnabled = false;
+        InstallUpdateButton.IsEnabled = false;
+        try
+        {
+            var progress = new Progress<int>(percent => UpdateStatusText.Text = $"正在下载更新 {percent}%…");
+            await _updater.PrepareAndLaunchAsync(_availableRelease, progress);
+            UpdateStatusText.Text = "更新包已校验，正在正常退出并安装…";
+            await ((App)System.Windows.Application.Current).ExitAsync();
+        }
+        catch (Exception ex)
+        {
+            UpdateStatusText.Text = $"更新未完成，当前版本未替换：{DescribeUpdateFailure(ex)}";
+            _updateBusy = false;
+            CheckUpdateButton.IsEnabled = true;
+            InstallUpdateButton.IsEnabled = true;
+        }
+    }
+
+    private void OnCopyDiagnosticsClick(object sender, RoutedEventArgs e)
+    {
+        RefreshDiagnostic();
+        Clipboard.SetText(DiagnosticText.Text);
+        UpdateStatusText.Text = "诊断信息已复制，不包含设备令牌和绑定码。";
+    }
+
+    private async void OnExitClientClick(object sender, RoutedEventArgs e)
+        => await ((App)System.Windows.Application.Current).ExitAsync();
+
+    private static string DescribeUpdateFailure(Exception error) => error switch
+    {
+        System.Net.Http.HttpRequestException or TaskCanceledException => "暂时无法连接更新服务，请检查网络或稍后重试。",
+        JsonException => "更新服务返回信息异常，请稍后重试。",
+        UnauthorizedAccessException => "安装目录没有写入权限，请将客户端放在当前用户可写的目录后再更新。",
+        InvalidDataException => error.Message,
+        IOException => "更新文件无法写入或被占用，请检查磁盘空间并关闭其他客户端。",
+        _ => error.Message,
+    };
+
+    private async void OnRepairSwitcherClick(object sender, RoutedEventArgs e)
+    {
+        var answer = MessageBox.Show(this,
+            "任务栏会短暂消失，已打开的文件夹窗口会尝试恢复。音乐遥控继续在后台运行。\n\n确定刷新任务栏以清理残留预览吗？",
+            "清理空白切换预览", MessageBoxButton.YesNo, MessageBoxImage.Question);
+        if (answer != MessageBoxResult.Yes) return;
+        var button = (Button)sender;
+        button.IsEnabled = false;
+        try { UpdateStatusText.Text = await TaskSwitcherRepair.RunAsync(); }
+        catch (Exception ex) { UpdateStatusText.Text = $"清理未完成：{ex.Message}"; }
+        finally { button.IsEnabled = true; }
     }
 }

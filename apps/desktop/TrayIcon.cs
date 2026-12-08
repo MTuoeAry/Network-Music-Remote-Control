@@ -1,6 +1,7 @@
 using System;
 using System.Windows;
 using System.Windows.Forms;
+using System.Threading.Tasks;
 
 using Nmrc.Desktop.Players;
 
@@ -24,13 +25,17 @@ public sealed class TrayIcon : IDisposable
     private readonly ToolStripMenuItem _previousItem;
     private readonly ToolStripMenuItem _nextItem;
     private bool _disposed;
+    private readonly Func<Task> _exit;
+    private readonly ContextMenuStrip _menu;
 
-    public TrayIcon(Window window, AppService service)
+    public TrayIcon(Window window, AppService service, Func<Task> exit)
     {
         _window = window;
         _service = service;
+        _exit = exit;
 
         var menu = new ContextMenuStrip();
+        _menu = menu;
 
         // 当前曲目：仅作展示，不可点击
         _nowPlayingItem = new ToolStripMenuItem("未在播放") { Enabled = false };
@@ -52,7 +57,7 @@ public sealed class TrayIcon : IDisposable
         var showItem = new ToolStripMenuItem("显示主窗口");
         showItem.Click += (_, _) => ShowWindow();
         var exitItem = new ToolStripMenuItem("退出");
-        exitItem.Click += (_, _) => ExitApplication();
+        exitItem.Click += async (_, _) => await _exit();
         menu.Items.Add(showItem);
         menu.Items.Add(exitItem);
 
@@ -153,12 +158,6 @@ public sealed class TrayIcon : IDisposable
         _window.Activate();
     }
 
-    private void ExitApplication()
-    {
-        _window.Closing -= OnWindowClosing;
-        System.Windows.Application.Current.Shutdown();
-    }
-
     /// <summary>显示气泡通知。</summary>
     public void ShowNotification(string title, string message)
     {
@@ -183,5 +182,6 @@ public sealed class TrayIcon : IDisposable
         _service.SnapshotChanged -= OnSnapshotChanged;
         _notifyIcon.Visible = false;
         _notifyIcon.Dispose();
+        _menu.Dispose();
     }
 }

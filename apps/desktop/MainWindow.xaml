@@ -153,6 +153,7 @@
                                 <TextBlock Grid.Row="3" Grid.Column="0" Text="系统音量" Style="{StaticResource TextCaption}" Margin="0,8,0,0" />
                                 <TextBlock x:Name="StatusVolume" Grid.Row="3" Grid.Column="1" Text="—" Style="{StaticResource TextBody}" Margin="0,8,0,0" />
                             </Grid>
+                            <TextBlock x:Name="ConnectionHintText" Style="{StaticResource TextCaption}" TextWrapping="Wrap" Margin="0,12,0,0" Visibility="Collapsed" />
                         </StackPanel>
                     </Border>
 
@@ -277,6 +278,18 @@
 
                     <Border Style="{StaticResource Card}" Margin="0,20,0,0">
                         <StackPanel>
+                            <TextBlock Text="客户端更新" Style="{StaticResource TextLabel}" />
+                            <TextBlock x:Name="VersionText" Style="{StaticResource TextCaption}" Margin="0,8,0,0" />
+                            <TextBlock x:Name="UpdateStatusText" Text="可以在这里检查并安装新版本。" Style="{StaticResource TextCaption}" Margin="0,8,0,0" TextWrapping="Wrap" />
+                            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                <Button x:Name="CheckUpdateButton" Content="检查更新" Style="{StaticResource ButtonSecondary}" Click="OnCheckUpdateClick" />
+                                <Button x:Name="InstallUpdateButton" Content="安装并重启" Style="{StaticResource ButtonSecondary}" Click="OnInstallUpdateClick" Margin="12,0,0,0" Visibility="Collapsed" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}" Margin="0,20,0,0">
+                        <StackPanel>
                             <CheckBox x:Name="AutoStartCheck"
                                       Content="开机自动启动"
                                       Foreground="{StaticResource BrushTextPrimary}"
@@ -317,6 +330,11 @@
                                        TextWrapping="Wrap"
                                        FontFamily="Consolas"
                                        LineHeight="20" />
+                            <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                <Button Content="复制诊断信息" Style="{StaticResource ButtonSecondary}" Click="OnCopyDiagnosticsClick" />
+                                <Button Content="正常退出客户端" Style="{StaticResource ButtonSecondary}" Click="OnExitClientClick" Margin="12,0,0,0" />
+                            </StackPanel>
+                            <Button Content="清理空白切换预览" Style="{StaticResource ButtonSecondary}" Click="OnRepairSwitcherClick" HorizontalAlignment="Left" Margin="0,12,0,0" />
                         </StackPanel>
                     </Border>
                 </StackPanel>

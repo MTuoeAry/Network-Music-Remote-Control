@@ -1,0 +1,61 @@
+using System.Security.Cryptography;
+using Nmrc.Desktop.Net;
+using Nmrc.Desktop.Updates;
+using QRCoder;
+
+if (args.Length == 3 && args[0] == "--qr")
+{
+    using var generator = new QRCodeGenerator();
+    using var data = generator.CreateQrCode(args[1], QRCodeGenerator.ECCLevel.Q);
+    using var code = new PngByteQRCode(data);
+    File.WriteAllBytes(args[2], code.GetGraphic(12));
+    return;
+}
+
+var checksRoot = Path.GetFullPath(Path.Combine(".temp", "desktop-checks"));
+var directory = Path.Combine(checksRoot, Guid.NewGuid().ToString("N"));
+Directory.CreateDirectory(directory);
+var target = Path.Combine(directory, "Nmrc.Desktop.exe");
+var payload = Path.Combine(directory, "payload.exe");
+byte[] original = { 1, 2, 3, 4 };
+byte[] updated = { 8, 7, 6, 5, 4 };
+var hash = Convert.ToHexString(SHA256.HashData(updated));
+try
+{
+    await File.WriteAllBytesAsync(target, original);
+    await File.WriteAllBytesAsync(payload, updated);
+    await UpdateInstaller.ReplaceAsync(target, payload, hash, () => Task.CompletedTask);
+    Require(File.ReadAllBytes(target).SequenceEqual(updated), "successful install must preserve new payload");
+    Console.WriteLine("PASS: verified update replaces target");
+
+    await File.WriteAllBytesAsync(target, original);
+    bool invoked = false;
+    try { await UpdateInstaller.ReplaceAsync(target, payload, new string('0', 64), () => { invoked = true; return Task.CompletedTask; }); throw new Exception("accepted bad hash"); }
+    catch (InvalidDataException) { }
+    Require(!invoked && File.ReadAllBytes(target).SequenceEqual(original), "invalid hash must not replace or launch");
+    Console.WriteLine("PASS: corrupt package cannot replace original");
+
+    try { await UpdateInstaller.ReplaceAsync(target, payload, hash, () => throw new IOException("launch failure")); throw new Exception("ignored launch failure"); }
+    catch (IOException) { }
+    Require(File.ReadAllBytes(target).SequenceEqual(original), "startup failure must restore original bytes");
+    Console.WriteLine("PASS: startup failure rolls back original");
+
+    var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+    listener.Start();
+    int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+    var droppedHandshake = Task.Run(async () => { using var connection = await listener.AcceptTcpClientAsync(); });
+    await using var client = new RelayClient(new Uri($"ws://127.0.0.1:{port}/ws"), "dev_test", "test", "test", "test");
+    using var timeout = new CancellationTokenSource(2500);
+    await client.RunAsync(timeout.Token);
+    await droppedHandshake;
+    listener.Stop();
+    Require(client.LastError?.Contains("中转服务") == true, "failed handshake must give actionable diagnosis");
+    Console.WriteLine("PASS: dropped connection reports server troubleshooting guidance");
+}
+finally
+{
+    var resolved = Path.GetFullPath(directory);
+    if (resolved.StartsWith(checksRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) Directory.Delete(resolved, true);
+}
+
+static void Require(bool condition, string message) { if (!condition) throw new Exception(message); }

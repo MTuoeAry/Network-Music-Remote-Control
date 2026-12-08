@@ -19,8 +19,8 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
-import { extname, join, normalize, resolve, sep } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { dirname, extname, join, normalize, resolve, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { WebSocketServer } from 'ws';
 
@@ -29,6 +29,7 @@ import { WS_SUBPROTOCOL } from '@nmrc/protocol';
 import { Hub } from './hub.js';
 import { Store } from './store.js';
 import { hashToken } from './security/tokens.js';
+import { serveDesktopUpdate } from './desktop-updates.js';
 
 export interface ServerConfig {
   port: number;
@@ -42,6 +43,7 @@ export interface ServerConfig {
   coverCacheSize: number;
   /** 移动端 PWA 静态文件目录。为空时不托管静态文件。 */
   webRoot: string | null;
+  desktopReleaseRoot?: string | null;
 }
 
 export function loadConfig(): ServerConfig {
@@ -58,6 +60,7 @@ export function loadConfig(): ServerConfig {
     registrationToken,
     coverCacheSize: Number.parseInt(process.env['NMRC_COVER_CACHE'] ?? '200', 10),
     webRoot: process.env['NMRC_WEB_ROOT'] ?? null,
+    desktopReleaseRoot: process.env['NMRC_DESKTOP_RELEASE_ROOT'] ?? resolve(dirname(fileURLToPath(import.meta.url)), '../../../artifacts/desktop-release'),
   };
 }
 
@@ -181,6 +184,7 @@ export async function startServer(config: ServerConfig): Promise<StartedServer> 
   async function handleHttp(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
     const path = url.pathname;
+    if (serveDesktopUpdate(req, res, url, store, config.desktopReleaseRoot ?? null)) return;
 
     // 将已授权手机的恢复入口写入安装信息，使主屏幕首次打开、存储丢失时
     // 都可用原授权握手。fragment 不进入 HTTP 请求；撤销后仍然拒绝该令牌。

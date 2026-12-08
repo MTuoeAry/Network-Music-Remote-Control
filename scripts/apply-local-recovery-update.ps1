@@ -1,12 +1,26 @@
 # Run manually in an elevated PowerShell. Use -WhatIf to preview without changes.
 # Only updates this checkout's desktop executable and restarts its server child.
 [CmdletBinding(SupportsShouldProcess = $true)]
-param()
+param(
+    [switch]$DesktopOnly,
+    [string]$StagedExe
+)
 
 $ErrorActionPreference = 'Stop'
 $projectRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $desktopTarget = Join-Path $projectRoot 'artifacts\desktop-win-x64\Nmrc.Desktop.exe'
-$desktopStaged = Join-Path $projectRoot '.temp\desktop-recovery\Nmrc.Desktop.exe'
+$desktopStaged = $StagedExe
+if (-not $desktopStaged) {
+    $releaseRoot = Join-Path $projectRoot 'artifacts\desktop-release'
+    $latestPath = Join-Path $releaseRoot 'latest.json'
+    if (Test-Path -LiteralPath $latestPath) {
+        $release = Get-Content -LiteralPath $latestPath -Raw | ConvertFrom-Json
+        if ($release.version -notmatch '^\d{1,4}\.\d{1,4}\.\d{1,4}$') { throw 'Invalid release version' }
+        $desktopStaged = Join-Path $releaseRoot ($release.version + '\Nmrc.Desktop.exe')
+    } else {
+        $desktopStaged = Join-Path $projectRoot '.temp\desktop-maintenance\Nmrc.Desktop.exe'
+    }
+}
 $serverEntry = Join-Path $projectRoot 'apps\server\dist\index.js'
 $backupDir = Join-Path $projectRoot '.temp\local-update-backup'
 $backupPath = Join-Path $backupDir 'Nmrc.Desktop.exe'
@@ -22,7 +36,7 @@ $desktopProcesses = @(Get-Process -Name 'Nmrc.Desktop' -ErrorAction SilentlyCont
 $serverPattern = '(?i)(?:^|\s)"?' + [regex]::Escape($serverEntry) + '"?\s*$'
 $serverProcesses = @(Get-CimInstance Win32_Process -Filter "Name='node.exe'" |
     Where-Object { $_.CommandLine -and $_.CommandLine -match $serverPattern })
-if ($desktopProcesses.Count -gt 1 -or $serverProcesses.Count -ne 1) {
+if ($desktopProcesses.Count -gt 1 -or (-not $DesktopOnly -and $serverProcesses.Count -ne 1)) {
     throw 'Expected at most one project desktop and exactly one project server child.'
 }
 
@@ -36,15 +50,19 @@ if (-not $PSCmdlet.ShouldProcess($projectRoot, 'Back up and replace desktop; res
 
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $principal = New-Object Security.Principal.WindowsPrincipal($identity)
-if (-not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+if (-not $DesktopOnly -and -not $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     throw 'Run PowerShell as administrator to restart the existing SYSTEM-owned server child.'
 }
 
 New-Item -ItemType Directory -Path $backupDir -Force | Out-Null
 Copy-Item -LiteralPath $desktopTarget -Destination $backupPath -Force
 foreach ($desktopProcess in $desktopProcesses) {
-    Stop-Process -Id $desktopProcess.Id
-    if (-not $desktopProcess.WaitForExit(10000)) { throw 'Desktop did not exit; update stopped.' }
+    # Use the new client's same-user control pipe, never force-kill the desktop.
+    $exitRequest = Start-Process -FilePath $desktopStaged -ArgumentList '--exit' -PassThru -WindowStyle Hidden
+    if (-not $exitRequest.WaitForExit(10000) -or $exitRequest.ExitCode -ne 0) {
+        throw 'Close the legacy client using its tray Exit menu, then run this update again.'
+    }
+    if (-not $desktopProcess.WaitForExit(15000)) { throw 'Desktop did not exit normally; update stopped.' }
 }
 
 try {
@@ -53,11 +71,11 @@ try {
     if ((Get-FileHash -LiteralPath $desktopTarget -Algorithm SHA256).Hash -ne $expectedHash) {
         throw 'Desktop copy verification failed.'
     }
-    Stop-Process -Id $serverProcesses[0].ProcessId
+    if (-not $DesktopOnly) { Stop-Process -Id $serverProcesses[0].ProcessId -Force }
     # The existing project supervisor restarts this child, rebuilding current sources.
     $deadline = [DateTime]::UtcNow.AddSeconds(60)
-    $ready = $false
-    while ([DateTime]::UtcNow -lt $deadline) {
+    $ready = [bool]$DesktopOnly
+    while (-not $ready -and [DateTime]::UtcNow -lt $deadline) {
         Start-Sleep -Milliseconds 500
         try {
             $response = Invoke-WebRequest -UseBasicParsing -Uri 'http://127.0.0.1:8787/manifest.webmanifest' -TimeoutSec 2
@@ -69,8 +87,7 @@ try {
     }
     if (-not $ready) { throw 'Updated server did not become ready. Check logs/server.log.' }
     Start-Process -FilePath $desktopTarget -WorkingDirectory $projectRoot -WindowStyle Hidden
-    Write-Host 'Update completed. New QR codes do not expire automatically.' -ForegroundColor Green
-    Write-Host 'In Safari, scan a new QR code and add the connected page to the Home Screen once.'
+    Write-Host 'Update completed. Future desktop updates are available in Settings.' -ForegroundColor Green
 } catch {
     $updateError = $_
     $running = @(Get-Process -Name 'Nmrc.Desktop' -ErrorAction SilentlyContinue |
