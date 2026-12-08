@@ -172,7 +172,8 @@ export class RemoteClient {
           window.clearTimeout(timeout);
           this.update({ deviceName: msg.deviceName, revoked: false, error: null });
           // 绑定成功后复用当前连接进入正常会话
-          this.adoptSocket(ws);
+          this.installWatchers();
+          this.adoptSocket(ws, undefined, true);
           finish({ ok: true });
           return;
         }
@@ -220,7 +221,7 @@ export class RemoteClient {
   }
 
   /** 接管一条连接进入正常会话（握手 + 事件绑定）。 */
-  private adoptSocket(ws: WebSocket, token?: string): void {
+  private adoptSocket(ws: WebSocket, token?: string, authenticated = false): void {
     this.socket = ws;
     const bindingToken = token ?? loadBinding()?.token;
 
@@ -238,8 +239,14 @@ export class RemoteClient {
     };
 
     // 预建连接可能在接管前就已打开：onopen 不会再触发，必须立即补发握手
-    if (ws.readyState === WebSocket.OPEN) sendHello();
-    else ws.onopen = sendHello;
+    if (!authenticated) {
+      if (ws.readyState === WebSocket.OPEN) sendHello();
+      else ws.onopen = sendHello;
+    } else {
+      // mobile.bind 已完成握手，重复 hello 会被服务端当作重复鉴权。
+      ws.onopen = null;
+      this.lastMessageAt = Date.now();
+    }
 
     ws.onmessage = (event) => {
       this.lastMessageAt = Date.now();
@@ -271,6 +278,12 @@ export class RemoteClient {
     switch (msg.type) {
       case 'hello.ack':
         this.reconnectAttempt = 0;
+        // 老版本已绑定的手机也补齐个人入口及服务端 Cookie 备份。
+        const binding = loadBinding();
+        if (binding) {
+          saveBinding(binding.token, binding.deviceName);
+          void persistBindingCookie(this.serverBase, binding.token);
+        }
         this.update({ link: 'online', error: null });
         return;
 

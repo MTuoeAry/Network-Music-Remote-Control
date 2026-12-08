@@ -31,7 +31,7 @@
         if (!hasToken) {
           hasToken = /(?:^|;\s*)nmrc_binding=/.test(document.cookie || '');
         }
-        if (!hasToken && !params.has('pair')) return;
+        if (!hasToken && !params.has('pair') && !new URLSearchParams(location.hash.slice(1)).has('access')) return;
 
         window.__nmrcEarlySocket = new WebSocket(
           location.origin.replace(/^http/, 'ws') + '/ws',
@@ -42,7 +42,7 @@
       }
     })();
   </script>
-  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="manifest" href="/manifest.webmanifest" crossorigin="use-credentials" />
   <link rel="apple-touch-icon" href="/icon-180.png" />
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="/src/styles.css" />

@@ -18,7 +18,7 @@
 
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { randomUUID } from 'node:crypto';
-import { createReadStream, existsSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -181,6 +181,33 @@ export async function startServer(config: ServerConfig): Promise<StartedServer> 
   async function handleHttp(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
     const path = url.pathname;
+
+    // 将已授权手机的恢复入口写入安装信息，使主屏幕首次打开、存储丢失时
+    // 都可用原授权握手。fragment 不进入 HTTP 请求；撤销后仍然拒绝该令牌。
+    if ((req.method === 'GET' || req.method === 'HEAD') && path === '/manifest.webmanifest' && config.webRoot) {
+      const manifest = JSON.parse(readFileSync(join(config.webRoot, 'manifest.webmanifest'), 'utf8'));
+      let token: string | null = null;
+      try {
+        const raw = (req.headers.cookie ?? '').split(';').map((s) => s.trim())
+          .find((s) => s.startsWith(`${BINDING_COOKIE}=`));
+        token = raw ? decodeURIComponent(raw.slice(BINDING_COOKIE.length + 1)) : null;
+      } catch { /* 格式错误的 Cookie 按未绑定处理 */ }
+      const binding = token ? store.getBindingByTokenHash(hashToken(token)) : null;
+      const payload = JSON.stringify({
+        ...manifest,
+        id: '/',
+        start_url: binding && binding.revokedAt === null ? `/#access=${encodeURIComponent(token!)}` : '/',
+      });
+      res.writeHead(200, {
+        'Content-Type': 'application/manifest+json; charset=utf-8',
+        'Content-Length': Buffer.byteLength(payload),
+        'Cache-Control': 'private, no-store',
+        'Vary': 'Cookie',
+        'X-Content-Type-Options': 'nosniff',
+      });
+      res.end(req.method === 'HEAD' ? undefined : payload);
+      return;
+    }
 
     if (req.method === 'GET' && path === '/api/health') {
       sendJson(res, 200, { ok: true, time: Date.now() });

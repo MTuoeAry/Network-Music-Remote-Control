@@ -338,6 +338,12 @@ public partial class MainWindow : Window
 
     private void OnExpiryTick(object? sender, EventArgs e)
     {
+        if (_pairingExpiresAt == 0)
+        {
+            _expiryTimer.Stop();
+            PairingExpiryText.Text = "不会自动过期 · 扫码绑定一次后失效 · 重新生成可换码";
+            return;
+        }
         long remainingMs = _pairingExpiresAt - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         if (remainingMs <= 0)
         {
@@ -354,7 +360,7 @@ public partial class MainWindow : Window
 
     /// <summary>
     /// 复制「控制地址」而不是带一次性绑定码的链接。
-    /// 绑定码 5 分钟失效且扫码一次即作废，复制出去既不能收藏也不能分享；
+    /// 绑定码扫码一次即作废，不适合当作日常入口；
     /// 控制地址则是同一个源，已绑定的手机打开即可直接控制。
     /// </summary>
     private void OnCopyLinkClick(object sender, RoutedEventArgs e)

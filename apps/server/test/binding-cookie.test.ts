@@ -11,6 +11,7 @@
 
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
 
 import { startServer, type StartedServer } from '../src/index.js';
 
@@ -32,7 +33,7 @@ describe('POST /api/binding/persist', () => {
       publicBaseUrl: 'https://music.example.com',
       registrationToken: null,
       coverCacheSize: 10,
-      webRoot: null,
+      webRoot: fileURLToPath(new URL('../../../web/public/', import.meta.url)),
     });
     base = `http://127.0.0.1:${started.port}`;
 
@@ -87,5 +88,26 @@ describe('POST /api/binding/persist', () => {
     assert.ok(bindingCookie.includes('SameSite=Lax'));
     assert.ok(bindingCookie.includes('Secure'), '对外为 https 时必须带 Secure');
     assert.ok(deviceCookie.includes(encodeURIComponent('书房电脑')));
+  });
+
+  it('安装信息只为有效授权生成个人入口，禁止缓存', async () => {
+    const res = await fetch(`${base}/manifest.webmanifest`, {
+      headers: { Cookie: `nmrc_binding=${VALID_TOKEN}` },
+    });
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('cache-control'), 'private, no-store');
+    assert.equal(res.headers.get('vary'), 'Cookie');
+    const manifest = await res.json() as { id: string; start_url: string };
+    assert.equal(manifest.id, '/');
+    assert.equal(manifest.start_url, `/#access=${VALID_TOKEN}`);
+  });
+
+  it('未绑定、撤销或损坏的 Cookie 不得到个人入口', async () => {
+    for (const cookie of ['', `nmrc_binding=${REVOKED_TOKEN}`, 'nmrc_binding=%E0%A4%A']) {
+      const res = await fetch(`${base}/manifest.webmanifest`, { headers: { Cookie: cookie } });
+      assert.equal(res.status, 200);
+      const manifest = await res.json() as { start_url: string };
+      assert.equal(manifest.start_url, '/');
+    }
   });
 });

@@ -62,7 +62,7 @@
 | 表 | 关键列 | 说明 |
 | --- | --- | --- |
 | `devices` | `id` `name` `token_hash` `created_at` `last_seen_at` | 桌面端设备；令牌只存 SHA-256 |
-| `pairings` | `code_hash` `device_id` `expires_at` `consumed_at` | 一次性绑定码，5 分钟；原子消费 |
+| `pairings` | `code_hash` `device_id` `expires_at` `consumed_at` | 一次性绑定码，0 表示不自动过期；原子消费 |
 | `bindings` | `id` `device_id` `token_hash` `client_name` `bound_at` `last_seen_at` `revoked_at` | 移动端授权；撤销为软删除 |
 | `covers` | `id` `device_id` `mime_type` `data` `size` `created_at` | 封面 BLOB，内容寻址，按时间淘汰 |
 
@@ -73,7 +73,7 @@ WAL 模式、外键开启。**播放状态不落库**。
 | 结构 | 内容 | 生命周期 |
 | --- | --- | --- |
 | `desktops` | `deviceId → 连接` | 设备在线期间 |
-| `mobiles` | `bindingId → 连接` | 绑定在线期间 |
+| `mobiles` | `bindingId → 连接集合` | 同一授权全部窗口在线期间 |
 | `states` | `deviceId → 最近一帧状态` | 设备重连时清空该键 |
 | `rateBuckets` | `bindingId → 令牌桶` | 解绑时删除 |
 | `seenCommands` | `bindingId:commandId → 时间` | 60 秒后清理 |
@@ -87,12 +87,13 @@ WAL 模式、外键开启。**播放状态不落库**。
 ```
 桌面端 --POST /api/device/register(Bearer 注册令牌)--> 后端: {deviceId, deviceToken}
 桌面端 保存 %APPDATA%\Nmrc\config.json
-用户点「生成二维码」→ desktop.pair.request → pair.offer(一次性码, 5 分钟)
+用户点「生成二维码」→ desktop.pair.request → pair.offer(一次性码, expiresAt=0)
 手机扫码 → mobile.bind(码) → 后端原子消费 → bind.success(长期 bindingToken)
 后端随即推送 state.update 与 presence.update
 ```
 
-同一设备重新申请码会使旧码立即失效；同一绑定/设备的新连接会顶替旧连接（4001）。
+同一设备重新申请码会使旧码立即失效；新二维码不按时间过期，仍只可使用一次。
+桌面端同一设备的新连接会顶替旧连接（4001）；同一移动授权允许多窗口同时在线，撤销时全部断开。
 
 ### 5.2 状态上报
 
@@ -183,7 +184,7 @@ SMTC 事件 + 300ms 轮询兜底 → SmtcPlayerAdapter.GetSnapshotAsync()
 | --- | --- |
 | 设备注册 | 需 `NMRC_REGISTRATION_TOKEN`；未配置则拒绝注册 |
 | 凭证 | 只用 SHA-256 摘要落库；明文仅签发时返回一次 |
-| 绑定 | 一次性码 + 5 分钟过期 + 原子消费；重新生成即时作废旧码 |
+| 绑定 | 一次性码 + 原子消费；不按时间过期，重新生成即时作废旧码 |
 | 指令 | 名称白名单、参数范围校验、30 秒时间窗防重放、按绑定令牌桶限流、`commandId` 去重 |
 | 授权撤销 | 软删除 + 立即断连 + 后续指令拒绝 |
 | 传输 | 生产必须 HTTPS/WSS；生产建议后端只监听 `127.0.0.1` |
