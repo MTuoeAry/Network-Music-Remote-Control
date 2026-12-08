@@ -52,25 +52,30 @@ npm run build                    # 构建 protocol / server / web
 ### 3.2 启动后端（开发）
 
 ```bash
-cd apps/server
-NMRC_PORT=8787 \
-NMRC_HOST=127.0.0.1 \
-NMRC_DB_PATH=./data/dev.sqlite \
-NMRC_PUBLIC_BASE_URL=http://127.0.0.1:8787 \
-NMRC_REGISTRATION_TOKEN=dev-local-token \
-NMRC_WEB_ROOT=H:/Network-Music-Remote-Control/apps/web/dist \
-node dist/index.js
+npm run build                    # 首次需要
+npm run start:server             # 推荐方式：自动处理路径、端口与报错
 ```
 
-环境变量说明：
+需要跨网时，二维码里的地址要换成公网地址：
 
-| 变量 | 必填 | 说明 |
+```bash
+npm run start:server -- --public-url https://xxx.trycloudflare.com
+```
+
+**不要再用** `NMRC_WEB_ROOT=/path/... node dist/index.js` 这种写法：
+仓库路径含空格时会被 shell 拆开，表现为「启动后静默退出」；
+PowerShell 下 `VAR=值 node ...` 也不合法。启动器 `scripts/dev-server.mjs`
+用程序设置环境变量与绝对路径，并会明确提示端口占用、缺少产物、依赖未安装。
+
+启动器参数与默认值：
+
+| 参数 | 默认 | 说明 |
 | --- | --- | --- |
-| `NMRC_PORT` / `NMRC_HOST` | 否 | 默认 8787 / 127.0.0.1 |
-| `NMRC_DB_PATH` | 否 | SQLite 路径，默认 `./data/nmrc.sqlite` |
-| `NMRC_PUBLIC_BASE_URL` | 是 | 二维码里的基址，跨网时填公网域名 |
-| `NMRC_REGISTRATION_TOKEN` | 是 | 设备注册令牌，**生产必须配置**，为空则拒绝注册 |
-| `NMRC_WEB_ROOT` | 否 | PWA 静态目录；设置后同源托管 PWA |
+| `--port` / `--host` | 8787 / 127.0.0.1 | 监听地址 |
+| `--public-url` | `http://127.0.0.1:8787` | 二维码基址，跨网填公网域名 |
+| `--token` | `dev-local-token` | 设备注册令牌；传空串禁用注册 |
+| `--db` | `apps/server/data/dev.sqlite` | SQLite 路径（绝对化） |
+| `--no-build` | 关 | 跳过构建 |
 
 ### 3.3 启动桌面端
 

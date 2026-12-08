@@ -172,10 +172,10 @@
 
 ```bash
 npm install && npm run build
-cd apps/server && NMRC_REGISTRATION_TOKEN=dev-local-token \
-  NMRC_WEB_ROOT=../web/dist node dist/index.js
+npm run start:server             # 自动构建、绝对路径、端口占用有明确报错
 $env:NMRC_REGISTRATION_TOKEN="dev-local-token"; dotnet run --project apps/desktop
 ```
 
+跨网时用 `npm run start:server -- --public-url https://<公网地址>`。
 完整步骤、工具脚本与踩坑记录见 [HANDOVER.md](HANDOVER.md)。
 测试期间约定：**系统音量不超过 2**。
