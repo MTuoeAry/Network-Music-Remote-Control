@@ -144,7 +144,6 @@
 | Android 真机 | 项目所有者 | 覆盖另一种手机系统 |
 | 代码签名证书 | 项目所有者决策 | Windows 安装包分发 |
 | 更低抖动的网络路径 | 项目所有者决策 | 拉开 1 秒余量（当前不做境内中继） |
-| 服务端 Node 版本固定 | 项目所有者决策 | 目前依赖 WorkBuddy 托管的 Node 22 路径（better-sqlite3 的 ABI 约束） |
 
 ---
 
@@ -160,8 +159,8 @@
    已在真机验证「绑一次后永久直开」（1.20）。仅首次多一步，之后不再要求绑定。
 8. 真机出现过「独立窗口绑定后，开飞行模式再打开就要求重绑」：服务端绑定仍是 active，
    原因是 localStorage 被系统回收。已加服务端 Cookie 备份（1.22），**真机复验待做**。
-9. 服务端 Node 依赖 WorkBuddy 管理的 Node 22 路径（better-sqlite3 按 ABI 127 编译，
-   `H:\tools\node` 的 Node 24 不可用）；该路径消失或模块被重编译后需重跑注册脚本。
+9. 服务端 Node 已固定为 `H:\tools\node22`（v22.23.5，见 `scripts/autostart/install-node.ps1` 与 `.nvmrc`）；
+   better-sqlite3 仍按 Node 22（ABI 127）编译，日后若改用 Node 24 需先 `npm rebuild better-sqlite3`。
 
 ---
 
@@ -169,6 +168,7 @@
 
 | 提交 | 内容 |
 | --- | --- |
+| `0a9e13b` | 固定服务端 Node 版本（v22.23.5）；隧道强制 http2 |
 | `0675aae` | 开机自启与进程自愈；入口预建 WebSocket 缩短连接时间 |
 | `c163e4c` | 绑定凭证双份存储（localStorage + 服务端 Cookie）；修好服务端测试脚本 |
 | `02a975e` | 记录 iOS 主屏幕独立窗口绑定真机验证 |
@@ -188,11 +188,9 @@
 1. **真机复验凭证恢复**：新域名下 Safari 与主屏幕图标各绑一次 → 开飞行模式 → 再打开图标，
    确认直接进入控制页（1.22 的 Cookie 备份是否生效）。
 2. **确认连接提速观感**：从图标打开到「已连接」的耗时是否明显缩短（1.24）。
-3. **固定 Node 版本**（需所有者决策）：给本项目固定 Node 22，或按 Node 24 重编译 better-sqlite3，
-   摆脱对 WorkBuddy 托管 Node 路径的依赖。
-4. **真机验收补全**：Android 手机、蜂窝网、微信内。
-5. **稳定性复核**：在固定域名下复跑 20 次，确认余量是否可接受。
-6. **安装包与签名**（需证书决策）。
+3. **真机验收补全**：Android 手机、蜂窝网、微信内。
+4. **稳定性复核**：在固定域名下复跑 20 次，确认余量是否可接受。
+5. **安装包与签名**（需证书决策）。
 
 扩展功能（多电脑切换、小程序）在以上核心项稳定后再评估。
 
@@ -213,8 +211,11 @@ $env:NMRC_REGISTRATION_TOKEN="dev-local-token"; dotnet run --project apps/deskto
 powershell -ExecutionPolicy Bypass -File scripts\autostart\register-tasks.ps1          # 注册/更新
 powershell -ExecutionPolicy Bypass -File scripts\autostart\register-tasks.ps1 -Remove  # 卸载
 
+# 服务端 Node（已固定为 v22.23.5，装在 H:\tools\node22；换版本时改脚本里的 $Version / $Sha256）：
+powershell -ExecutionPolicy Bypass -File scripts\autostart\install-node.ps1
+
 # 手动临时启动（排查用）：
-cloudflared tunnel --config "%USERPROFILE%\.cloudflared\config.yml" --no-autoupdate run nmrc-orangestar
+cloudflared tunnel --config "%USERPROFILE%\.cloudflared\config.yml" --no-autoupdate --protocol http2 run nmrc-orangestar
 npm run start:server -- --public-url https://music.orangestar.asia
 ```
 
