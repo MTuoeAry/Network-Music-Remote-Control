@@ -121,6 +121,7 @@ function render(): void {
           },
           error: bindError,
           busy: bindBusy,
+          standalone: isStandalone(),
         }),
       );
       return;

@@ -389,6 +389,8 @@ export function renderBindInput(handlers: {
   onCancel: () => void;
   error: string | null;
   busy: boolean;
+  /** 是否运行在「添加到主屏幕」的独立窗口里。 */
+  standalone?: boolean;
 }): HTMLElement {
   const root = h('div', { class: 'screen' });
   const center = h('div', { class: 'center' });
@@ -397,6 +399,18 @@ export function renderBindInput(handlers: {
     h('h1', {}, '输入绑定码'),
     h('p', {}, '在电脑客户端的「设备管理」中可以看到绑定码。'),
   );
+
+  if (handlers.standalone) {
+    // iOS 上独立窗口与 Safari 的存储互不相通，必须在这里单独绑定一次，
+    // 否则用户会以为「明明在 Safari 绑过了」。
+    center.append(
+      h(
+        'p',
+        { class: 'notice' },
+        '主屏幕应用与 Safari 的登录状态是分开的，需要在这里绑定一次（只需一次）。',
+      ),
+    );
+  }
 
   const input = h('input', {
     class: 'code-input',
@@ -415,10 +429,28 @@ export function renderBindInput(handlers: {
   cancel.disabled = handlers.busy;
 
   const doSubmit = () => {
-    const code = input.value.trim().toUpperCase();
+    const code = input.value.trim().toUpperCase().replace(/\s+/g, '');
     if (code.length === 0) return;
     handlers.onSubmit(code);
   };
+
+  // 绑定码有 18 位，手动敲很容易错。iOS 独立窗口同样支持剪贴板读取，
+  // 失败时退回「长按输入框粘贴」，不阻塞主流程。
+  const paste = h('button', { class: 'btn btn-secondary', type: 'button' }, '从剪贴板粘贴');
+  paste.addEventListener('click', () => {
+    void (async () => {
+      try {
+        const text = await navigator.clipboard.readText();
+        const code = text.trim().toUpperCase().replace(/\s+/g, '');
+        if (code.length > 0) {
+          input.value = code;
+          input.focus();
+        }
+      } catch {
+        input.focus();
+      }
+    })();
+  });
 
   submit.addEventListener('click', doSubmit);
   cancel.addEventListener('click', handlers.onCancel);
@@ -426,7 +458,7 @@ export function renderBindInput(handlers: {
     if (event.key === 'Enter') doSubmit();
   });
 
-  center.append(input);
+  center.append(input, paste);
   if (handlers.error) {
     center.append(h('div', { class: 'notice' }, handlers.error));
   }
