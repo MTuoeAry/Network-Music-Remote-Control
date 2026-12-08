@@ -19,6 +19,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { randomUUID } from 'node:crypto';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { extname, join, normalize, resolve, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { WebSocketServer } from 'ws';
 
@@ -280,8 +281,14 @@ export async function startServer(config: ServerConfig): Promise<StartedServer> 
   };
 }
 
-// 直接运行时启动服务
-const isMain = process.argv[1] !== undefined && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/'));
+// 直接运行时启动服务。
+//
+// 判断方式必须是「路径 → file URL 再比较」：
+// import.meta.url 会把空格等字符做百分号编码（%20），
+// 若直接用 endsWith(argv[1]) 比较，仓库路径含空格时判断恒为 false，
+// 表现为进程启动后什么都不做、以 0 静默退出。
+const entryArg = process.argv[1];
+const isMain = entryArg !== undefined && pathToFileURL(entryArg).href === import.meta.url;
 if (isMain) {
   const config = loadConfig();
   startServer(config)
