@@ -352,13 +352,19 @@ public partial class MainWindow : Window
         PairingExpiryText.Text = $"有效期剩余 {remaining.Minutes} 分 {remaining.Seconds} 秒";
     }
 
+    /// <summary>
+    /// 复制「控制地址」而不是带一次性绑定码的链接。
+    /// 绑定码 5 分钟失效且扫码一次即作废，复制出去既不能收藏也不能分享；
+    /// 控制地址则是同一个源，已绑定的手机打开即可直接控制。
+    /// </summary>
     private void OnCopyLinkClick(object sender, RoutedEventArgs e)
     {
         if (string.IsNullOrWhiteSpace(_pairingUrl)) return;
         try
         {
-            Clipboard.SetText(_pairingUrl);
-            PairingExpiryText.Text = "链接已复制";
+            string controlUrl = new Uri(_pairingUrl).GetLeftPart(UriPartial.Path);
+            Clipboard.SetText(controlUrl);
+            PairingExpiryText.Text = "控制地址已复制，可在手机上收藏或添加到主屏幕";
         }
         catch
         {

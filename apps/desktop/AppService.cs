@@ -80,6 +80,9 @@ public sealed class AppService : IAsyncDisposable
         await _player.StartAsync(token);
         _player.StateChanged += OnPlayerStateChanged;
 
+        // 恢复上次未到期的定时暂停（重启不丢）
+        RestoreSleepTimer();
+
         if (!_config.IsRegistered)
         {
             try
@@ -250,10 +253,18 @@ public sealed class AppService : IAsyncDisposable
     private DateTimeOffset? _sleepTimerEndsAt;
     private CancellationTokenSource? _sleepTimerCts;
 
+    /// <summary>定时暂停的截止时间落盘位置，客户端重启后据此恢复。</summary>
+    private static string SleepTimerPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        "Nmrc",
+        "sleep-timer.txt");
+
     private void SetSleepTimer(int minutes)
     {
         CancelSleepTimer();
         _sleepTimerEndsAt = DateTimeOffset.UtcNow.AddMinutes(minutes);
+
+        PersistSleepTimer(_sleepTimerEndsAt);
 
         var cts = new CancellationTokenSource();
         _sleepTimerCts = cts;
@@ -267,6 +278,76 @@ public sealed class AppService : IAsyncDisposable
         _sleepTimerCts?.Dispose();
         _sleepTimerCts = null;
         _sleepTimerEndsAt = null;
+
+        try
+        {
+            if (File.Exists(SleepTimerPath)) File.Delete(SleepTimerPath);
+        }
+        catch (Exception ex)
+        {
+            Log($"SleepTimer: 清除持久化失败 {ex.Message}");
+        }
+    }
+
+    /// <summary>写入/清除截止时间。失败只记录日志，不影响计时本身。</summary>
+    private void PersistSleepTimer(DateTimeOffset? endsAt)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(SleepTimerPath)!);
+            if (endsAt is null)
+            {
+                if (File.Exists(SleepTimerPath)) File.Delete(SleepTimerPath);
+                return;
+            }
+            File.WriteAllText(SleepTimerPath, endsAt.Value.ToUniversalTime().ToString("O"));
+        }
+        catch (Exception ex)
+        {
+            Log($"SleepTimer: 持久化失败 {ex.Message}");
+        }
+    }
+
+    /// <summary>
+    /// 启动时恢复未到期的定时。
+    /// 已过期的定时不追溯执行——用户关着电脑时不该在下次开机瞬间被暂停。
+    /// </summary>
+    private void RestoreSleepTimer()
+    {
+        try
+        {
+            if (!File.Exists(SleepTimerPath)) return;
+
+            string text = File.ReadAllText(SleepTimerPath).Trim();
+            if (!DateTimeOffset.TryParse(
+                    text,
+                    System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.RoundtripKind,
+                    out var endsAt))
+            {
+                PersistSleepTimer(null);
+                return;
+            }
+
+            var remaining = endsAt - DateTimeOffset.UtcNow;
+            if (remaining <= TimeSpan.Zero)
+            {
+                Log("SleepTimer: 启动时发现已过期，丢弃（不追溯执行）");
+                PersistSleepTimer(null);
+                return;
+            }
+
+            _sleepTimerEndsAt = endsAt;
+            var cts = new CancellationTokenSource();
+            _sleepTimerCts = cts;
+            Log($"SleepTimer: 恢复定时，剩余约 {Math.Round(remaining.TotalMinutes, 1)} 分钟");
+            _ = RunSleepTimerAsync(cts.Token);
+        }
+        catch (Exception ex)
+        {
+            Log($"SleepTimer: 恢复失败 {ex.Message}");
+            PersistSleepTimer(null);
+        }
     }
 
     /// <summary>
@@ -287,6 +368,7 @@ public sealed class AppService : IAsyncDisposable
             if (token.IsCancellationRequested) return;
 
             _sleepTimerEndsAt = null;
+            PersistSleepTimer(null);
             Log("SleepTimer: 到时，执行暂停");
             var (ok, error) = await _player.ExecuteAsync(ControlCommand.Pause);
             Log($"SleepTimer: 暂停结果 ok={ok} error={error ?? "-"}");
