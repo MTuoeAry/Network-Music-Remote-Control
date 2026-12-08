@@ -62,6 +62,37 @@ export function saveBinding(token: string, deviceName: string): boolean {
   }
 }
 
+/** 是否 iOS（含 iPadOS）。主屏幕添加到 iOS 才需要手动引导。 */
+export function isIOS(): boolean {
+  const ua = navigator.userAgent;
+  if (/iPad|iPhone|iPod/.test(ua)) return true;
+  // iPadOS 13+ 默认使用桌面 UA，用触摸点区分
+  return /Macintosh/.test(ua) && navigator.maxTouchPoints > 1;
+}
+
+const A2HS_DISMISS_KEY = 'nmrc.a2hsDismissed';
+
+/**
+ * 「添加到主屏幕」提示是否已被用户关掉。
+ * 只提示一次：反复弹会烦，且这不影响任何核心功能。
+ */
+export function isA2hsDismissed(): boolean {
+  try {
+    return localStorage.getItem(A2HS_DISMISS_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+/** 记住用户已关闭提示。 */
+export function dismissA2hs(): void {
+  try {
+    localStorage.setItem(A2HS_DISMISS_KEY, '1');
+  } catch {
+    // 忽略
+  }
+}
+
 /** 清除绑定凭证。 */
 export function clearBinding(): void {
   try {
