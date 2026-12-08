@@ -53,13 +53,13 @@ function statusInfo(state: RemoteState): { text: string; key: string } {
     case 'online':
       return state.deviceOnline
         ? { text: '已连接', key: 'online' }
-        : { text: '电脑离线', key: 'offline' };
+        : { text: '电脑离线，请检查电脑客户端', key: 'offline' };
     case 'connecting':
       return { text: '正在连接…', key: 'connecting' };
     case 'reconnecting':
-      return { text: '正在重连…', key: 'reconnecting' };
+      return { text: navigator.onLine ? '暂时连不上中转服务，正在重试…' : '手机未联网，联网后自动恢复', key: 'reconnecting' };
     case 'offline':
-      return { text: '连接中断', key: 'offline' };
+      return { text: navigator.onLine ? '连接中断，正在尝试恢复' : '手机未联网，联网后自动恢复', key: 'offline' };
     default:
       return { text: '未连接', key: 'offline' };
   }
@@ -347,6 +347,7 @@ export function renderMain(state: RemoteState, handlers: RenderHandlers): HTMLEl
 /** 渲染首次使用引导。 */
 export function renderOnboarding(handlers: {
   onStart: () => void;
+  onManual: () => void;
 }): HTMLElement {
   const root = h('div', { class: 'screen' });
   const center = h('div', { class: 'center' });
@@ -377,6 +378,9 @@ export function renderOnboarding(handlers: {
   const btn = h('button', { class: 'btn' }, '扫码绑定');
   btn.addEventListener('click', handlers.onStart);
   center.append(btn);
+  const manual = h('button', { class: 'btn btn-secondary' }, '输入绑定码');
+  manual.addEventListener('click', handlers.onManual);
+  center.append(manual);
 
   root.append(center);
   return root;
@@ -388,6 +392,7 @@ export function renderBindInput(handlers: {
   onCancel: () => void;
   error: string | null;
   busy: boolean;
+  onScan: () => void;
   /** 是否运行在「添加到主屏幕」的独立窗口里。 */
   standalone?: boolean;
 }): HTMLElement {
@@ -461,7 +466,10 @@ export function renderBindInput(handlers: {
   if (handlers.error) {
     center.append(h('div', { class: 'notice' }, handlers.error));
   }
-  center.append(submit, cancel);
+  const scan = h('button', { class: 'btn btn-secondary', type: 'button' }, '扫描电脑二维码');
+  scan.disabled = handlers.busy;
+  scan.addEventListener('click', handlers.onScan);
+  center.append(submit, scan, cancel);
 
   root.append(center);
   return root;

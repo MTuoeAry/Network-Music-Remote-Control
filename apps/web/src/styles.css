@@ -628,6 +628,21 @@ body {
   }
 }
 
+/* 网页相机与图片扫码 */
+.scanner-video {
+  width: 100%;
+  max-width: 360px;
+  aspect-ratio: 1;
+  object-fit: cover;
+  background: #080808;
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  margin: 16px 0 4px;
+}
+.scanner-notice { min-height: 48px; }
+.scanner-file { position: relative; overflow: hidden; }
+.scanner-file input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+
 /* 遵循系统减弱动效设置 */
 @media (prefers-reduced-motion: reduce) {
   *,
