@@ -175,7 +175,9 @@ async function runCase(name, issue, expect, prepare) {
 // 属播放器侧延迟，无法通过中转链路优化，另行记录不混入本项统计。
 await runCase(
   'pause',
-  () => ({ name: 'playPause' }),
+  // 与手机界面一致：明确下发 pause，而不是切换键。
+  // 切换键要等播放器处理媒体键，回写慢（实测 650–1170ms）。
+  () => ({ name: 'pause' }),
   (st) => st.status === 'paused',
   async (base, i) => {
     if (base.status === 'playing') return base;
@@ -184,7 +186,7 @@ await runCase(
       type: 'mobile.command',
       command: {
         commandId: `prep-${i}-${Date.now()}`,
-        name: 'playPause',
+        name: 'play',
         issuedAt: Date.now(),
       },
     });

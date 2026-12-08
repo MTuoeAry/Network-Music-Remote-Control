@@ -149,6 +149,19 @@ export interface DesktopCommandResult {
   result: CommandResult;
 }
 
+/**
+ * 桌面端补充指令的本地耗时（诊断用）。
+ * 只传本机耗时，不传绝对时间戳，避免跨设备时钟偏差污染数据。
+ */
+export interface DesktopCommandTiming {
+  type: 'desktop.command.timing';
+  commandId: string;
+  /** 从收到指令到播放器接口返回的耗时。 */
+  execMs: number;
+  /** 从收到指令到首次检测到状态变化的耗时；未变化为 null。 */
+  changeMs: number | null;
+}
+
 /** 桌面端撤销某个移动端的授权。 */
 export interface DesktopRevoke {
   type: 'desktop.revoke';
@@ -221,6 +234,7 @@ export type ClientMessage =
   | DesktopPairRequest
   | DesktopStateReport
   | DesktopCommandResult
+  | DesktopCommandTiming
   | DesktopRevoke
   | DesktopBindingsList
   | DesktopCoverUpload
@@ -295,6 +309,33 @@ export interface CommandResultMessage {
   result: CommandResult;
 }
 
+/**
+ * 指令分段耗时（诊断用）。
+ *
+ * 所有字段都是「本机耗时」，不含绝对时间戳：
+ * 手机与电脑时钟不一致时，绝对时间相减会得到负数或虚高的数字。
+ * 手机端总耗时由手机自己测量，服务端与桌面端的耗时分别由各自测量后上报。
+ */
+export interface CommandTiming {
+  commandId: string;
+  /** 服务端收到指令 → 转发给桌面端。 */
+  relayMs: number;
+  /** 服务端收到指令 → 收到执行结果。 */
+  resultMs: number;
+  /** 服务端收到指令 → 收到首个「内容确实变化」的状态；未变化为 null。 */
+  stateMs: number | null;
+  /** 桌面端执行耗时（播放器接口返回）。 */
+  execMs: number | null;
+  /** 桌面端收到指令 → 首次检测到状态变化。 */
+  changeMs: number | null;
+}
+
+/** 指令分段耗时上报。仅在诊断/压测时有意义，界面忽略。 */
+export interface CommandTimingMessage {
+  type: 'command.timing';
+  timing: CommandTiming;
+}
+
 /** 设备在线状态变化。 */
 export interface PresenceUpdate {
   type: 'presence.update';
@@ -338,6 +379,7 @@ export type ServerMessage =
   | CommandRelay
   | StateRequest
   | CommandResultMessage
+  | CommandTimingMessage
   | PresenceUpdate
   | Revoked
   | BindingsList

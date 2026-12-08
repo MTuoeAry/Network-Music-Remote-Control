@@ -151,6 +151,7 @@ public sealed class AppService : IAsyncDisposable
     /// <summary>播放器状态变化：读取真实快照并上报。</summary>
     private async void OnPlayerStateChanged(object? sender, PlaybackSnapshot snapshot)
     {
+        TrackCommandChange(snapshot);
         LatestSnapshot = snapshot;
         SnapshotChanged?.Invoke(this, snapshot);
         bool sent = await ReportStateAsync(snapshot);
@@ -283,6 +284,9 @@ public sealed class AppService : IAsyncDisposable
     {
         if (!root.TryGetProperty("command", out var commandEl)) return;
 
+        // 从收到指令开始计时，用于诊断分段耗时（只上报耗时，不上报时间戳）
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+
         string commandId = commandEl.GetProperty("commandId").GetString() ?? string.Empty;
         string name = commandEl.GetProperty("name").GetString() ?? string.Empty;
         int? volume = commandEl.TryGetProperty("volume", out var volEl) && volEl.ValueKind == JsonValueKind.Number
@@ -308,13 +312,50 @@ public sealed class AppService : IAsyncDisposable
             return;
         }
 
+        _commandClock = clock;
+        _commandBaseline = LatestSnapshot;
+        _commandChangeMs = null;
+
         var (ok, error) = await _player.ExecuteAsync(command.Value, volume);
+        long execMs = clock.ElapsedMilliseconds;
         await ReportResultAsync(commandId, ok, error);
 
         // 执行后重新读取真实状态并上报，不做乐观更新。
         // 播放器响应存在延迟（切歌尤其明显），立即读取会拿到旧状态，
         // 因此做多次复查：一旦检测到状态变化即上报，避免移动端长时间等待轮询。
-        await SyncStateAfterCommandAsync();
+        long? changeMs = await SyncStateAfterCommandAsync(clock);
+
+        // 分段耗时：execMs 是播放器接口返回用时，changeMs 是到首次检测到状态变化
+        _commandClock = null;
+        _commandBaseline = null;
+        if (_relay is not null)
+        {
+            await _relay.ReportCommandTimingAsync(commandId, execMs, changeMs);
+        }
+        _commandChangeMs = null;
+    }
+
+    // ---- 指令执行计时（诊断用） ----
+    private System.Diagnostics.Stopwatch? _commandClock;
+    private PlaybackSnapshot? _commandBaseline;
+    private long? _commandChangeMs;
+
+    /// <summary>
+    /// 记录「从收到指令到状态确实变化」的耗时。
+    /// 事件回写与轮询复查都会调用，先到先记，避免只统计较慢的轮询路径。
+    /// </summary>
+    private void TrackCommandChange(PlaybackSnapshot snapshot)
+    {
+        if (_commandClock is null || _commandChangeMs is not null) return;
+
+        var before = _commandBaseline;
+        bool changed = before is null
+            || snapshot.Status != before.Status
+            || snapshot.Track?.Title != before.Track?.Title
+            || snapshot.Volume != before.Volume
+            || snapshot.Muted != before.Muted;
+
+        if (changed) _commandChangeMs = _commandClock.ElapsedMilliseconds;
     }
 
     /// <summary>
@@ -322,8 +363,9 @@ public sealed class AppService : IAsyncDisposable
     /// 以较短间隔多次读取，状态一旦变化立即上报，避免移动端等待轮询周期。
     /// 切歌等操作播放器响应较慢（实测可达 2 秒以上），故复查窗口需覆盖该范围。
     /// </summary>
-    private async Task SyncStateAfterCommandAsync()
+    private async Task<long?> SyncStateAfterCommandAsync(System.Diagnostics.Stopwatch? clock = null)
     {
+        clock ??= System.Diagnostics.Stopwatch.StartNew();
         var before = LatestSnapshot;
 
         // 复查间隔递增：前期密集（快速响应场景），后期拉长（切歌等慢响应）
@@ -336,6 +378,8 @@ public sealed class AppService : IAsyncDisposable
 
             var snapshot = await _player.GetSnapshotAsync();
             if (snapshot is null) continue;
+
+            TrackCommandChange(snapshot);
 
             bool changed = before is null
                 || snapshot.Status != before.Status
@@ -350,11 +394,12 @@ public sealed class AppService : IAsyncDisposable
             if (changed)
             {
                 Log($"SyncAfterCommand: 状态已变化 status={snapshot.Status} track={snapshot.Track?.Title ?? "null"} volume={snapshot.Volume}");
-                return;
+                return _commandChangeMs ?? clock.ElapsedMilliseconds;
             }
         }
 
         Log("SyncAfterCommand: 复查结束仍未检测到变化");
+        return _commandChangeMs;
     }
 
     private async Task ReportResultAsync(string commandId, bool ok, string? error)

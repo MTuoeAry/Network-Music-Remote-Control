@@ -40,6 +40,23 @@ type Identity =
   | { kind: 'desktop'; deviceId: string }
   | { kind: 'mobile'; deviceId: string; bindingId: string };
 
+/** 单条指令的分段耗时跟踪（全部使用服务端本地时钟）。 */
+interface CommandTrace {
+  commandId: string;
+  bindingId: string;
+  deviceId: string;
+  /** 服务端收到指令的时间。 */
+  recvAt: number;
+  relayMs: number;
+  resultMs?: number;
+  /** 收到首个「内容确实变化」的状态时间。 */
+  stateAt?: number;
+  /** 桌面端上报的耗时。 */
+  execMs?: number;
+  changeMs?: number | null;
+  timer: NodeJS.Timeout;
+}
+
 interface Connection {
   ws: WebSocket;
   /** 未鉴权时为 null。 */
@@ -80,6 +97,12 @@ export class Hub {
   private readonly rateBuckets = new Map<string, { tokens: number; updatedAt: number }>();
   /** 已被消费的 commandId，用于去重。 */
   private readonly seenCommands = new Map<string, number>();
+
+  /**
+   * 指令分段耗时跟踪（诊断用）。
+   * 键为 commandId；只保留 15 秒，避免内存增长。
+   */
+  private readonly commandTraces = new Map<string, CommandTrace>();
 
   private heartbeatTimer: NodeJS.Timeout | null = null;
 
@@ -199,6 +222,9 @@ export class Hub {
       case 'desktop.command.result':
         this.handleCommandResult(conn, msg.result);
         return;
+      case 'desktop.command.timing':
+        this.handleCommandTiming(conn, msg);
+        return;
       case 'desktop.revoke':
         this.handleDesktopRevoke(conn, msg.bindingId);
         return;
@@ -301,6 +327,15 @@ export class Hub {
     // 此时必须转发，否则移动端收不到真实状态。
     if (previous && state.seq < previous.seq) return;
 
+    // 是否「内容确实变化」：用于给指令分段计时找到第一个真实变化的状态
+    const changed =
+      !previous ||
+      previous.status !== state.status ||
+      previous.track?.title !== state.track?.title ||
+      previous.volume !== state.volume ||
+      previous.muted !== state.muted;
+
+    if (changed) this.markCommandStateReceived(identity.deviceId);
     this.states.set(identity.deviceId, state);
     this.store.touchDevice(identity.deviceId, this.now());
 
@@ -315,6 +350,12 @@ export class Hub {
   private handleCommandResult(conn: Connection, result: CommandResult): void {
     const identity = conn.identity;
     if (identity?.kind !== 'desktop') return;
+
+    const trace = this.commandTraces.get(result.commandId);
+    if (trace && trace.deviceId === identity.deviceId) {
+      trace.resultMs = Math.max(0, this.now() - trace.recvAt);
+      this.maybeEmitTiming(trace);
+    }
 
     for (const mobile of this.mobiles.values()) {
       if (mobile.identity?.kind !== 'mobile') continue;
@@ -547,6 +588,73 @@ export class Hub {
 
     this.send(desktop, { type: 'command.relay', command });
     this.send(conn, { type: 'command.dispatched', commandId: command.commandId });
+
+    this.trackCommand(command.commandId, identity.bindingId, identity.deviceId, now);
+  }
+
+  /** 记录一条指令的分段计时，15 秒后自动清理（避免无人消费时长期占用内存）。 */
+  private trackCommand(commandId: string, bindingId: string, deviceId: string, recvAt: number): void {
+    const timer = setTimeout(() => this.commandTraces.delete(commandId), 15_000);
+    // 诊断用途，不应阻止进程退出
+    timer.unref?.();
+    this.commandTraces.set(commandId, {
+      commandId,
+      bindingId,
+      deviceId,
+      recvAt,
+      relayMs: Math.max(0, this.now() - recvAt),
+      timer,
+    });
+  }
+
+  /** 桌面端上报本地耗时。 */
+  private handleCommandTiming(
+    conn: Connection,
+    msg: Extract<ClientMessage, { type: 'desktop.command.timing' }>,
+  ): void {
+    const identity = conn.identity;
+    if (identity?.kind !== 'desktop') return;
+
+    const trace = this.commandTraces.get(msg.commandId);
+    if (!trace || trace.deviceId !== identity.deviceId) return;
+
+    trace.execMs = msg.execMs;
+    trace.changeMs = msg.changeMs;
+    this.maybeEmitTiming(trace);
+  }
+
+  /** 状态确实变化时，把「首次变化」归给该设备最早的一条待计时指令。 */
+  private markCommandStateReceived(deviceId: string): void {
+    for (const trace of this.commandTraces.values()) {
+      if (trace.deviceId !== deviceId) continue;
+      if (trace.stateAt !== undefined) continue;
+      trace.stateAt = this.now();
+      this.maybeEmitTiming(trace);
+      return;
+    }
+  }
+
+  /** 服务端与桌面端数据都齐了才下发，保证一条消息里信息完整。 */
+  private maybeEmitTiming(trace: CommandTrace): void {
+    if (trace.stateAt === undefined || trace.execMs === undefined) return;
+
+    clearTimeout(trace.timer);
+    this.commandTraces.delete(trace.commandId);
+
+    const mobile = this.mobiles.get(trace.bindingId);
+    if (!mobile) return;
+
+    this.send(mobile, {
+      type: 'command.timing',
+      timing: {
+        commandId: trace.commandId,
+        relayMs: trace.relayMs,
+        resultMs: trace.resultMs ?? trace.relayMs,
+        stateMs: Math.max(0, trace.stateAt - trace.recvAt),
+        execMs: trace.execMs,
+        changeMs: trace.changeMs ?? null,
+      },
+    });
   }
 
   private handleMobileUnbind(conn: Connection): void {

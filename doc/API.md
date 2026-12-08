@@ -112,6 +112,7 @@
 | `desktop.pair.request` | 桌面 | — | 申请一次性绑定码；会使该设备旧绑定码失效 |
 | `desktop.state` | 桌面 | `state` | 上报播放状态（唯一事实来源） |
 | `desktop.command.result` | 桌面 | `result` | 指令真实执行结果 |
+| `desktop.command.timing` | 桌面 | `commandId` `execMs` `changeMs` | 指令本地耗时（诊断用） |
 | `desktop.revoke` | 桌面 | `bindingId` | 撤销某移动端授权 |
 | `desktop.bindings.list` | 桌面 | — | 查询已绑定移动端列表 |
 | `desktop.cover` | 桌面 | `coverId` `mimeType` `data`(base64) | 上传封面，服务端按内容寻址去重 |
@@ -170,12 +171,15 @@
 
 | 指令 | 参数 | 说明 |
 | --- | --- | --- |
-| `playPause` | — | 切换播放/暂停 |
+| `playPause` | — | 切换播放/暂停。**慢**：走媒体键，需播放器内部处理（实测 650–1170 ms） |
 | `play` | — | **精确播放**（SMTC `TryPlayAsync`）；播放中重复下发保持播放 |
 | `pause` | — | **精确暂停**（SMTC `TryPauseAsync`）；暂停中重复下发保持暂停 |
 | `next` / `previous` | — | 切歌 |
 | `setVolume` | `volume` 0–100 整数 | 系统主音量；**仅此指令允许 volume 字段** |
 | `toggleMute` | — | 切换系统静音 |
+
+> 移动端界面按当前状态下发 `pause` / `play`，不使用 `playPause`。
+> `playPause` 保留兼容，但延迟明显更高（见 TESTING 1.15）。
 
 - `commandId` 非空、≤64；服务端按 `bindingId + commandId` 去重。
 - `issuedAt` 必须为正整数毫秒；与服务端时钟偏差超过 **30 秒** 即拒绝（防重放）。
@@ -188,6 +192,39 @@
 
 `error` 允许缺省、`null` 或字符串（桌面端成功时序列化为 `null`）。
 `ok=false` 时移动端会清除等待态并展示 `error`，**不会**伪造状态变化。
+
+### 3.4 `command.timing` 分段耗时（诊断）
+
+服务端在同时拿到「状态确实变化」与「桌面端本地耗时」后，向发起指令的移动端下发一次：
+
+```json
+{
+  "type": "command.timing",
+  "timing": {
+    "commandId": "3f2a...",
+    "relayMs": 1,
+    "resultMs": 3,
+    "stateMs": 39,
+    "execMs": 2,
+    "changeMs": 35
+  }
+}
+```
+
+| 字段 | 含义 |
+| --- | --- |
+| `relayMs` | 服务端收到指令 → 转发给桌面端 |
+| `resultMs` | 服务端收到指令 → 收到执行结果 |
+| `stateMs` | 服务端收到指令 → 首个**内容确实变化**的状态到达 |
+| `execMs` | 桌面端播放器接口调用耗时（本机测量） |
+| `changeMs` | 桌面端收到指令 → 首次检测到状态变化（事件或轮询，先到先记） |
+
+**这些字段全是各自设备的本地耗时，不能相互相减求「绝对时间」**：
+手机、电脑、服务器时钟不同，跨设备相减会得到负数或虚高值。
+手机端总耗时由客户端自己测量，`手机网络 ≈ total − stateMs`。
+
+无状态变化的指令不会收到该消息（避免把「没变化」误算成延迟）；
+服务端只保留 15 秒，超时丢弃。
 
 ---
 
@@ -202,6 +239,7 @@
 | `command.relay` | 桌面 | `command` | 转发的控制指令 |
 | `command.dispatched` | 移动 | `commandId` | 指令已送达桌面端（**不代表已执行**） |
 | `command.result` | 移动 | `result` | 桌面端真实执行结果 |
+| `command.timing` | 移动 | `timing` | 指令分段耗时（诊断用，界面忽略） |
 | `state.request` | 桌面 | — | 要求立即读取并上报状态 |
 | `presence.update` | 移动 | `deviceId` `online` | 电脑在线状态变化 |
 | `bindings.list` | 桌面 | `bindings[]` | 已绑定移动端列表（≤100 条） |
