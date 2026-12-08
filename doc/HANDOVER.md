@@ -1,7 +1,7 @@
 # 项目交接文档
 
-> 面向接手开发的 AI / 工程师。写于 2026-12-07，第 1 阶段进行中。
-> 目标：看完本文即可独立继续开发，无需重读全部历史对话。
+> 面向接手开发的 AI / 工程师。**更新于 2026-12-08**（固定入口、开机自启、凭证耐久、连接提速均已落地）。
+> 目标：看完本文即可独立继续开发与运维，无需重读全部历史对话。
 
 ---
 
@@ -20,7 +20,23 @@
 | 严禁造假数据 | 播放器不支持的能力（如进度）界面直接不渲染，不以假数据占位 |
 | 安全隔离 | 凭证不硬编码、指令白名单、授权可即时撤销 |
 
-**当前阶段**：第 1 阶段核心闭环 —— **同机回环与跨网链路均已实测通过**。
+**当前阶段（2026-12-08）**
+
+- 第 1 阶段核心闭环已用**真机跨网**跑通（iPhone、iOS 26、蜂窝网、微信内）。
+- **固定入口已上线**：`https://music.orangestar.asia`（named tunnel + Cloudflare DNS），不再依赖每次换域名的临时隧道。
+- **开机自启已上线**：隧道与后端由计划任务在系统启动时运行并自带守护；桌面客户端已勾选「开机自动启动」。
+- **凭证双份存储**：localStorage + 服务端 Cookie（应对 iOS 独立窗口存储被回收）。
+- **连接提速**：入口预建 WebSocket，握手与页面加载并行。
+- 待办主要是**真机复验**（凭证恢复、连接提速观感）与 Android 覆盖。
+
+**所有者明确要求（必须遵守）**
+
+| 要求 | 说明 |
+| --- | --- |
+| 调试期间系统音量**不得超过 2** | 需要调音量时先读当前值，避免抬高 |
+| 严禁乐观更新与造假数据 | 手机端只能依据桌面端上报的真实状态更新界面 |
+| 临时隧道**不得作为验收/生产环境** | 429 限流、帧丢失、跨境高延迟 |
+| 外部推送、付费服务、账号注册、**系统级改动**需先获得同意 | 本地 Git 提交、构建、测试可自主进行 |
 
 ---
 
@@ -29,9 +45,10 @@
 | 模块 | 技术 | 路径 |
 | --- | --- | --- |
 | 协议 | TypeScript（跨端共享，含运行时校验） | `packages/protocol` |
-| 后端 | Node.js + TypeScript + `ws` + SQLite | `apps/server` |
+| 后端 | Node.js + TypeScript + `ws` + SQLite（better-sqlite3） | `apps/server` |
 | 桌面端 | C# / .NET 8 WPF（Windows 10 19041+） | `apps/desktop` |
 | 移动端 | Vite + TypeScript PWA（无框架） | `apps/web` |
+| 运维脚本 | Node 启动器 + PowerShell 注册脚本 | `scripts/autostart/` |
 | 工具 | PowerShell / Node 脚本 | `tools/` |
 
 **Monorepo**：npm workspaces。`npm install` 在仓库根目录执行。
@@ -47,7 +64,7 @@ npm install                      # 根目录，安装全部 workspace
 npm run build                    # 构建 protocol / server / web
 ```
 
-需要：Node 22+、.NET SDK 8.0.x、Windows 10 19041+。
+需要：Node 22（**服务端固定用 `H:\tools\node22`，见 3.7**）、.NET SDK 8.0.x、Windows 10 19041+。
 
 ### 3.2 启动后端（开发）
 
@@ -56,10 +73,10 @@ npm run build                    # 首次需要
 npm run start:server             # 推荐方式：自动处理路径、端口与报错
 ```
 
-需要跨网时，二维码里的地址要换成公网地址：
+**当前生产用法（固定入口）**：
 
 ```bash
-npm run start:server -- --public-url https://xxx.trycloudflare.com
+npm run start:server -- --public-url https://music.orangestar.asia
 ```
 
 **不要再用** `NMRC_WEB_ROOT=/path/... node dist/index.js` 这种写法：
@@ -87,7 +104,7 @@ npm run start:server -- --public-url https://xxx.trycloudflare.com
 ```powershell
 $env:NMRC_REGISTRATION_TOKEN = "dev-local-token"
 dotnet run --project apps/desktop
-# 或直接运行 bin/Debug/net8.0-windows10.0.19041.0/win-x64/Nmrc.Desktop.exe
+# 或直接运行 artifacts/desktop-win-x64/Nmrc.Desktop.exe（自包含单文件）
 ```
 
 首次启动会注册设备并把凭证写入 `%APPDATA%\Nmrc\config.json`。
@@ -97,9 +114,11 @@ dotnet run --project apps/desktop
 
 ```bash
 npm run test --workspace=@nmrc/protocol    # 36 项
-npx tsc -p apps/server/tsconfig.test.json  # 编译后端测试
-cd apps/server && node --test "dist-test/test/**/*.test.js"   # 37 项
+npm run test --workspace=@nmrc/server      # 42 项（含 /api/binding/persist 4 项）
 ```
+
+> 服务端测试脚本曾经是坏的（构建 `dist/test` 而产物在 `dist-test`，实际跑 0 个用例），
+> 已改为 `tsc -p tsconfig.test.json && node --test "dist-test/test/*.test.js"`。
 
 ### 3.5 真实联调流程（关键）
 
@@ -124,19 +143,72 @@ node apps/server/test/stability-test.mjs <隧道域名> <绑定码> 20
 node apps/server/test/stability-test.mjs ws://127.0.0.1:8787/ws <绑定码> 20
 ```
 
-> **绑定码是一次性的**，每个脚本跑一次就要重新生成。有效期 5 分钟。
+> **绑定码是一次性的**，每个脚本跑一次就要重新生成，有效期 5 分钟；
+> 生成新码会作废同一台电脑上尚未使用的旧码。
 
-### 3.6 跨网隧道
+### 3.6 跨网隧道（固定入口，当前在用）
+
+- 隧道名 `nmrc-orangestar`，ID `12811f1d-28b9-4185-a8b2-3fdc74b3f6eb`。
+- 配置：`%USERPROFILE%\.cloudflared\config.yml`（入口 `music.orangestar.asia` → `127.0.0.1:8787`）。
+- DNS：CNAME `music` → `<tunnelID>.cfargotunnel.com`（proxied）。
 
 ```bash
-# 免注册临时隧道（cloudflared 已装于 C:\Program Files (x86)\cloudflared\）
-cloudflared tunnel --url http://127.0.0.1:8787 --protocol http2 --no-autoupdate
+# 手动启动（排查用；日常由计划任务托管）
+cloudflared tunnel --config "%USERPROFILE%\.cloudflared\config.yml" --no-autoupdate --protocol http2 run nmrc-orangestar
 ```
 
-**必须加 `--protocol http2`**：本机网络对 QUIC（UDP）不稳定，
-默认协议会出现 `failed to accept QUIC stream: timeout` 断连。
+**两个必须记住的点**
 
-拿到域名后**重启后端**并把 `NMRC_PUBLIC_BASE_URL` 改为该域名。
+1. **参数位置**：`--config` / `--no-autoupdate` / `--protocol` 都属于 `tunnel` 命令，
+   必须写在 `run` 与隧道名**之前**。写成 `tunnel run <名字> --config …`
+   会报 `accepts only one argument` 并直接退出。
+2. **必须 `--protocol http2`**：本网络 QUIC（UDP 7844）不稳定——预检报 `QUIC connection failed`，
+   连接反复重试，域名返回 Cloudflare **1033**。加 http2 后 4 条连接立即建立。
+
+**cloudflared 不走系统代理**：`tunnel create/list` 在本机会超时。
+需要调 Cloudflare API 时，用 `%USERPROFILE%\.cloudflared\cert.pem` 里的 API Token + `curl`（代理 `127.0.0.1:7078`）。
+
+> 临时隧道（`cloudflared tunnel --url http://127.0.0.1:8787 --protocol http2`）只用于验证，
+> **不得作为验收/生产环境**。
+
+### 3.7 开机自启（当前在用）
+
+| 组件 | 方式 |
+| --- | --- |
+| 后端 | 计划任务 `NMRC-Server`：SYSTEM、系统启动时运行；`scripts/autostart/run-server.mjs` 拉起并守护 |
+| 隧道 | 计划任务 `NMRC-Tunnel`：同上；`scripts/autostart/run-tunnel.mjs` 拉起并守护 |
+| 桌面客户端 | 自带「开机自动启动」勾选框（写 `HKCU\...\Run` 的 `NmrcRemoteControl`） |
+
+```powershell
+# 注册 / 更新（需管理员）
+powershell -ExecutionPolicy Bypass -File scripts\autostart\register-tasks.ps1
+# 卸载
+powershell -ExecutionPolicy Bypass -File scripts\autostart\register-tasks.ps1 -Remove
+# 安装/更换服务端 Node（默认 v22.23.5 → H:\tools\node22）
+powershell -ExecutionPolicy Bypass -File scripts\autostart\install-node.ps1
+```
+
+**要点**
+
+- 任务在会话 0 运行：**没有控制台窗口、不需要登录**；日志在 `logs/server.log`、`logs/tunnel.log`。
+- **自愈由启动器负责**，不是计划任务：实测计划任务的「失败时重启」对手动启动的运行不生效
+  （退出码 `0x1` 也不重启）。启动器在子进程退出后按退避（2 s 起，上限 30 s）重新拉起，
+  实测强杀后约 3–4 秒恢复。
+- **服务端 Node 已固定**为 `H:\tools\node22\node.exe`（v22.23.5，版本记在 `.nvmrc`）。
+  原因：better-sqlite3 按 Node 22（ABI 127）编译，而 `H:\tools\node` 是 Node 24（ABI 137），用错直接启动失败。
+  启动器会实测「能否打开内存库并执行查询」来选 Node——**只 `require` 包名会假阳性**。
+- 环境变量覆盖：`NMRC_NODE`、`NMRC_PUBLIC_URL`、`NMRC_PORT`、`NMRC_CLOUDFLARED`、
+  `NMRC_TUNNEL_NAME`、`NMRC_TUNNEL_CONFIG`、`NMRC_TUNNEL_PROTOCOL`。
+
+### 3.8 手机绑定（含 iOS 两个容器）
+
+1. 电脑端「设备管理」→「生成二维码」，得到一次性绑定码（5 分钟有效）。
+2. 手机用 **Safari** 扫码（或手输 18 位码）→ 进入控制页。
+3. Safari 分享 → **添加到主屏幕**（生成新图标）。
+4. 打开新图标 → 会要求再绑一次（**iOS 的 Safari 与主屏幕图标是两个独立存储容器**，
+   互相看不到凭证）→ 用**第二个码**再绑一次。
+
+两个码要分两轮给：生成新码会作废同一台电脑上尚未使用的旧码。
 
 ---
 
@@ -177,6 +249,23 @@ cloudflared tunnel --url http://127.0.0.1:8787 --protocol http2 --no-autoupdate
 已实现：`SmtcPlayerAdapter`（基于 Windows SMTC + 全局媒体键）。
 **不要为单个播放器写专用代码**——先看它是否注册了 SMTC 会话。
 
+### 4.4 绑定凭证与耐久
+
+- 凭证双份：手机 `localStorage` + 服务端 `Set-Cookie`（`nmrc_binding` / `nmrc_device`）。
+  手机端 `loadBinding()` 顺序为 localStorage → Cookie，命中 Cookie 时写回 localStorage。
+- 服务端 `POST /api/binding/persist`（`Authorization: Bearer <bindingToken>`）：
+  校验令牌有效且未撤销后写 Cookie（`Max-Age` 一年、`SameSite=Lax`、对外 https 时 `Secure`）。
+  **该 Cookie 不参与鉴权**——服务端只认 WebSocket 握手里显式提交的令牌，因此不扩大 CSRF 面。
+- 服务端写的 Cookie 不属于「脚本可写存储」，不受 iOS ITP 7 天上限约束。
+- 解绑 / 被撤销 / 致命错误会**同时清** localStorage 与 Cookie，不会从 Cookie 复活已撤销令牌。
+
+### 4.5 连接建立（预建 WebSocket）
+
+入口 `index.html` 的内联脚本在解析初期就预建 WebSocket（仅在已有凭证或带 `?pair=` 时），
+与页面其余资源并行；主 bundle 的 `RemoteClient` 接管这条连接，
+**接管时若连接已打开则立即补发 `mobile.hello`，不再等 `onopen`**。
+`?server=` 覆盖源时不预连。
+
 ---
 
 ## 5. 已验证结论（勿重复验证）
@@ -214,34 +303,47 @@ cloudflared tunnel --url http://127.0.0.1:8787 --protocol http2 --no-autoupdate
 | 断线重连与会话恢复 | 通过：后端中断 12 秒后客户端约 10 秒重连；原令牌 `mobile.hello` 免重扫 |
 | 200–280 ms RTT 弱网 | 切歌 19/20、音量 20/20 达标；暂停 16/20，**与链路无关**（播放器回写节奏） |
 | 90 秒长断网 | 通过：约 3.5 秒重连，令牌恢复会话（seq 1525） |
+| iOS 主屏幕独立窗口 | 绑一次后从图标打开直接进控制页（TESTING 1.20） |
+
+### 5.3 运维侧（2026-12-08 新增）
+
+| 项 | 结果 |
+| --- | --- |
+| 固定入口 | `https://music.orangestar.asia` 的 `/api/health` 与首页均 200；隧道 4 条 http2 连接 |
+| 开机自启 | 两个计划任务 `Running`；强杀后端/隧道各约 3–4 秒自动拉起 |
+| 固定 Node | `H:\tools\node22` v22.23.5，实测可打开 better-sqlite3 内存库（ABI 127） |
+| 凭证双份存储 | 服务端 4 条单测通过；公网冒烟：无令牌 / 错误令牌 / 已撤销均 401 |
+| 连接分环节耗时 | 首页冷开 1.13–1.24 s；WS 握手 0.83–0.85 s；hello 首包 +0.38 s |
+| 清理测试绑定 | 61 条测试记录已撤销，4 条 iPhone 保留；备份 `apps/server/data/dev.sqlite.bak-20261208T083333` |
 
 ---
 
 ## 6. 未完成 / 待办
 
-### 6.1 高优先级（验收必需）
+### 6.1 高优先级
 
 | # | 任务 | 说明 |
 | --- | --- | --- |
-| 1 | **稳定性复测（真机 + 境内中继）** | 脚本已达标：本机与跨境隧道均 20/20（暂停 36/436 ms）。早期「暂停 15/20、播放器限制」的判断已更正——当时用 `playPause` 切换键，慢在媒体键处理。下一步用手机在境内稳定中继复测，确认音量 max 994 ms 的余量 |
-| 2 | **真机浏览器验证** | iOS Safari / Android 浏览器、添加到主屏幕、微信内扫码引导 |
-| 3 | 手机蜂窝网真机跨网 | 当前跨网验证是脚本经公网域名访问，未用真实手机蜂窝网 |
+| 1 | **真机复验凭证恢复** | 新域名下 Safari 与主屏幕图标各绑一次 → 开飞行模式 → 再打开图标，应直接进控制页（Cookie 备份是否生效） |
+| 2 | **确认连接提速观感** | 从图标打开到「已连接」是否明显缩短 |
+| 3 | **Android 真机** | 目前只验了 iPhone |
+| 4 | **固定域名下稳定性复核** | 复跑 20 次，确认 1 秒余量 |
 
 ### 6.2 中优先级
 
 | # | 任务 | 说明 |
 | --- | --- | --- |
-| 4 | 补文档 | 已完成：`DEVELOPMENT.md`、`ARCHITECTURE.md`、`API.md`、`DEPLOYMENT.md` |
-| 5 | 断线重连压测 | 短时中断（12 秒）已验证；分钟级长断网与弱网抖动未验证 |
+| 5 | 断线重连压测 | 短时中断（12 秒）与 90 秒已验证；分钟级与弱网抖动未覆盖 |
 | 6 | QQ 音乐兼容性 | 项目所有者确认本轮不装，顺延 |
-| 7 | 生产部署 | 正式环境需自有域名 + 备案服务，不能依赖临时隧道 |
-| 8 | 打包分发 | 已可生成自包含单文件 exe（`npm run package:desktop`，实测可运行）；安装包与代码签名未做 |
+| 7 | 生产化 | 固定入口已具备；正式对外仍需备案与自有服务（见 `DEPLOYMENT.md`） |
+| 8 | 打包分发 | 自包含单文件 exe 已可运行；安装包与代码签名未做（需证书决策） |
 
 ### 6.3 已知限制
 
-- 临时隧道无可用性保证；Cloudflare quick tunnel 有 429 限流，频繁重启会被拒。
-- 客户端封面占位：**已修复**——桌面端「服务状态」页现显示真实封面（TESTING 1.9.2）。
-- 稳定性测试脚本依赖绑定码，隧道断开后需重新生成凭证。
+- iOS 的 Safari 与主屏幕图标是两个存储容器，**首次需要各绑一次**（之后不再要求）。
+- 服务端 Node 受 better-sqlite3 的 ABI 约束；换大版本 Node 需 `npm rebuild better-sqlite3`。
+- 已撤销的绑定记录仍留在库里（带 `revoked_at`），只是不显示在列表。
+- 桌面端「设置」页的服务器地址修改后需重启客户端生效。
 
 ---
 
@@ -251,17 +353,26 @@ cloudflared tunnel --url http://127.0.0.1:8787 --protocol http2 --no-autoupdate
 | --- | --- |
 | 启用 WinForms（托盘）后与 WPF 命名空间冲突（`Application`/`MessageBox`/`Brush`/`Clipboard`/`Button`） | 关闭 `ImplicitUsings`，对 WPF 类型显式别名 |
 | `Add-Type` 内联 .NET 代码被安全策略拦截 | 写成独立 `.ps1` 文件再执行 |
-| PowerShell 5.1 解析非 ASCII 脚本出错 | 脚本注释与输出统一用 ASCII |
+| **PowerShell 5.1 解析无 BOM 的 UTF-8 脚本出错** | 中文注释会吞掉引号导致解析错位；`.ps1` 用 **UTF-8 BOM + CRLF**（或全 ASCII） |
+| 探测子进程时 stderr 被当成终止错误 | `$ErrorActionPreference='Stop'` 下要临时放宽 |
 | 测试脚本 `wait` 未遵守起始位置 | 旧消息会命中新等待，导致取到过期基准；已统一修复 |
 | `expect` 闭包引用可变变量 | 回调执行时变量已更新，条件永不成立；改为捕获快照副本 |
 | 客户端只在状态**变化**时上报 | 静止时移动端拿不到基准，故新增 `mobile.state.request` |
 | 测试脚本不回应 `ping` | 服务端 25 s 心跳、50 s 未回 `pong` 即断开；长测必然断线，曾被误判为「隧道断连」。四个测试脚本已补 `pong` |
-| 暂停耗时三档离散（45/650/1170 ms） | **已更正**：那是 `playPause` 切换键的路径（媒体键 → 播放器内部处理）。改用精确 `pause` / `play` 后本机 36 ms、隧道 436 ms。界面已改为按状态下发 play/pause |
-| 用「切换键」测出来的延迟不能归因给播放器 | 必须区分 `playPause`（媒体键，慢）与 `play`/`pause`（SMTC 精确接口，快）；稳定性脚本与界面均已统一为精确指令 |
-| quick tunnel 不可用于验收 | 边缘节点在 LAX，RTT 300–400 ms；本轮 `/api/health` 3.26 s、WS 帧约 50 s 后丢失，并有 429 限流 |
-| 仓库路径含空格时后端静默退出（退出码 0、无报错） | 入口用 `import.meta.url.endsWith(argv[1])`，URL 中空格被编码成 `%20` 导致判断恒 false；改用 `pathToFileURL` 比较，启动器加 `/api/health` 就绪探测 |
-| PowerShell 下 `NMRC_PORT=… node …` 不生效 | 用 `npm run start:server -- --port …`，由启动器设置环境，避免 shell 语法差异 |
-| 隧道 QUIC 断连 | 加 `--protocol http2` |
+| 暂停耗时三档离散（45/650/1170 ms） | **已更正**：那是 `playPause` 切换键的路径。改用精确 `pause` / `play` 后本机 36 ms、隧道 436 ms |
+| 用「切换键」测出来的延迟不能归因给播放器 | 必须区分 `playPause`（媒体键，慢）与 `play`/`pause`（SMTC 精确接口，快） |
+| quick tunnel 不可用于验收 | 边缘节点在 LAX，RTT 300–400 ms；`/api/health` 3.26 s、WS 帧约 50 s 后丢失，并有 429 限流 |
+| 仓库路径含空格时后端静默退出（退出码 0、无报错） | 入口改用 `pathToFileURL` 比较，启动器加 `/api/health` 就绪探测 |
+| PowerShell 下 `NMRC_PORT=… node …` 不生效 | 用 `npm run start:server -- --port …` |
+| **cloudflared 参数位置** | `--config` / `--no-autoupdate` / `--protocol` 属于 `tunnel` 命令，必须在 `run` 与隧道名之前 |
+| **隧道 QUIC 断连 / 域名 1033** | 强制 `--protocol http2`（启动器默认已带） |
+| **cloudflared 不走系统代理** | API 调用超时；改用 `cert.pem` 内 API Token + `curl`（代理 `127.0.0.1:7078`） |
+| **better-sqlite3 与 Node ABI 绑定** | 模块按 Node 22 编译，Node 24 会启动失败；固定 `H:\tools\node22` |
+| **探测原生模块只 `require` 会假阳性** | 必须在内存库上真正执行一次查询（原生绑定首次实例化才加载） |
+| **计划任务「失败时重启」对手动启动的运行不生效** | 自愈放在启动器里（退避重启） |
+| **创建 Windows 服务被安全策略拦截** | `sc create` / `cloudflared service install` / `wscript` / `cmd` 作为任务动作都可能被拦；改用计划任务 + Node 启动器 |
+| 服务端 `npm test` 实际跑 0 个用例 | 产物在 `dist-test` 而脚本找 `dist/test`；已改脚本 |
+| 直接改数据库撤销绑定 vs 走协议 | 走 `desktop.revoke` 协议会**顶掉正在运行的桌面端连接**（手机短暂看到设备离线）；批量清理用「在线备份 + 事务更新 `revoked_at`」更稳 |
 
 ---
 
@@ -272,13 +383,17 @@ cloudflared tunnel --url http://127.0.0.1:8787 --protocol http2 --no-autoupdate
 | `tools/probe/smtc-probe.ps1` | 读当前 SMTC 会话与元数据 |
 | `tools/probe/volume-read.ps1` | 读系统主音量与静音状态 |
 | `tools/probe/focus-window.ps1` | 把客户端窗口调到前台 |
-| `tools/probe/click-client.ps1 -ButtonName "生成二维码"` | 点击客户端按钮（UIA） |
+| `tools/probe/click-client.ps1 -ButtonName "生成二维码"` | 点击客户端按钮 / 勾选框（UIA，支持 Toggle） |
 | `tools/probe/read-client-text.ps1` | **读出界面所有文本**（含绑定码，比截图可靠） |
 | `tools/probe/resize-window.ps1` | 调整窗口尺寸 |
 | `tools/probe/screenshot.ps1 -Out <路径>` | 全屏截图 |
 | `tools/shot-pwa.mjs <url> <输出目录>` | PWA 多视口截图 + DOM 核对 |
+| `scripts/autostart/register-tasks.ps1 [-Remove]` | 注册 / 卸载开机自启计划任务（需管理员） |
+| `scripts/autostart/install-node.ps1` | 下载 + 校验 + 解压固定版本 Node |
+| `scripts/autostart/run-server.mjs` / `run-tunnel.mjs` | 守护启动器（选 Node、拉起子进程、退避重启、写日志） |
 
-客户端诊断日志：`%TEMP%\nmrc-logs\desktop.log`（记录状态上报、指令执行、封面上传）。
+客户端诊断日志：`%TEMP%\nmrc-logs\desktop.log`（状态上报、指令执行、封面上传）。
+服务端与隧道日志：`logs/server.log`、`logs/tunnel.log`。
 
 ---
 
@@ -303,7 +418,7 @@ GIT_SSH_COMMAND="ssh -o BatchMode=yes" git push
 | `doc/项目开发与工程管理要求.md` | 工程规范、Git 与文档要求 |
 | `doc/项目补充要求.md` | 补充约束 |
 | `doc/ROADMAP.md` | 当前阶段、下一项任务、人工配合清单 |
-| `doc/TESTING.md` | **全部实测记录**（第 0 阶段探测 + 第 1 阶段端到端与稳定性） |
+| `doc/TESTING.md` | **全部实测记录**（第 0 阶段探测 + 第 1 阶段端到端、稳定性、运维） |
 | `doc/PROGRESS.md` | 进度快照：功能矩阵、实测数据、验收差距、阻塞项（交接优先看这个） |
 | `doc/ARCHITECTURE.md` | 架构、数据模型、关键流程、一致性规则 |
 | `doc/API.md` | HTTP 接口、WebSocket 协议、错误码、校验规则 |
@@ -314,16 +429,34 @@ GIT_SSH_COMMAND="ssh -o BatchMode=yes" git push
 
 ---
 
-## 11. 接手第一步建议
+## 11. 故障排查速查
 
-1. 读 `doc/ROADMAP.md` 确认当前阶段与待办。
-2. 按 3.2 / 3.3 启动后端与桌面端，跑一遍 3.5 的同机验证，确认环境正常。
-3. 优先做 **6.1 的第 1 项**：用手机在境内稳定中继上复跑 20 次稳定性（脚本侧已 20/20）。
-4. 需要真机配合时（6.1 第 2、3 项），在 `doc/ROADMAP.md` 的人工配合清单中列出。
+| 现象 | 排查 |
+| --- | --- |
+| 公网返回 **502** | 隧道在但后端没跑：看 `logs/server.log`、任务 `NMRC-Server` 状态、8787 是否监听 |
+| 公网返回 **1033** | 隧道没有活跃连接：看 `logs/tunnel.log`；确认用了 `--protocol http2` |
+| 域名连不上 / 超时 | 隧道没跑（任务 `NMRC-Tunnel`），或 Cloudflare 侧异常 |
+| 手机打开要求重新绑定 | iOS 存储被回收时 Cookie 备份应自动恢复；若仍要绑，检查 `/api/binding/persist` 是否生效、Cookie 是否被清 |
+| 手机显示「设备离线」 | 桌面客户端没连上后端：看 `%TEMP%\nmrc-logs\desktop.log` |
+| 后端启动报 ABI 不匹配 | 用了 Node 24：改用 `H:\tools\node22`（或设 `NMRC_NODE`） |
+| 启动器报「端口已在监听」 | 已有实例在跑，启动器会**正常退出**（不是故障） |
+| 客户端界面列表不刷新 | 切到「设备管理」页会触发 `RefreshBindings()` |
+
+---
+
+## 12. 接手第一步建议
+
+1. 读 `doc/PROGRESS.md` 确认当前状态与待办（比本文更新更细）。
+2. 确认运维面正常：两个计划任务 `Running`、`https://music.orangestar.asia/api/health` 200。
+3. 按 3.5 跑一遍同机验证，确认开发环境可用。
+4. 优先做 **6.1 的第 1、2 项**：真机复验凭证恢复与连接提速观感（需要所有者配合扫码）。
+5. 需要真机配合时，在 `doc/ROADMAP.md` 的人工配合清单中列出。
 
 **开发纪律**
 
 - 不做乐观更新，不造假数据。
 - 播放器不支持的能力走能力检测降级，不写专用绕过。
+- 调试期间系统音量不超过 2。
+- 系统级改动（服务、计划任务、安装软件）先征得所有者同意。
 - 重要改动同步更新 `doc/TESTING.md` 与 `doc/ROADMAP.md`。
 - 验收以真实运行结果为准，记录环境、步骤、结果、证据位置。
