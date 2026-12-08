@@ -3,6 +3,7 @@
  *
  * HTTP 接口：
  * - POST /api/device/register  桌面端首次安装时注册设备，返回长期凭证
+ * - POST /api/binding/persist  移动端请求把绑定凭证备份到服务端写 Cookie
  * - GET  /api/cover/:id        读取封面（内容寻址，可长期缓存）
  * - GET  /api/health           健康检查
  *
@@ -27,6 +28,7 @@ import { WS_SUBPROTOCOL } from '@nmrc/protocol';
 
 import { Hub } from './hub.js';
 import { Store } from './store.js';
+import { hashToken } from './security/tokens.js';
 
 export interface ServerConfig {
   port: number;
@@ -60,6 +62,13 @@ export function loadConfig(): ServerConfig {
 }
 
 const MAX_BODY_BYTES = 8 * 1024;
+
+/** 绑定凭证备份 Cookie（名字需与移动端 storage.ts 保持一致）。 */
+const BINDING_COOKIE = 'nmrc_binding';
+const DEVICE_COOKIE = 'nmrc_device';
+
+/** 备份 Cookie 有效期：一年。 */
+const BINDING_COOKIE_MAX_AGE = 365 * 24 * 60 * 60;
 
 /** 静态文件 MIME 映射。 */
 const MIME_TYPES: Record<string, string> = {
@@ -209,6 +218,51 @@ export async function startServer(config: ServerConfig): Promise<StartedServer> 
 
       const credentials = hub.registerDevice(deviceName);
       sendJson(res, 201, credentials);
+      return;
+    }
+
+    // 绑定凭证备份：把令牌写进由服务端设置的 Cookie。
+    //
+    // 为什么需要：移动端原本只把令牌存在 localStorage，iOS 主屏幕独立窗口的
+    // localStorage 被系统回收后会直接掉回绑定页（真机反馈：飞行模式后再打开要重绑）。
+    // 服务端写的 Cookie 不属于「脚本可写存储」，不受 ITP 7 天上限约束，
+    // 且与 localStorage 相互独立，可以作为第二份凭证来源。
+    //
+    // 安全说明：该 Cookie 不参与任何鉴权——服务端只认 WebSocket 握手里显式提交的令牌，
+    // 因此不会扩大 CSRF 面；它只是给客户端自己读的一份备份。
+    if (req.method === 'POST' && path === '/api/binding/persist') {
+      req.resume(); // 不需要请求体，直接排空
+
+      const auth = req.headers.authorization ?? '';
+      const token = /^Bearer\s+(.+)$/i.exec(auth)?.[1]?.trim();
+      if (!token) {
+        sendJson(res, 401, { error: 'UNAUTHORIZED' });
+        return;
+      }
+
+      const binding = store.getBindingByTokenHash(hashToken(token));
+      if (!binding || binding.revokedAt !== null) {
+        sendJson(res, 401, { error: 'BINDING_INVALID' });
+        return;
+      }
+
+      const device = store.getDevice(binding.deviceId);
+      const rawProto = req.headers['x-forwarded-proto'];
+      const protoFirst = Array.isArray(rawProto) ? rawProto[0] : rawProto;
+      const forwardedProto = (protoFirst ?? '').split(',')[0]?.trim() ?? '';
+      // 隧道转发到本地时是 http，但对外是 https；以对外地址为准决定是否加 Secure
+      const secure = forwardedProto === 'https' || config.publicBaseUrl.startsWith('https://');
+      const attrs = `Path=/; Max-Age=${BINDING_COOKIE_MAX_AGE}; SameSite=Lax${secure ? '; Secure' : ''}`;
+
+      res.writeHead(204, {
+        'Set-Cookie': [
+          `${BINDING_COOKIE}=${encodeURIComponent(token)}; ${attrs}`,
+          `${DEVICE_COOKIE}=${encodeURIComponent(device?.name ?? '我的电脑')}; ${attrs}`,
+        ],
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+      });
+      res.end();
       return;
     }
 
