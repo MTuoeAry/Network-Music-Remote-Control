@@ -892,6 +892,63 @@ Android 与非 iOS 环境不显示该提示（已由 `isIOS()` 判定）。
 安装后的 PWA 同时规避 iOS 7 天未访问清理脚本存储的限制。此现象不是绑定丢失，
 文档与界面均已说明。
 
+### 1.21 固定域名入口（named tunnel，2026-12-08 14:50 起）
+
+**背景**：临时隧道（`*.trycloudflare.com`）每次重启都换域名、有限流，不适合做固定入口。
+域名 `orangestar.asia` 的 NS 已指向 Cloudflare，因此改为 named tunnel。
+
+**实际执行**
+
+| 步骤 | 结果 |
+| --- | --- |
+| `cloudflared tunnel login` 浏览器授权 | 成功，写入 `%USERPROFILE%\.cloudflared\cert.pem`（账号级凭据，已被 `.gitignore` 覆盖） |
+| 创建隧道 `nmrc-orangestar` | 成功，ID `12811f1d-28b9-4185-a8b2-3fdc74b3f6eb` |
+| 写入凭据 `<tunnelID>.json` 与 `config.yml` | 成功（入口 `music.orangestar.asia` → `127.0.0.1:8787`） |
+| DNS：CNAME `music` → `<tunnelID>.cfargotunnel.com`（proxied） | 经 Cloudflare API 创建成功 |
+| 启动 `cloudflared tunnel run nmrc-orangestar` | 注册 4 条连接（lax10 / lax12 / lax13，QUIC） |
+
+**验证**
+
+| 项 | 结果 |
+| --- | --- |
+| `https://music.orangestar.asia/api/health` | 200 `{"ok":true}` |
+| `https://music.orangestar.asia/` | 200，约 1.0–1.4 s |
+| 二维码地址 | `https://music.orangestar.asia/?pair=<一次性码>`（由服务端 `publicBaseUrl` 决定） |
+
+**踩坑**：`cloudflared` 不走系统代理，`tunnel create/list` 在本机会超时；改用证书内的 API Token
+配合 `curl`（走代理 `127.0.0.1:7078`）调 Cloudflare API，完成建隧道、取凭据、建 DNS。
+
+**待办**：隧道与后端目前是前台进程，重启电脑后需重新拉起；是否装成 Windows 服务待所有者决定（系统级改动）。
+
+### 1.22 绑定凭证双份存储（localStorage + 服务端 Cookie）
+
+**问题（真机反馈）**：在主屏幕独立窗口绑定后，开飞行模式再点开图标，页面直接要求重新绑定。
+服务端核对：绑定记录仍是 active、未被撤销；客户端也没有「离线就清令牌」的路径。
+结论是**独立窗口的 localStorage 被系统回收**，而凭证此前只存在这一处。
+
+**处理**
+
+- 服务端新增 `POST /api/binding/persist`（`Authorization: Bearer <bindingToken>`）：校验令牌有效且未被撤销后，
+  用 `Set-Cookie` 写 `nmrc_binding`（令牌）与 `nmrc_device`（设备名），属性 `Max-Age=31536000; SameSite=Lax; Secure`。
+  该 Cookie **不参与鉴权**（服务端只认 WebSocket 握手里显式提交的令牌），因此不扩大 CSRF 面；
+  服务端写的 Cookie 不属于「脚本可写存储」，不受 iOS ITP 7 天上限约束。
+- 移动端 `storage.ts`：`loadBinding()` 顺序改为 localStorage → Cookie，命中 Cookie 时顺手写回 localStorage；
+  `saveBinding()` 双写并回读校验；`clearBinding()`（主动解绑 / 被撤销 / 致命错误）同步清 Cookie；
+  绑定成功后调用 `persistBindingCookie()` 请服务端写权威备份。
+- 解绑与撤销路径仍彻底清除凭证，不会从 Cookie 复活已撤销的令牌。
+
+**验证**
+
+| 项 | 结果 |
+| --- | --- |
+| 服务端单测 `apps/server/test/binding-cookie.test.ts` | 4 条全过：无令牌 401、无效令牌 401、已撤销 401、有效 204 且两个 Cookie 属性正确 |
+| 服务端测试总数 | 42 项全过（`npm run test --workspace=@nmrc/server`） |
+| 公网域名冒烟 | `POST https://music.orangestar.asia/api/binding/persist`：无令牌 / 错误令牌均 401 |
+| 线上产物 | 首页引用 `assets/index-B5VRxVy0.js`，内含 `api/binding/persist` |
+
+**待真机复验**：新域名下 Safari 与主屏幕独立窗口各绑一次后，开飞行模式再打开图标，
+应直接进入控制页（凭证从 Cookie 恢复），不再要求绑定。
+
 ## 状态汇总
 
 | 能力 | 状态 |
@@ -927,6 +984,8 @@ Android 与非 iOS 环境不显示该提示（已由 `isIOS()` 判定）。
 | 复制控制地址 | **已验证**（1.18.2：剪贴板为不含一次性码的根地址） |
 | iOS 主屏幕引导 | **模拟验证通过**（1.19：显示/关闭/不再出现；真机未验） |
 | iOS 主屏幕独立窗口绑定 | **已验证真机**（1.20：独立窗口绑一次后，从图标打开直接进控制页、不再要求绑定） |
+| 固定域名入口 | **已验证**（1.21：named tunnel + DNS，`music.orangestar.asia` 的 health 与首页均 200） |
+| 绑定凭证双份存储 | **接口已验证**（1.22：单测 4 条 + 公网 401 冒烟）；真机「飞行模式后免重绑」待复验 |
 | 90 秒长断网恢复 | **已验证**（1.8，重连约 3.5 秒，令牌免重扫） |
 | 移动端解除绑定 | **已验证**（1.9.1，两步确认后清除令牌并回到引导） |
 | 桌面端真实封面 | **已验证**（1.9.2，显示专辑图，不再占位） |
