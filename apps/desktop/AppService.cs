@@ -49,6 +49,8 @@ public sealed class AppService : IAsyncDisposable
     public PlaybackSnapshot? LatestSnapshot { get; private set; }
 
     public ConnectionState ConnectionState => _relay?.State ?? ConnectionState.Disconnected;
+    public string? ConnectionIssue => _relay?.LastError;
+    public DateTimeOffset? LastConnectedAt => _relay?.LastConnectedAt;
 
     /// <summary>状态变化（供界面刷新）。</summary>
     public event EventHandler<PlaybackSnapshot>? SnapshotChanged;
@@ -101,7 +103,7 @@ public sealed class AppService : IAsyncDisposable
             _config.DeviceId!,
             _config.DeviceToken!,
             _config.DeviceName,
-            "0.1.0");
+            DesktopVersion.Current);
 
         _relay.MessageReceived += OnRelayMessageAsync;
         _relay.StateChanged += (_, state) => ConnectionChanged?.Invoke(this, state);

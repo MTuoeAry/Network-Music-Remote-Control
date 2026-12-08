@@ -24,16 +24,32 @@ public partial class App : WpfApplication
     private ClientConfig? _config;
     private AppService? _service;
     private TrayIcon? _tray;
+    private LocalControl? _localControl;
+    private bool _exiting;
 
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
 
+        ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        if (e.Args.Length == 2 && e.Args[0] == "--apply-update")
+        {
+            await Updates.UpdateInstaller.RunAsync(e.Args[1]);
+            Shutdown();
+            return;
+        }
+        if (e.Args.Length == 1 && e.Args[0] == "--exit")
+        {
+            bool accepted = await LocalControl.SendAsync("exit") is not null;
+            Shutdown(accepted ? 0 : 2);
+            return;
+        }
+
         // 单实例保护
         _mutex = new Mutex(true, "NmrcRemoteControlSingleton", out bool createdNew);
         if (!createdNew)
         {
-            MessageBox.Show("音乐遥控器已在运行。", "提示", MessageBoxButton.OK, MessageBoxImage.Information);
+            await LocalControl.SendAsync("activate");
             Shutdown();
             return;
         }
@@ -61,19 +77,43 @@ public partial class App : WpfApplication
         }
 
         var window = new MainWindow(_config, _service);
-        _tray = new TrayIcon(window, _service);
+        _tray = new TrayIcon(window, _service, ExitAsync);
 
         MainWindow = window;
         window.Show();
+        _localControl = new LocalControl();
+        _localControl.Start(command => Dispatcher.InvokeAsync(() => command == "exit"
+            ? ExitAsync() : ActivateAsync()).Task.Unwrap());
     }
 
-    protected override async void OnExit(ExitEventArgs e)
+    private Task ActivateAsync()
     {
-        if (_service is not null)
-        {
-            await _service.DisposeAsync();
-        }
+        MainWindow?.Show();
+        if (MainWindow is not null) MainWindow.WindowState = WindowState.Normal;
+        MainWindow?.Activate();
+        return Task.CompletedTask;
+    }
+
+    public async Task ExitAsync()
+    {
+        if (_exiting) return;
+        _exiting = true;
+        // 在第一个 await 之前移除托盘与菜单，避免异步 OnExit 提前结束而漏清理。
         _tray?.Dispose();
+        _localControl?.Dispose();
+        MainWindow?.Hide();
+        try
+        {
+            if (_service is not null) await _service.DisposeAsync().AsTask().WaitAsync(TimeSpan.FromSeconds(8));
+        }
+        catch (Exception ex) { System.Diagnostics.Debug.WriteLine($"Shutdown: {ex.Message}"); }
+        Shutdown();
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        _tray?.Dispose();
+        _localControl?.Dispose();
         _mutex?.Dispose();
         base.OnExit(e);
     }

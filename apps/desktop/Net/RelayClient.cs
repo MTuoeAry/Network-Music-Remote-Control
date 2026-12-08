@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using System.Net.Sockets;
 
 namespace Nmrc.Desktop.Net;
 
@@ -60,6 +61,8 @@ public sealed class RelayClient : IAsyncDisposable
     private static readonly TimeSpan MaxReconnectDelay = TimeSpan.FromSeconds(30);
 
     public ConnectionState State { get; private set; } = ConnectionState.Disconnected;
+    public string? LastError { get; private set; }
+    public DateTimeOffset? LastConnectedAt { get; private set; }
 
     /// <summary>收到需要上层处理的消息（JSON 文本）。</summary>
     public event Func<string, Task>? MessageReceived;
@@ -101,13 +104,16 @@ public sealed class RelayClient : IAsyncDisposable
             }
             catch (FatalRelayException ex)
             {
+                LastError = $"授权校验失败：{ex.Message}。请检查客户端配置。";
                 SetState(ConnectionState.Disconnected);
                 FatalError?.Invoke(this, ex.Message);
                 return;
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                LastError = DescribeFailure(ex);
                 SetState(ConnectionState.Reconnecting);
+                StateChanged?.Invoke(this, State);
                 attempt++;
             }
 
@@ -148,7 +154,6 @@ public sealed class RelayClient : IAsyncDisposable
         }, cancellationToken);
 
         _cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        SetState(ConnectionState.Connected);
 
         _receiveTask = ReceiveLoopAsync(_cts.Token);
         _heartbeatTask = HeartbeatLoopAsync(_cts.Token);
@@ -215,6 +220,11 @@ public sealed class RelayClient : IAsyncDisposable
 
         switch (type)
         {
+            case MessageTypes.HelloAck:
+                LastError = null;
+                LastConnectedAt = DateTimeOffset.Now;
+                SetState(ConnectionState.Connected);
+                break;
             case MessageTypes.Ping:
                 await TrySendAsync(new { type = "pong", ts = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
                 return;
@@ -268,6 +278,21 @@ public sealed class RelayClient : IAsyncDisposable
         {
             return null;
         }
+    }
+
+    private static string DescribeFailure(Exception error)
+    {
+        for (Exception? current = error; current is not null; current = current.InnerException)
+        {
+            if (current is SocketException socket)
+            {
+                if (socket.SocketErrorCode is SocketError.HostNotFound or SocketError.NoData)
+                    return "服务器地址无法解析。请检查电脑网络及服务器地址。";
+                if (socket.SocketErrorCode == SocketError.ConnectionRefused)
+                    return "中转服务未响应。请检查后端是否运行，或服务器地址、端口是否正确。";
+            }
+        }
+        return "与中转服务的连接已中断，正在自动重试。请检查电脑网络及中转服务。";
     }
 
     private async Task HeartbeatLoopAsync(CancellationToken token)
