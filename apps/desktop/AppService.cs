@@ -240,7 +240,66 @@ public sealed class AppService : IAsyncDisposable
             },
             updatedAt = snapshot.UpdatedAt,
             seq = snapshot.Seq,
+            sleepTimerRemainingSec = _sleepTimerEndsAt is { } endsAt
+                ? (int?)Math.Max(0, Math.Ceiling((endsAt - DateTimeOffset.UtcNow).TotalSeconds))
+                : null,
         });
+    }
+
+    // ---- 定时暂停（计时跑在桌面端，手机断网/锁屏仍生效） ----
+    private DateTimeOffset? _sleepTimerEndsAt;
+    private CancellationTokenSource? _sleepTimerCts;
+
+    private void SetSleepTimer(int minutes)
+    {
+        CancelSleepTimer();
+        _sleepTimerEndsAt = DateTimeOffset.UtcNow.AddMinutes(minutes);
+
+        var cts = new CancellationTokenSource();
+        _sleepTimerCts = cts;
+        Log($"SleepTimer: 设定 {minutes} 分钟后暂停");
+        _ = RunSleepTimerAsync(cts.Token);
+    }
+
+    private void CancelSleepTimer()
+    {
+        _sleepTimerCts?.Cancel();
+        _sleepTimerCts?.Dispose();
+        _sleepTimerCts = null;
+        _sleepTimerEndsAt = null;
+    }
+
+    /// <summary>
+    /// 到点执行精确暂停。失败只记录日志：不重试、不改用切换键，
+    /// 避免在用户不在场时产生意料之外的操作。
+    /// </summary>
+    private async Task RunSleepTimerAsync(CancellationToken token)
+    {
+        try
+        {
+            while (_sleepTimerEndsAt is { } endsAt)
+            {
+                var remaining = endsAt - DateTimeOffset.UtcNow;
+                if (remaining <= TimeSpan.Zero) break;
+                await Task.Delay(remaining, token);
+            }
+
+            if (token.IsCancellationRequested) return;
+
+            _sleepTimerEndsAt = null;
+            Log("SleepTimer: 到时，执行暂停");
+            var (ok, error) = await _player.ExecuteAsync(ControlCommand.Pause);
+            Log($"SleepTimer: 暂停结果 ok={ok} error={error ?? "-"}");
+            await SyncStateAfterCommandAsync();
+        }
+        catch (TaskCanceledException)
+        {
+            // 用户取消或重新设定，正常路径
+        }
+        catch (Exception ex)
+        {
+            Log($"SleepTimer: 执行异常 {ex.Message}");
+        }
     }
 
     /// <summary>处理服务端消息。</summary>
@@ -292,6 +351,32 @@ public sealed class AppService : IAsyncDisposable
         int? volume = commandEl.TryGetProperty("volume", out var volEl) && volEl.ValueKind == JsonValueKind.Number
             ? volEl.GetInt32()
             : null;
+        int? minutes = commandEl.TryGetProperty("minutes", out var minEl) && minEl.ValueKind == JsonValueKind.Number
+            ? minEl.GetInt32()
+            : null;
+
+        // 定时暂停不走播放器接口：计时在桌面端，到点再调用精确暂停。
+        if (name == "setSleepTimer")
+        {
+            if (minutes is null)
+            {
+                await ReportResultAsync(commandId, false, "缺少定时分钟数");
+                return;
+            }
+
+            SetSleepTimer(minutes.Value);
+            await ReportResultAsync(commandId, true, null);
+            if (LatestSnapshot is not null) await ReportStateAsync(LatestSnapshot);
+            return;
+        }
+
+        if (name == "cancelSleepTimer")
+        {
+            CancelSleepTimer();
+            await ReportResultAsync(commandId, true, null);
+            if (LatestSnapshot is not null) await ReportStateAsync(LatestSnapshot);
+            return;
+        }
 
         // 指令白名单：未识别的一律拒绝
         ControlCommand? command = name switch
@@ -368,9 +453,9 @@ public sealed class AppService : IAsyncDisposable
         clock ??= System.Diagnostics.Stopwatch.StartNew();
         var before = LatestSnapshot;
 
-        // 复查间隔递增：前期密集（快速响应场景），后期拉长（切歌等慢响应）
-        // 累计约 3 秒，覆盖网易云切歌的实测响应时间
-        int[] delaysMs = { 60, 90, 130, 180, 250, 320, 400, 500, 600 };
+        // 复查间隔递增：首次立即读取（音量/静音是同步生效，没必要等），
+        // 之后逐步拉长覆盖切歌等慢响应；累计约 3 秒
+        int[] delaysMs = { 0, 45, 80, 120, 170, 230, 300, 400, 500, 600 };
 
         foreach (int delay in delaysMs)
         {

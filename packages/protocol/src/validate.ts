@@ -107,7 +107,7 @@ export function isCommandName(v: unknown): v is CommandName {
 export function validateCommand(raw: unknown): ValidationResult<Command> {
   if (!isRecord(raw)) return fail('command 必须为对象');
 
-  const { commandId, name, volume, issuedAt } = raw;
+  const { commandId, name, volume, minutes, issuedAt } = raw;
 
   if (!isNonEmptyString(commandId) || commandId.length > 64) {
     return fail('commandId 缺失或超长');
@@ -124,11 +124,23 @@ export function validateCommand(raw: unknown): ValidationResult<Command> {
     if (!isSafeInt(volume) || volume < 0 || volume > 100) {
       return fail('setVolume 的 volume 必须为 0-100 的整数');
     }
+    if (minutes !== undefined) return fail('setVolume 不接受 minutes 参数');
     return ok({ commandId, name, volume, issuedAt });
+  }
+
+  if (name === 'setSleepTimer') {
+    if (!isSafeInt(minutes) || minutes < 1 || minutes > 180) {
+      return fail('setSleepTimer 的 minutes 必须为 1-180 的整数');
+    }
+    if (volume !== undefined) return fail('setSleepTimer 不接受 volume 参数');
+    return ok({ commandId, name, minutes, issuedAt });
   }
 
   if (volume !== undefined) {
     return fail(`${name} 指令不接受 volume 参数`);
+  }
+  if (minutes !== undefined) {
+    return fail(`${name} 指令不接受 minutes 参数`);
   }
   return ok({ commandId, name, issuedAt });
 }
@@ -189,7 +201,7 @@ function validateCapabilities(raw: unknown): ValidationResult<Capabilities> {
 export function validatePlaybackState(raw: unknown): ValidationResult<PlaybackState> {
   if (!isRecord(raw)) return fail('state 必须为对象');
 
-  const { status, player, track, volume, muted, position, duration, capabilities, updatedAt, seq } =
+  const { status, player, track, volume, muted, position, duration, capabilities, updatedAt, seq, sleepTimerRemainingSec } =
     raw;
 
   if (typeof status !== 'string' || !STATUS_SET.has(status)) {
@@ -220,6 +232,12 @@ export function validatePlaybackState(raw: unknown): ValidationResult<PlaybackSt
   if (!isSafeInt(updatedAt) || updatedAt <= 0) return fail('state.updatedAt 非法');
   if (!isSafeInt(seq) || seq < 0) return fail('state.seq 非法');
 
+  // 兼容旧客户端：缺省视为未设定定时
+  const timerRaw = sleepTimerRemainingSec ?? null;
+  if (timerRaw !== null && (!isSafeInt(timerRaw) || timerRaw < 0 || timerRaw > 24 * 3600)) {
+    return fail('state.sleepTimerRemainingSec 非法');
+  }
+
   return ok({
     status: status as PlaybackStatus,
     player: playerResult.value,
@@ -231,6 +249,7 @@ export function validatePlaybackState(raw: unknown): ValidationResult<PlaybackSt
     capabilities: capResult.value,
     updatedAt,
     seq,
+    sleepTimerRemainingSec: timerRaw,
   });
 }
 

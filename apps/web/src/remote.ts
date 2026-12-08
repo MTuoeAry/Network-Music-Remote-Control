@@ -315,7 +315,10 @@ export class RemoteClient {
    * 下发控制指令。
    * 界面进入等待态，不修改任何播放数据；收到真实状态后才更新。
    */
-  sendCommand(name: CommandName, volume?: number): void {
+  sendCommand(
+    name: CommandName,
+    params?: { volume?: number; minutes?: number },
+  ): void {
     if (this.state.link !== 'online') {
       this.setError('当前未连接，无法操作');
       return;
@@ -325,12 +328,16 @@ export class RemoteClient {
     // 旧实现直接 return，快速连点会表现为“按钮失灵”。
     if (this.state.pending) this.clearPending();
 
+    const volume = params?.volume;
+    const minutes = params?.minutes;
+
     const command: Command = {
       commandId: crypto.randomUUID(),
       name,
       issuedAt: Date.now(),
     };
     if (volume !== undefined) command.volume = volume;
+    if (minutes !== undefined) command.minutes = minutes;
 
     const sent = this.send({ type: 'mobile.command', command });
     if (!sent) {

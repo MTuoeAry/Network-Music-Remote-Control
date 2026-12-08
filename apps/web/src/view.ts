@@ -35,6 +35,17 @@ const h = <K extends keyof HTMLElementTagNameMap>(
   return el;
 };
 
+/** 剩余时间展示：只做格式化，不做本地倒计时（真实值来自桌面端状态）。 */
+function formatRemaining(sec: number): string {
+  if (sec >= 3600) {
+    const hours = Math.floor(sec / 3600);
+    const minutes = Math.round((sec % 3600) / 60);
+    return minutes > 0 ? `${hours} 小时 ${minutes} 分` : `${hours} 小时`;
+  }
+  if (sec >= 60) return `${Math.ceil(sec / 60)} 分钟`;
+  return `${sec} 秒`;
+}
+
 /** 状态条文案与状态值。 */
 function statusInfo(state: RemoteState): { text: string; key: string } {
   if (state.revoked) return { text: '授权已失效', key: 'offline' };
@@ -55,7 +66,10 @@ function statusInfo(state: RemoteState): { text: string; key: string } {
 }
 
 export interface RenderHandlers {
-  onCommand: (name: 'play' | 'pause' | 'playPause' | 'next' | 'previous' | 'toggleMute') => void;
+  onCommand: (
+    name: 'play' | 'pause' | 'playPause' | 'next' | 'previous' | 'toggleMute' | 'setSleepTimer' | 'cancelSleepTimer',
+    params?: { minutes?: number },
+  ) => void;
   onVolume: (value: number) => void;
   onUnbind: () => void;
   /**
@@ -241,6 +255,28 @@ export function renderMain(state: RemoteState, handlers: RenderHandlers): HTMLEl
 
   // 明确提示音量作用对象（需求要求），保持单行，避免底部堆两行灰字
   root.append(h('div', { class: 'volume-note' }, 'Windows 系统音量'));
+
+  // ---------- 定时暂停 ----------
+  // 计时跑在电脑端：手机锁屏、切网都不影响。界面只显示真实剩余时间（来自状态），
+  // 不在前端自行倒计时，避免显示与实机不一致。
+  const timerRow = h('div', { class: 'timer' });
+  const remaining = playback?.sleepTimerRemainingSec ?? null;
+
+  if (remaining !== null) {
+    timerRow.append(h('span', { class: 'timer-label' }, '定时暂停'));
+    timerRow.append(h('span', { class: 'timer-remain' }, `${formatRemaining(remaining)} 后暂停`));
+    const cancel = h('button', { class: 'chip', type: 'button' }, '取消');
+    cancel.addEventListener('click', () => handlers.onCommand('cancelSleepTimer'));
+    timerRow.append(cancel);
+  } else {
+    timerRow.append(h('span', { class: 'timer-label' }, '定时暂停'));
+    for (const minutes of [15, 30, 60]) {
+      const chip = h('button', { class: 'chip', type: 'button' }, `${minutes} 分`);
+      chip.addEventListener('click', () => handlers.onCommand('setSleepTimer', { minutes }));
+      timerRow.append(chip);
+    }
+  }
+  root.append(timerRow);
 
   // ---------- 解除绑定（两步确认，避免误触） ----------
   // 绑定令牌存在手机上，用户必须能自己撤销，否则只能依赖电脑端操作。
