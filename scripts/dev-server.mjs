@@ -26,7 +26,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 /** 解析命令行参数；环境变量作为默认值，便于 CI 覆盖。 */
 function parseArgs(argv) {
-  const args = { build: true };
+  const args = { build: false };
   for (let i = 0; i < argv.length; i++) {
     const key = argv[i];
     switch (key) {
@@ -45,6 +45,9 @@ function parseArgs(argv) {
       case '--db':
         args.db = argv[++i];
         break;
+      case '--build':
+        args.build = true;
+        break;
       case '--no-build':
         args.build = false;
         break;
@@ -57,7 +60,8 @@ function parseArgs(argv) {
   --public-url <url>  扫码后手机访问的地址（默认 http://localhost:<port>）
   --token <token>     设备注册令牌（默认 dev-local-token；设为空字符串则禁用注册）
   --db <path>         SQLite 路径（默认 apps/server/data/dev.sqlite）
-  --no-build          跳过构建（dist 已就绪时更快）
+  --no-build          兼容参数（默认就不构建）
+  --build             强制重新构建
 `);
         process.exit(0);
       default:
@@ -160,7 +164,43 @@ const child = spawn(process.execPath, [serverEntry], {
   stdio: 'inherit',
 });
 
-child.on('exit', (code) => process.exit(code ?? 0));
+// 就绪探测：避免「进程退出码 0 但其实没监听」被当成启动成功。
+// 典型历史问题：入口用 argv[1] 与 import.meta.url 比较，路径含空格时判断失败而静默退出。
+let ready = false;
+const healthUrl = `http://127.0.0.1:${port}/api/health`;
+const deadline = Date.now() + 10_000;
+
+const probeTimer = setInterval(async () => {
+  if (child.exitCode !== null) return;
+  try {
+    const res = await fetch(healthUrl, { signal: AbortSignal.timeout(1500) });
+    if (res.ok && !ready) {
+      ready = true;
+      clearInterval(probeTimer);
+      console.log('  健康检查   通过 /api/health');
+      console.log('');
+    }
+  } catch {
+    // 还没起来，继续等
+  }
+
+  if (!ready && Date.now() > deadline) {
+    clearInterval(probeTimer);
+    console.error('\n[启动失败] 进程存活但健康检查未通过，请检查上方日志');
+    child.kill();
+    process.exit(1);
+  }
+}, 300);
+
+child.on('exit', (code) => {
+  clearInterval(probeTimer);
+  if (!ready) {
+    console.error('\n[启动失败] 后端进程提前退出，未进入监听状态');
+    console.error('           常见原因：端口被占用、数据库目录无写权限、构建产物不完整');
+    process.exit(code === 0 || code === null ? 1 : code);
+  }
+  process.exit(code ?? 0);
+});
 
 for (const signal of ['SIGINT', 'SIGTERM']) {
   process.on(signal, () => {
