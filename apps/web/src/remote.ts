@@ -200,6 +200,7 @@ export class RemoteClient {
   /** 使用已保存的凭证建立会话。 */
   connect(): void {
     this.installWatchers();
+    if (!navigator.onLine) { this.update({ link: 'offline' }); return; }
 
     // 防止看门狗、online 事件与退避定时器同时触发，建立多条连接
     if (
@@ -261,6 +262,7 @@ export class RemoteClient {
 
     ws.onclose = () => {
       if (this.destroyed) return;
+      if (this.socket !== ws) return;
       this.socket = null;
       // 收到撤销通知后不再重连
       if (this.state.revoked) return;
@@ -485,6 +487,11 @@ export class RemoteClient {
     };
 
     window.addEventListener('online', kick);
+    window.addEventListener('offline', () => {
+      if (this.destroyed || !this.isBound() || this.state.revoked) return;
+      this.socket?.close();
+      this.update({ link: 'offline' });
+    });
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) kick();
     });

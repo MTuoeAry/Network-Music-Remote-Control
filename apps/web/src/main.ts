@@ -12,6 +12,7 @@
  */
 
 import { RemoteClient } from './remote';
+import { createScanner } from './scanner';
 import {
   extractAmbientColor,
   isUnbindArmed,
@@ -31,7 +32,7 @@ import {
   saveBinding,
 } from './storage';
 
-type Screen = 'onboarding' | 'bind' | 'loading' | 'main' | 'revoked';
+type Screen = 'onboarding' | 'bind' | 'scan' | 'loading' | 'main' | 'revoked';
 
 const app = document.getElementById('app');
 if (!app) throw new Error('缺少 #app 容器');
@@ -59,6 +60,7 @@ let screen: Screen = 'loading';
 let bindError: string | null = null;
 let bindBusy = false;
 let lastCoverId: string | null = null;
+let scanner: ReturnType<typeof createScanner> | null = null;
 
 /** iOS「添加到主屏幕」提示：只在 iOS Safari 且未安装、未被关闭时出现。 */
 let a2hsDismissed = isA2hsDismissed();
@@ -103,12 +105,25 @@ function render(): void {
   const key = buildRenderKey();
   if (key === lastRenderKey) return;
   lastRenderKey = key;
+  // 连接状态等后台变化不应重建正在使用相机的扫描页。
+  if (screen === 'scan' && scanner) return;
+  if (screen !== 'scan') { scanner?.dispose(); scanner = null; }
 
   app.replaceChildren();
 
   switch (screen) {
     case 'onboarding':
-      app.append(renderOnboarding({ onStart: () => goBind() }));
+      app.append(renderOnboarding({ onStart: () => goScan(), onManual: () => goBind() }));
+      return;
+
+    case 'scan':
+      scanner = createScanner(serverBase, (code) => {
+        scanner = null;
+        screen = 'bind';
+        void submitBind(code);
+      }, () => { scanner = null; goBind(); });
+      app.append(scanner.element);
+      void scanner.start();
       return;
 
     case 'bind':
@@ -121,6 +136,7 @@ function render(): void {
           },
           error: bindError,
           busy: bindBusy,
+          onScan: () => goScan(),
           standalone: isStandalone(),
         }),
       );
@@ -162,8 +178,17 @@ function render(): void {
 }
 
 function goBind(): void {
+  scanner?.dispose();
+  scanner = null;
   bindError = null;
   screen = 'bind';
+  render();
+}
+
+function goScan(): void {
+  scanner?.dispose();
+  scanner = null;
+  screen = 'scan';
   render();
 }
 
