@@ -5,6 +5,7 @@
  * 本地存储沙盒隔离（尤其 iOS Safari），可能导致凭证丢失。
  *
  * 处理策略：
+ * - 主屏幕个人入口携带可撤销的恢复信息；两份本地存储为空也可恢复原授权。
  * - 主存储用 localStorage（同一浏览器上下文内持久化）。
  * - 备份用 Cookie：localStorage 被系统回收时（真机出现过：iOS 主屏幕独立窗口
  *   飞行模式后再打开，直接掉回绑定页）自动从 Cookie 恢复，不需要重新扫码。
@@ -27,6 +28,29 @@ const DEVICE_COOKIE = 'nmrc_device';
 
 /** Cookie 有效期：一年（与服务端一致）。 */
 const COOKIE_MAX_AGE = 365 * 24 * 60 * 60;
+
+/** 个人入口的授权放在 URL fragment，不随 HTTP 请求或 Referer 发给服务器。 */
+function launchToken(): string | null {
+  const token = new URLSearchParams(window.location.hash.slice(1)).get('access');
+  return token && /^[A-Za-z0-9_-]{20,256}$/.test(token) ? token : null;
+}
+
+function rememberLaunchToken(token: string | null): void {
+  try {
+    const url = new URL(window.location.href);
+    const fragment = new URLSearchParams(url.hash.slice(1));
+    if (token) {
+      fragment.set('access', token);
+      url.searchParams.delete('pair');
+    } else {
+      fragment.delete('access');
+    }
+    url.hash = fragment.toString();
+    if (url.href !== window.location.href) window.history.replaceState({}, '', url.href);
+  } catch {
+    // 受限环境仍可用 Cookie / localStorage。
+  }
+}
 
 /** 绑定凭证。 */
 export interface Binding {
@@ -105,7 +129,7 @@ export function isIOS(): boolean {
 /**
  * 读取已保存的绑定凭证。
  *
- * 顺序：localStorage → Cookie。
+ * 顺序：主屏幕个人入口 → localStorage → Cookie。
  * 只有 localStorage 丢失、Cookie 还在时才走恢复分支，并顺手把凭证写回 localStorage，
  * 这样后续判断（是否已绑定、是否需要重新握手）都基于同一份数据。
  */
@@ -118,6 +142,18 @@ export function loadBinding(): Binding | null {
     deviceName = localStorage.getItem(DEVICE_KEY);
   } catch {
     // 隐私模式下 localStorage 可能不可用
+  }
+
+  // 主屏幕图标携带自己的恢复入口：即使新容器里两份存储都为空也能恢复。
+  // 它仍须通过服务端令牌校验，已撤销的入口不会重新创建设备授权。
+  const fromLaunch = launchToken();
+  if (fromLaunch) {
+    deviceName ??= readCookie(DEVICE_COOKIE) ?? '我的电脑';
+    try {
+      localStorage.setItem(TOKEN_KEY, fromLaunch);
+      localStorage.setItem(DEVICE_KEY, deviceName);
+    } catch { /* 当前会话仍可从个人入口读取授权 */ }
+    return { token: fromLaunch, deviceName };
   }
 
   if (token) return { token, deviceName: deviceName ?? '我的电脑' };
@@ -154,13 +190,15 @@ export function saveBinding(token: string, deviceName: string): boolean {
 
   writeCookie(TOKEN_COOKIE, token);
   writeCookie(DEVICE_COOKIE, deviceName);
+  rememberLaunchToken(token);
 
   if (!stored) stored = readCookie(TOKEN_COOKIE) === token;
-  return stored;
+  return stored || launchToken() === token;
 }
 
 /** 清除绑定凭证（主动解绑或被电脑端撤销）。Cookie 同步失效，避免下次自动恢复。 */
 export function clearBinding(): void {
+  rememberLaunchToken(null);
   try {
     localStorage.removeItem(TOKEN_KEY);
     localStorage.removeItem(DEVICE_KEY);
@@ -185,6 +223,13 @@ export async function persistBindingCookie(serverBase: string, token: string): P
       credentials: 'same-origin',
       cache: 'no-store',
     });
+    if (res.ok && loadBinding()?.token === token && new URL(serverBase).origin === window.location.origin) {
+      // 绑定后让浏览器重新读取带个人 start_url 的 manifest。
+      // 初次进入页面时 manifest 往往已在授权 Cookie 写入前被读取。
+      document.querySelector('link[rel="manifest"]')?.setAttribute(
+        'href', `/manifest.webmanifest?v=${Date.now()}`,
+      );
+    }
     return res.ok;
   } catch {
     return false;

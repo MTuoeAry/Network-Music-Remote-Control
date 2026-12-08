@@ -273,11 +273,11 @@ export interface HelloAck {
 /** 绑定凭证已签发。 */
 export interface PairOffer {
   type: 'pair.offer';
-  /** 一次性绑定凭证，短有效期。 */
+  /** 一次性绑定凭证，不自动过期，可由桌面端重新生成使旧码失效。 */
   pairingCode: string;
   /** 扫码后打开的完整 URL。 */
   pairingUrl: string;
-  /** 凭证过期时间（Unix 毫秒）。 */
+  /** 凭证过期时间（Unix 毫秒）；0 表示不按时间过期。 */
   expiresAt: number;
 }
 
@@ -492,8 +492,8 @@ export const COMMAND_MAX_AGE_MS = 30_000;
 /** 心跳间隔（毫秒）。 */
 export const HEARTBEAT_INTERVAL_MS = 25_000;
 
-/** 绑定凭证有效期（毫秒）。 */
-export const PAIRING_TTL_MS = 5 * 60_000;
+/** 绑定凭证有效期（毫秒）；0 表示不自动过期，仍只能使用一次。 */
+export const PAIRING_TTL_MS = 0;
 
 /** WebSocket 子协议标识。 */
 export const WS_SUBPROTOCOL = 'nmrc.v1';

@@ -1023,6 +1023,39 @@ Android 与非 iOS 环境不显示该提示（已由 `isIOS()` 判定）。
 | 服务端 | 「在已打开的连接上立即发 hello」返回正常（计时探针即该路径） |
 | 真机观感 | 待所有者确认（预期握手与页面加载重叠，省掉脚本下载/解析那段） |
 
+## 1.25 主屏幕重复绑定与二维码有效期修复
+
+**触发与复现**（2026-12-08）：所有者从 iPhone 主屏幕图标打开时反复要求输入绑定码。
+隔离 SQLite 内存库 + 真实 Edge 双窗口复现：第二个窗口握手会把旧连接顶掉；旧页面收到
+`INVALID_TOKEN` 致命错误，执行 `clearBinding()`，两个页面共用的凭证从有值变为 `null`。
+这证实至少存在应用自身的清理缺陷，不能把掉授权统一归因为 iOS 回收。
+
+**变更**：同一移动授权支持多窗口并同步状态，撤销时断开该授权所有窗口；关闭其中一个不影响其他窗口。
+首次 `mobile.bind` 后不再重复发送 hello，并安装重连看门狗。
+二维码不按时间过期（`expiresAt=0`），仍原子消费一次，换码作废旧码；兼容历史带截止时间的码。
+已绑定页面保存 `/#access=…` 个人入口；manifest 按有效绑定 Cookie 生成个人 `start_url`，固定 `id=/`，
+禁止浏览器及 Service Worker 缓存。入口只恢复原授权，撤销后不能重新绑定；个人地址包含凭证，不应分享。
+主屏幕入口由 [start_url](https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Manifest/Reference/start_url)
+指定；不同浏览器实际安装行为仍须真机确认。
+
+**本次实际验证**：
+
+| 项 | 结果 |
+| --- | --- |
+| `npm run build` | protocol / server / web 全部通过 |
+| `npm test` | 协议 36、后端 46 项通过；包含十年后首次绑定、多窗口状态同步与全部撤销、manifest 无效 Cookie 与禁缓存 |
+| 桌面端自包含发布 | `dotnet publish ... -o .temp/desktop-recovery` 通过 |
+| 双窗口 + Cookie 恢复 | 真实 Edge 回归通过，旧实现同一断言失败 |
+| 空存储新容器 | 关闭并重新启动全新浏览器，以 manifest 实际返回的个人入口打开，恢复原授权，无须输码 |
+| 撤销后复访 | 全部窗口收到撤销、存储与当前 fragment 清除；旧个人入口再打开仍拒绝，未新建绑定 |
+| 首次扫码 | 不报重复握手，自动保存个人入口 |
+
+回归命令：根目录使用 Node 22 执行 `node tools/check-binding-recovery.mjs`。
+浏览器测试使用隔离内存库，不控制真实播放器或修改现有手机授权；输出见 `doc/evidence/binding-recovery-20261208.txt`。
+
+**尚待完成**：运行中实例更新曾被自动审批以 `blocked by policy` 拦截，等待所有者确认仅重启项目进程；
+iPhone 需从 Safari 已连接页面重新添加一次图标，再验证反复打开与飞行模式恢复。不能将 Edge 新容器验证写成 iPhone 安装验收。
+
 ## 状态汇总
 
 | 能力 | 状态 |

@@ -82,7 +82,12 @@
 | 移动端（扫码） | `mobile.bind` | 用一次性 `pairingCode` 换取长期 `bindingToken` |
 | 移动端（已绑定） | `mobile.hello` | 用 `bindingToken` 恢复会话 |
 
-同一设备/绑定的旧连接会被新连接顶替，旧连接收到 `error` 后以 **4001** 关闭。
+同一桌面设备的旧连接会被新连接顶替。同一移动授权允许多个窗口同时连接，撤销时全部以 **4003** 关闭。
+`pair.offer.expiresAt=0` 表示不按时间过期；绑定码仍只可使用一次，重新生成会使旧码失效。
+
+`GET /manifest.webmanifest` 根据有效绑定 Cookie 返回个人 `start_url`（`/#access=…`）；
+未绑定或已撤销返回 `/`。固定 `id=/`，响应 `Cache-Control: private, no-store`、`Vary: Cookie`，Service Worker 不缓存。
+个人入口仅恢复原绑定令牌，不创建新授权；入口包含凭证，勿分享，撤销后无法再次进入。
 
 ### 2.2 心跳
 

@@ -2,6 +2,7 @@
   "name": "音乐遥控器",
   "short_name": "音乐遥控",
   "description": "用手机控制电脑上的音乐播放",
+  "id": "/",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

@@ -89,8 +89,8 @@ export class Hub {
   private readonly connections = new Set<Connection>();
   /** deviceId → 桌面端连接。同一设备仅保留最新一条连接。 */
   private readonly desktops = new Map<string, Connection>();
-  /** bindingId → 移动端连接。 */
-  private readonly mobiles = new Map<string, Connection>();
+  /** bindingId → 同一移动授权的全部窗口连接。 */
+  private readonly mobiles = new Map<string, Set<Connection>>();
   /** deviceId → 最近一次上报的播放状态。 */
   private readonly states = new Map<string, PlaybackState>();
   /** bindingId → 令牌桶剩余额度与上次补充时间。 */
@@ -159,9 +159,9 @@ export class Hub {
       return;
     }
 
-    if (this.mobiles.get(identity.bindingId) === conn) {
-      this.mobiles.delete(identity.bindingId);
-    }
+    const sessions = this.mobiles.get(identity.bindingId);
+    sessions?.delete(conn);
+    if (sessions?.size === 0) this.mobiles.delete(identity.bindingId);
   }
 
   // -------------------------------------------------------------------------
@@ -302,7 +302,7 @@ export class Hub {
     this.store.purgeExpiredPairings(now);
 
     const code = generatePairingCode();
-    const expiresAt = now + PAIRING_TTL_MS;
+    const expiresAt = PAIRING_TTL_MS === 0 ? 0 : now + PAIRING_TTL_MS;
     this.store.createPairing(hashToken(code), identity.deviceId, expiresAt);
 
     this.send(conn, {
@@ -339,10 +339,10 @@ export class Hub {
     this.states.set(identity.deviceId, state);
     this.store.touchDevice(identity.deviceId, this.now());
 
-    for (const [bindingId, mobile] of this.mobiles) {
+    for (const mobile of this.mobileConnections()) {
       if (mobile.identity?.kind !== 'mobile') continue;
       if (mobile.identity.deviceId !== identity.deviceId) continue;
-      if (!this.isBindingActive(bindingId)) continue;
+      if (!this.isBindingActive(mobile.identity.bindingId)) continue;
       this.send(mobile, { type: 'state.update', state });
     }
   }
@@ -357,7 +357,7 @@ export class Hub {
       this.maybeEmitTiming(trace);
     }
 
-    for (const mobile of this.mobiles.values()) {
+    for (const mobile of this.mobileConnections()) {
       if (mobile.identity?.kind !== 'mobile') continue;
       if (mobile.identity.deviceId !== identity.deviceId) continue;
       this.send(mobile, { type: 'command.result', result });
@@ -452,7 +452,7 @@ export class Hub {
       this.sendError(conn, 'PAIRING_CONSUMED', '绑定凭证已被使用', true);
       return;
     }
-    if (pairing.expiresAt <= now) {
+    if (pairing.expiresAt !== 0 && pairing.expiresAt <= now) {
       this.sendError(conn, 'PAIRING_EXPIRED', '绑定凭证已过期', true);
       return;
     }
@@ -468,7 +468,7 @@ export class Hub {
     this.store.createBinding(bindingId, pairing.deviceId, bindingToken, msg.clientName, now);
 
     conn.identity = { kind: 'mobile', deviceId: pairing.deviceId, bindingId };
-    this.mobiles.set(bindingId, conn);
+    this.addMobile(bindingId, conn);
     this.store.touchBinding(bindingId, now);
 
     const device = this.store.getDevice(pairing.deviceId);
@@ -515,16 +515,10 @@ export class Hub {
 
     const now = this.now();
 
-    // 同一绑定的旧连接被顶替
-    const existing = this.mobiles.get(binding.id);
-    if (existing && existing !== conn) {
-      existing.identity = null;
-      this.sendError(existing, 'INVALID_TOKEN', '该授权已在别处登录', true);
-      existing.ws.close(4001, 'superseded');
-    }
-
+    // 主屏幕重新打开时旧页面可能还活着；共用授权的页面同时在线，
+    // 不能把正常打开误判成令牌失效，否则旧页面会清除新页面共用的存储。
     conn.identity = { kind: 'mobile', deviceId: binding.deviceId, bindingId: binding.id };
-    this.mobiles.set(binding.id, conn);
+    this.addMobile(binding.id, conn);
     this.store.touchBinding(binding.id, now);
 
     this.send(conn, {
@@ -641,10 +635,10 @@ export class Hub {
     clearTimeout(trace.timer);
     this.commandTraces.delete(trace.commandId);
 
-    const mobile = this.mobiles.get(trace.bindingId);
-    if (!mobile) return;
+    const sessions = this.mobiles.get(trace.bindingId);
+    if (!sessions) return;
 
-    this.send(mobile, {
+    for (const mobile of sessions) this.send(mobile, {
       type: 'command.timing',
       timing: {
         commandId: trace.commandId,
@@ -693,6 +687,16 @@ export class Hub {
   // 辅助
   // -------------------------------------------------------------------------
 
+  private addMobile(bindingId: string, conn: Connection): void {
+    const sessions = this.mobiles.get(bindingId) ?? new Set<Connection>();
+    sessions.add(conn);
+    this.mobiles.set(bindingId, sessions);
+  }
+
+  private *mobileConnections(): IterableIterator<Connection> {
+    for (const sessions of this.mobiles.values()) yield* sessions;
+  }
+
   /** 绑定是否仍然有效（未被撤销）。 */
   private isBindingActive(bindingId: string): boolean {
     const binding = this.store.getBinding(bindingId);
@@ -702,11 +706,11 @@ export class Hub {
   /** 终止某个绑定的连接并通知。 */
   private terminateBinding(bindingId: string, reason: string): void {
     this.rateBuckets.delete(bindingId);
-    const mobile = this.mobiles.get(bindingId);
-    if (mobile) {
+    const sessions = this.mobiles.get(bindingId);
+    this.mobiles.delete(bindingId);
+    for (const mobile of sessions ?? []) {
       this.send(mobile, { type: 'revoked', reason });
       mobile.identity = null;
-      this.mobiles.delete(bindingId);
       mobile.ws.close(4003, 'revoked');
     }
   }
@@ -733,7 +737,7 @@ export class Hub {
   }
 
   private broadcastPresence(deviceId: string, online: boolean): void {
-    for (const mobile of this.mobiles.values()) {
+    for (const mobile of this.mobileConnections()) {
       if (mobile.identity?.kind !== 'mobile') continue;
       if (mobile.identity.deviceId !== deviceId) continue;
       this.send(mobile, { type: 'presence.update', deviceId, online });

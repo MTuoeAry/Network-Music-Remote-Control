@@ -113,12 +113,11 @@ export function renderMain(state: RemoteState, handlers: RenderHandlers): HTMLEl
   root.append(statusbar);
 
   // ---------- 添加到主屏幕提示（仅 iOS Safari，未关闭时显示） ----------
-  // iOS 的脚本存储有「7 天未访问即清理」策略，加到主屏幕的 PWA 不受影响，
-  // 因此提示一次，帮助用户把它变成固定入口。
+  // 绑定后的安装信息携带可撤销的个人入口，避免依赖 Safari 与主屏幕共享存储。
   if (handlers.showA2hsHint) {
     const hint = h('div', { class: 'a2hs' });
     hint.append(
-      h('span', { class: 'a2hs-text' }, '点「分享」→「添加到主屏幕」，以后点开即用'),
+      h('span', { class: 'a2hs-text' }, '点「分享」→「添加到主屏幕」，保存此手机专用入口，以后点开即用'),
     );
     const dismiss = h('button', { class: 'a2hs-close', type: 'button', 'aria-label': '关闭提示' }, '×');
     dismiss.addEventListener('click', handlers.onDismissA2hs);
@@ -407,7 +406,7 @@ export function renderBindInput(handlers: {
       h(
         'p',
         { class: 'notice' },
-        '主屏幕应用与 Safari 的登录状态是分开的，需要在这里绑定一次（只需一次）。',
+        '旧图标没有保存授权时，先用 Safari 扫码，再从已连接的页面重新添加到主屏幕。',
       ),
     );
   }

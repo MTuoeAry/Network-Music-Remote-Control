@@ -7,8 +7,8 @@
  * - API 与 WebSocket：永不缓存（状态必须实时，不得返回陈旧数据）。
  */
 
-const CACHE = 'nmrc-shell-v2';
-const SHELL = ['/', '/manifest.webmanifest', '/icon.svg', '/icon-180.png'];
+const CACHE = 'nmrc-shell-v3';
+const SHELL = ['/', '/icon.svg', '/icon-180.png'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -41,6 +41,9 @@ self.addEventListener('fetch', (event) => {
 
   // Service Worker 自身不缓存，否则无法更新
   if (url.pathname === '/sw.js') return;
+
+  // manifest 的个人启动入口包含授权，必须按当前 Cookie 实时返回，绝不进共享缓存。
+  if (url.pathname === '/manifest.webmanifest') return;
 
   // 只处理同源请求；?server= 跨源资源交给浏览器
   if (url.origin !== self.location.origin) return;

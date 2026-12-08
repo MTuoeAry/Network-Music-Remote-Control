@@ -172,7 +172,7 @@ export class Store {
     const result = this.db
       .prepare(
         `UPDATE pairings SET consumed_at = ?
-         WHERE code_hash = ? AND consumed_at IS NULL AND expires_at > ?`,
+         WHERE code_hash = ? AND consumed_at IS NULL AND (expires_at = 0 OR expires_at > ?)`,
       )
       .run(now, codeHash, now);
     return result.changes === 1;
@@ -180,7 +180,7 @@ export class Store {
 
   /** 清理过期且未使用的绑定凭证。 */
   purgeExpiredPairings(now: number): number {
-    const result = this.db.prepare(`DELETE FROM pairings WHERE expires_at <= ?`).run(now);
+    const result = this.db.prepare(`DELETE FROM pairings WHERE expires_at != 0 AND expires_at <= ?`).run(now);
     return result.changes;
   }
 

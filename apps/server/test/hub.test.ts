@@ -110,9 +110,9 @@ interface Harness {
   connect: () => Promise<TestClient>;
 }
 
-async function createHarness(): Promise<Harness> {
+async function createHarness(now?: () => number): Promise<Harness> {
   const store = new Store(':memory:');
-  const hub = new Hub({ store, publicBaseUrl: 'http://localhost:9999' });
+  const hub = new Hub({ store, publicBaseUrl: 'http://localhost:9999', ...(now ? { now } : {}) });
 
   const http = createServer();
   const wss = new WebSocketServer({
@@ -325,6 +325,48 @@ describe('绑定流程', () => {
     const err = await second.wait((m) => m.type === 'error');
     assert.equal(err.type, 'error');
     assert.equal(err.code, 'PAIRING_CONSUMED');
+  });
+
+  it('新二维码不自动过期，十年后仍可首次绑定', async () => {
+    await h.close();
+    let clock = Date.now();
+    h = await createHarness(() => clock);
+    const { client: desktop } = await connectDesktop(h);
+    const code = await requestPairing(h, desktop);
+    const offer = desktop.messages.find((m) => m.type === 'pair.offer');
+    assert.equal(offer?.type, 'pair.offer');
+    assert.equal(offer.expiresAt, 0);
+    clock += 10 * 365 * 24 * 60 * 60_000;
+    h.store.purgeExpiredPairings(clock);
+    const mobile = await bindMobile(h, code);
+    assert.ok(mobile.bindingToken);
+  });
+
+  it('同一授权多窗口共存，关闭一个不离线，撤销时全部断开', async () => {
+    const { client: desktop, deviceId } = await connectDesktop(h);
+    const mobile = await bindMobile(h, await requestPairing(h, desktop));
+    const sessions = [mobile.client];
+    for (let i = 0; i < 2; i++) {
+      const client = await h.connect();
+      client.send({ type: 'mobile.hello', protocolVersion: PROTOCOL_VERSION, bindingToken: mobile.bindingToken });
+      await client.wait((m) => m.type === 'hello.ack');
+      sessions.push(client);
+    }
+    desktop.send({ type: 'desktop.state', state: makeState(12) });
+    for (const client of sessions) {
+      await client.wait((m) => m.type === 'state.update' && m.state.seq === 12);
+      assert.equal(client.closed, false);
+      assert.equal(client.has((m) => m.type === 'error' && m.fatal), false);
+    }
+    sessions[0]!.ws.close();
+    await sessions[0]!.waitClose();
+    assert.equal(h.hub.listBindings(deviceId)[0]?.connected, true);
+    desktop.send({ type: 'desktop.revoke', bindingId: mobile.bindingId });
+    for (const client of sessions.slice(1)) {
+      await client.wait((m) => m.type === 'revoked');
+      assert.equal(await client.waitClose(), 4003);
+    }
+    assert.equal(h.hub.listBindings(deviceId).length, 0);
   });
 
   it('拒绝过期绑定凭证', async () => {
