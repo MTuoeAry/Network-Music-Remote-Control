@@ -18,7 +18,7 @@ import {
   type ServerMessage,
 } from '@nmrc/protocol';
 
-import { loadBinding, saveBinding, clearBinding } from './storage';
+import { loadBinding, saveBinding, clearBinding, persistBindingCookie } from './storage';
 
 /** 连接状态。 */
 export type LinkState = 'idle' | 'connecting' | 'online' | 'reconnecting' | 'offline';
@@ -162,6 +162,9 @@ export class RemoteClient {
 
         if (msg.type === 'bind.success') {
           saveBinding(msg.bindingToken, msg.deviceName);
+          // 请服务端写一份 Cookie 备份：iOS 主屏幕独立窗口的 localStorage
+          // 被系统回收后，靠它恢复凭证而不是掉回绑定页。失败不阻塞绑定。
+          void persistBindingCookie(this.serverBase, msg.bindingToken);
           window.clearTimeout(timeout);
           this.update({ deviceName: msg.deviceName, revoked: false, error: null });
           // 绑定成功后复用当前连接进入正常会话
