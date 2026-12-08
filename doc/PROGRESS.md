@@ -1,6 +1,6 @@
 # 项目进度快照
 
-> 记录时间：2026-12-08 15:00（GMT+8）。
+> 记录时间：2026-12-08 15:50（GMT+8）。
 > 本文只描述**当前真实状态**，不含计划性表述；实测细节见 [TESTING.md](TESTING.md)。
 > **当前目标：个人稳定使用**——固定入口、跨网延迟、连接稳定性、自动重连、访问安全。
 > 多电脑切换、微信小程序等扩展功能**暂缓**，避免过早增加复杂度。
@@ -12,8 +12,10 @@
 第 1 阶段核心闭环已用**真机跨网**跑通：iPhone（iOS 26、微信扫码、蜂窝网）能扫码绑定、
 看到电脑真实播放状态、切歌/暂停/音量生效、断网后自动恢复、可自行解绑。
 **固定入口已落地**：`https://music.orangestar.asia`（named tunnel + Cloudflare DNS），不再依赖每次换域名的临时隧道。
-针对真机暴露的「iOS 独立窗口 localStorage 被回收后要重绑」，已加**服务端 Cookie 凭证备份**，
-接口侧已验证，真机复验待做。
+**开机自启已落地**：隧道与后端由计划任务在系统启动时运行并自带守护（强杀约 3 秒自愈），
+桌面客户端已勾选「开机自动启动」。针对真机暴露的「iOS 独立窗口 localStorage 被回收后要重绑」，
+已加**服务端 Cookie 凭证备份**；针对「打开图标要好几秒」，已改为**入口预建 WebSocket**。
+这两项真机复验待做。
 
 ---
 
@@ -54,6 +56,8 @@
 | iOS 主屏幕独立窗口绑定 | 1.20：独立窗口绑一次后，从图标打开直接控制、不再要求绑定 |
 | 固定入口（named tunnel） | 1.21：`music.orangestar.asia`，health 与首页均 200，4 条 QUIC 连接 |
 | 绑定凭证双份存储 | 1.22：localStorage + 服务端 Cookie 备份，localStorage 被回收可自动恢复 |
+| 开机自启与进程自愈 | 1.23：计划任务（SYSTEM、系统启动时）+ 守护启动器；强杀后约 3 秒自愈 |
+| 连接提速（预建 WebSocket） | 1.24：入口内联脚本预建连接，与页面加载并行，接管时立即补发 hello |
 | 托盘播放控制与当前曲目 | 1.9.3（点击未自动化验证） |
 | PWA 离线外壳 | 1.10.2 |
 | 客户端自包含单文件发布 | 1.6（184 MB，免运行时） |
@@ -140,7 +144,7 @@
 | Android 真机 | 项目所有者 | 覆盖另一种手机系统 |
 | 代码签名证书 | 项目所有者决策 | Windows 安装包分发 |
 | 更低抖动的网络路径 | 项目所有者决策 | 拉开 1 秒余量（当前不做境内中继） |
-| 隧道 / 后端 / 客户端开机自启 | 项目所有者决策（系统级改动） | 目前是前台进程，重启电脑后需重新拉起 |
+| 服务端 Node 版本固定 | 项目所有者决策 | 目前依赖 WorkBuddy 托管的 Node 22 路径（better-sqlite3 的 ABI 约束） |
 
 ---
 
@@ -156,7 +160,8 @@
    已在真机验证「绑一次后永久直开」（1.20）。仅首次多一步，之后不再要求绑定。
 8. 真机出现过「独立窗口绑定后，开飞行模式再打开就要求重绑」：服务端绑定仍是 active，
    原因是 localStorage 被系统回收。已加服务端 Cookie 备份（1.22），**真机复验待做**。
-9. 隧道、后端、桌面客户端目前都是前台进程：会话或电脑重启后需重新拉起，固定域名会 502。
+9. 服务端 Node 依赖 WorkBuddy 管理的 Node 22 路径（better-sqlite3 按 ABI 127 编译，
+   `H:\tools\node` 的 Node 24 不可用）；该路径消失或模块被重编译后需重跑注册脚本。
 
 ---
 
@@ -164,6 +169,7 @@
 
 | 提交 | 内容 |
 | --- | --- |
+| `0675aae` | 开机自启与进程自愈；入口预建 WebSocket 缩短连接时间 |
 | `c163e4c` | 绑定凭证双份存储（localStorage + 服务端 Cookie）；修好服务端测试脚本 |
 | `02a975e` | 记录 iOS 主屏幕独立窗口绑定真机验证 |
 | `e19e344` | iOS「添加到主屏幕」提示 |
@@ -181,10 +187,12 @@
 
 1. **真机复验凭证恢复**：新域名下 Safari 与主屏幕图标各绑一次 → 开飞行模式 → 再打开图标，
    确认直接进入控制页（1.22 的 Cookie 备份是否生效）。
-2. **常驻化**：隧道、后端、桌面客户端开机自启（需所有者同意，属系统级改动）。
-3. **真机验收补全**：Android 手机、蜂窝网、微信内。
-4. **稳定性复核**：在固定域名下复跑 20 次，确认余量是否可接受。
-5. **安装包与签名**（需证书决策）。
+2. **确认连接提速观感**：从图标打开到「已连接」的耗时是否明显缩短（1.24）。
+3. **固定 Node 版本**（需所有者决策）：给本项目固定 Node 22，或按 Node 24 重编译 better-sqlite3，
+   摆脱对 WorkBuddy 托管 Node 路径的依赖。
+4. **真机验收补全**：Android 手机、蜂窝网、微信内。
+5. **稳定性复核**：在固定域名下复跑 20 次，确认余量是否可接受。
+6. **安装包与签名**（需证书决策）。
 
 扩展功能（多电脑切换、小程序）在以上核心项稳定后再评估。
 
@@ -198,13 +206,19 @@ npm run start:server             # 自动构建、绝对路径、端口占用有
 $env:NMRC_REGISTRATION_TOKEN="dev-local-token"; dotnet run --project apps/desktop
 ```
 
-固定入口（当前在用）：
+固定入口（当前在用，**已开机自启**）：
 
 ```bash
-cloudflared tunnel run nmrc-orangestar                              # 隧道：music.orangestar.asia → 127.0.0.1:8787
-npm run start:server -- --public-url https://music.orangestar.asia   # 后端：二维码指向固定域名
+# 已注册为计划任务（SYSTEM、系统启动时运行），一般无需手动执行：
+powershell -ExecutionPolicy Bypass -File scripts\autostart\register-tasks.ps1          # 注册/更新
+powershell -ExecutionPolicy Bypass -File scripts\autostart\register-tasks.ps1 -Remove  # 卸载
+
+# 手动临时启动（排查用）：
+cloudflared tunnel --config "%USERPROFILE%\.cloudflared\config.yml" --no-autoupdate run nmrc-orangestar
+npm run start:server -- --public-url https://music.orangestar.asia
 ```
 
-两者都是前台进程，任意一个停掉，固定域名会返回 502。
+隧道与后端由计划任务托管，日志在 `logs/tunnel.log`、`logs/server.log`；
+桌面客户端已勾选「开机自动启动」。
 完整步骤与踩坑记录见 [HANDOVER.md](HANDOVER.md)。
 调试约定：**系统音量不超过 2**。
