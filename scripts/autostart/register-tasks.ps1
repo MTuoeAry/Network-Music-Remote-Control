@@ -27,12 +27,15 @@ if (-not (Test-Path $logDir)) {
     New-Item -ItemType Directory -Path $logDir | Out-Null
 }
 
-# Node（跑启动器用，任意版本都行）：优先环境变量，其次本机固定安装，最后退回 PATH
+# Node（跑启动器用，任意版本都行）：优先环境变量，其次项目固定版本，最后退回本机安装 / PATH
 $node = $env:NMRC_NODE
 if (-not $node -or -not (Test-Path $node)) {
-    $candidate = 'H:\tools\node\node.exe'
-    if (Test-Path $candidate) {
-        $node = $candidate
+    $pinned = 'H:\tools\node22\node.exe'
+    $fallback = 'H:\tools\node\node.exe'
+    if (Test-Path $pinned) {
+        $node = $pinned
+    } elseif (Test-Path $fallback) {
+        $node = $fallback
     } else {
         $node = (Get-Command node -ErrorAction Stop).Source
     }
@@ -61,6 +64,7 @@ function Test-NodeSqlite([string]$exe) {
 
 $nodeCandidates = @()
 if ($env:NMRC_NODE) { $nodeCandidates += $env:NMRC_NODE }
+$nodeCandidates += 'H:\tools\node22\node.exe'
 $nodeCandidates += 'H:\tools\node\node.exe'
 $wbRoot = Join-Path $env:USERPROFILE '.workbuddy\binaries\node\versions'
 if (Test-Path $wbRoot) {
