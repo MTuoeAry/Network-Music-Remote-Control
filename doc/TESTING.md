@@ -966,11 +966,12 @@ Android 与非 iOS 环境不显示该提示（已由 `isIOS()` 判定）。
 
 | 项 | 结果 |
 | --- | --- |
-| 两个任务状态 | `Running`；后端由 Node 22 启动并通过健康检查，隧道注册 4 条连接 |
+| 两个任务状态 | `Running`；后端由固定 Node 22.23.5 启动并通过健康检查，隧道注册 4 条 http2 连接 |
 | 固定域名 | `/api/health` 200、首页 200 |
-| 强杀后端进程 | 约 3 秒后自动拉起（新 PID），任务保持 `Running` |
-| 强杀隧道进程 | 约 3 秒后自动拉起，域名恢复 200 |
+| 强杀后端进程 | 约 3–4 秒后自动拉起（新 PID），任务保持 `Running` |
+| 强杀隧道进程 | 约 3–4 秒后自动拉起，域名恢复 200 |
 | 桌面客户端 | 注册表已写入 `NmrcRemoteControl`，界面显示「已连接」 |
+| 固定 Node | `H:\tools\node22\node.exe`（v22.23.5，ABI 127），实测可打开 better-sqlite3 内存库并执行查询 |
 
 **踩坑（如实记录）**
 
@@ -978,22 +979,23 @@ Android 与非 iOS 环境不显示该提示（已由 `isIOS()` 判定）。
    `wscript`/`cmd` 作为任务动作同样被拦，因此启动器用 Node 写。
 2. 计划任务的「失败时重启」对手动启动的运行**不生效**（实测退出码 `0x1` 仍不重启），
    所以自愈改由启动器自己负责：子进程退出后按退避（2 s 起，上限 30 s）重新拉起。
-3. cloudflared 参数位置：`--config` / `--no-autoupdate` 属于 `tunnel` 命令，
-   必须写成 `tunnel --config … run <名字>`；写成 `tunnel run <名字> --config …`
+3. cloudflared 参数位置：`--config` / `--no-autoupdate` / `--protocol` 都属于 `tunnel` 命令，
+   必须写成 `tunnel --config … --protocol http2 run <名字>`；写成 `tunnel run <名字> --config …`
    会报 `accepts only one argument` 并直接退出（任务表现为 `0xFFFFFFFF`、无日志）。
-4. 本版本 cloudflared（2026.12.0）已无 `--protocol` 参数，传输协议自动协商；
-   预检建议 http2，偶发个别 QUIC 连接拨号超时（其余连接正常）。
+4. **必须强制 http2**：本网络 QUIC（UDP 7844）不稳定——预检报 `QUIC connection failed`，
+   连接反复重试，域名返回 Cloudflare **1033**。加 `--protocol http2` 后 4 条连接立即建立
+   （均为 `protocol=http2`），域名恢复 200。启动器默认已带该参数（可用 `NMRC_TUNNEL_PROTOCOL` 覆盖）。
 5. better-sqlite3 与 Node ABI 绑定：模块按 Node 22（ABI 127）编译，而 `H:\tools\node` 是
    Node 24（ABI 137），用错会直接启动失败。启动器实测「能否打开内存库并执行查询」来选 Node
    ——只 `require` 包名会假阳性（原生绑定在首次实例化时才加载）。
 6. PowerShell 5.1 读取无 BOM 的 UTF-8 脚本时，中文注释会吞掉引号导致解析错位；
-   `register-tasks.ps1` 以 UTF-8 BOM + CRLF 保存。
+   `register-tasks.ps1`、`install-node.ps1` 以 UTF-8 BOM + CRLF 保存。
 7. 启动器探测 Node 时，Node 的 stderr 在 `$ErrorActionPreference='Stop'` 下会被当成终止错误，需临时放宽。
 
-**待办**：服务端 Node 目前指向 WorkBuddy 管理的 Node 22 路径
-（`C:\Users\11372\.workbuddy\binaries\node\versions\22.23.4-6\node.exe`）。
-若该路径消失或模块被重编译，需重跑注册脚本（会重新探测）或用环境变量 `NMRC_NODE` 指定；
-长期方案是给本项目固定一个 Node 版本（或按所用 Node 重编译 better-sqlite3），待所有者决定。
+**服务端 Node 已固定**：`scripts/autostart/install-node.ps1` 从 nodejs.org 下载官方包、
+校验 SHA-256 后解压到 `H:\tools\node22`（v22.23.5，不装安装器、不改 PATH），版本记录在 `.nvmrc`。
+注册脚本优先使用该路径，任务参数里也显式带上 `--node`，因此不再依赖 WorkBuddy 托管的 Node 目录。
+换版本时改脚本里的 `$Version` / `$Sha256` 后重跑安装与注册脚本即可。
 
 ### 1.24 连接提速：入口预建 WebSocket
 
