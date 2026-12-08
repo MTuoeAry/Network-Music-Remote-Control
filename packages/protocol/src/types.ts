@@ -82,7 +82,14 @@ export interface PlaybackState {
   /** 桌面端生成该快照的 Unix 毫秒时间戳。 */
   updatedAt: number;
   /** 递增序号，用于移动端丢弃乱序到达的旧状态。 */
-  seq: number;}
+  seq: number;
+
+  /**
+   * 定时暂停的剩余秒数；未设定为 null。
+   * 由桌面端计算，计时也跑在桌面端，因此手机锁屏或断网仍然生效。
+   */
+  sleepTimerRemainingSec: number | null;
+}
 
 /** 可下发控制指令。仅允许这些值，服务端做白名单校验。 */
 export type CommandName =
@@ -92,7 +99,9 @@ export type CommandName =
   | 'next'
   | 'previous'
   | 'setVolume'
-  | 'toggleMute';
+  | 'toggleMute'
+  | 'setSleepTimer'
+  | 'cancelSleepTimer';
 
 /** 控制指令。 */
 export interface Command {
@@ -101,6 +110,8 @@ export interface Command {
   name: CommandName;
   /** setVolume 时必填，0-100 的整数。 */
   volume?: number;
+  /** setSleepTimer 时必填，1-180 分钟。 */
+  minutes?: number;
   /** 客户端发出指令的 Unix 毫秒时间戳，服务端用于拒绝过期指令（防重放）。 */
   issuedAt: number;
 }
@@ -458,6 +469,7 @@ export function idleState(seq: number, now: number): PlaybackState {
     capabilities: { ...NO_CAPABILITIES },
     updatedAt: now,
     seq,
+    sleepTimerRemainingSec: null,
   };
 }
 
@@ -470,6 +482,8 @@ export const COMMAND_NAMES: readonly CommandName[] = Object.freeze([
   'previous',
   'setVolume',
   'toggleMute',
+  'setSleepTimer',
+  'cancelSleepTimer',
 ]);
 
 /** 指令允许的最大时间漂移（毫秒）。超出即视为重放或时钟异常。 */

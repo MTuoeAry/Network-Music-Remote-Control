@@ -162,6 +162,7 @@
 | `capabilities` | 9 个键必须齐全且为布尔 |
 | `updatedAt` | 桌面端生成该快照的 Unix 毫秒 |
 | `seq` | 非负整数，递增 |
+| `sleepTimerRemainingSec` | 定时暂停剩余秒数；未设定为 `null`（旧客户端缺省按 `null` 处理） |
 
 ### 3.2 `command` 结构
 
@@ -177,6 +178,8 @@
 | `next` / `previous` | — | 切歌 |
 | `setVolume` | `volume` 0–100 整数 | 系统主音量；**仅此指令允许 volume 字段** |
 | `toggleMute` | — | 切换系统静音 |
+| `setSleepTimer` | `minutes` 1–180 整数 | 定时暂停；计时在桌面端，手机断网仍生效 |
+| `cancelSleepTimer` | — | 取消定时暂停 |
 
 > 移动端界面按当前状态下发 `pause` / `play`，不使用 `playPause`。
 > `playPause` 保留兼容，但延迟明显更高（见 TESTING 1.15）。

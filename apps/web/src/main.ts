@@ -129,8 +129,8 @@ function render(): void {
     case 'main':
       app.append(
         renderMain(client.getState(), {
-          onCommand: (name) => client.sendCommand(name),
-          onVolume: (value) => client.sendCommand('setVolume', value),
+          onCommand: (name, params) => client.sendCommand(name, params),
+          onVolume: (value) => client.sendCommand('setVolume', { volume: value }),
           onUnbind: () => client.unbind(),
           serverBase,
         }),
