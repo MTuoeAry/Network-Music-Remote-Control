@@ -219,7 +219,7 @@
                                             Style="{StaticResource ButtonPrimary}"
                                             Click="OnGenerateQrClick" />
                                     <Button x:Name="CopyLinkButton"
-                                            Content="复制链接"
+                                            Content="复制控制地址"
                                             Style="{StaticResource ButtonSecondary}"
                                             Margin="12,0,0,0"
                                             IsEnabled="False"
