@@ -5,6 +5,9 @@
 
 ## 当前状态
 
+> **开发已于 2026-12-08 按项目所有者要求暂停**。当前进度快照（功能矩阵、实测数据、
+> 阻塞项、恢复顺序）见 [PROGRESS.md](PROGRESS.md)；本文件保留里程碑与交接记录。
+
 - **第 1 阶段进行中**。工程已搭建并推送至私有仓库
   （`MTuoeAry/Network-Music-Remote-Control`，`main` 分支）：
   Monorepo 含 `packages/protocol`、`apps/server`、`apps/desktop`、`apps/web`。

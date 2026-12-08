@@ -22,6 +22,7 @@
   [开发指南](doc/DEVELOPMENT.md)、[部署指南](doc/DEPLOYMENT.md)。
 
 详见[测试记录](doc/TESTING.md)与[开发路线图](doc/ROADMAP.md)。
+当前进度的完整快照（功能矩阵、实测数据、阻塞项）见[doc/PROGRESS.md](doc/PROGRESS.md)。
 
 ## 目录结构
 
