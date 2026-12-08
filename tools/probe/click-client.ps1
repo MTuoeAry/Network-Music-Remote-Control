@@ -53,5 +53,18 @@ if ($target.TryGetCurrentPattern(
     exit 0
 }
 
+# TogglePattern for check boxes: only switch it on, never silently switch it off
+if ($target.TryGetCurrentPattern(
+        [System.Windows.Automation.TogglePattern]::Pattern, [ref]$pattern)) {
+    $state = $pattern.Current.ToggleState
+    if ($state -eq [System.Windows.Automation.ToggleState]::Off) {
+        $pattern.Toggle()
+        Write-Output "RESULT=TOGGLED_ON NAME=$ButtonName"
+    } else {
+        Write-Output "RESULT=ALREADY_ON NAME=$ButtonName"
+    }
+    exit 0
+}
+
 Write-Output "RESULT=NO_PATTERN NAME=$ButtonName"
 exit 1

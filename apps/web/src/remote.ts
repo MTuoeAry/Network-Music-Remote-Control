@@ -145,7 +145,7 @@ export class RemoteClient {
         ws.close();
       }, 10_000);
 
-      ws.onopen = () => {
+      const sendBind = () => {
         ws.send(
           JSON.stringify({
             type: 'mobile.bind',
@@ -155,6 +155,10 @@ export class RemoteClient {
           }),
         );
       };
+
+      // 预建连接可能已打开：立即发送，不等 onopen
+      if (ws.readyState === WebSocket.OPEN) sendBind();
+      else ws.onopen = sendBind;
 
       ws.onmessage = (event) => {
         const msg = this.parse(event.data);
@@ -220,7 +224,7 @@ export class RemoteClient {
     this.socket = ws;
     const bindingToken = token ?? loadBinding()?.token;
 
-    ws.onopen = () => {
+    const sendHello = () => {
       this.lastMessageAt = Date.now();
       if (bindingToken) {
         ws.send(
@@ -232,6 +236,10 @@ export class RemoteClient {
         );
       }
     };
+
+    // 预建连接可能在接管前就已打开：onopen 不会再触发，必须立即补发握手
+    if (ws.readyState === WebSocket.OPEN) sendHello();
+    else ws.onopen = sendHello;
 
     ws.onmessage = (event) => {
       this.lastMessageAt = Date.now();
@@ -397,8 +405,29 @@ export class RemoteClient {
   }
 
   private openSocket(): WebSocket {
+    const early = this.takeEarlySocket();
+    if (early) return early;
+
     const url = this.serverBase.replace(/^http/, 'ws') + '/ws';
     return new WebSocket(url, WS_SUBPROTOCOL);
+  }
+
+  /**
+   * 取走入口 HTML 预建的连接（见 index.html 的内联脚本）。
+   *
+   * 预连与页面加载并行，省掉「等主 bundle 就绪才开始握手」的时间。
+   * 只在连接仍可用（握手中或已打开）时返回；已关闭或出错则丢弃，按正常流程新建。
+   */
+  private takeEarlySocket(): WebSocket | null {
+    const w = window as unknown as { __nmrcEarlySocket?: WebSocket };
+    const early = w.__nmrcEarlySocket;
+    if (!early) return null;
+    delete w.__nmrcEarlySocket;
+
+    if (early.readyState === WebSocket.OPEN || early.readyState === WebSocket.CONNECTING) {
+      return early;
+    }
+    return null;
   }
 
   private scheduleReconnect(): void {

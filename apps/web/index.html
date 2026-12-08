@@ -11,6 +11,37 @@
   <meta name="apple-mobile-web-app-title" content="音乐遥控" />
   <meta name="description" content="用手机控制电脑上的音乐播放" />
   <title>音乐遥控器</title>
+  <script>
+    // 尽早建立 WebSocket：握手（DNS + TLS + 升级，跨网约 0.8 s）与页面其余资源的下载并行，
+    // 而不是等主 bundle 下载、解析完才开始。真正的协议逻辑仍在 main bundle 里，
+    // remote.ts 会接管这条连接（可能仍在握手中，也可能已经打开）。
+    // 只在「已有凭证」或「带一次性绑定码」时预连，避免未绑定时留下空闲连接。
+    (function () {
+      try {
+        var params = new URLSearchParams(location.search);
+        // 用 ?server= 覆盖源时不在这里预连，交给 remote.ts 按覆盖后的地址处理
+        if (params.has('server')) return;
+
+        var hasToken = false;
+        try {
+          hasToken = !!localStorage.getItem('nmrc.bindingToken');
+        } catch (e) {
+          /* 隐私模式下 localStorage 不可用 */
+        }
+        if (!hasToken) {
+          hasToken = /(?:^|;\s*)nmrc_binding=/.test(document.cookie || '');
+        }
+        if (!hasToken && !params.has('pair')) return;
+
+        window.__nmrcEarlySocket = new WebSocket(
+          location.origin.replace(/^http/, 'ws') + '/ws',
+          'nmrc.v1'
+        );
+      } catch (e) {
+        // 预连失败不影响主流程：remote.ts 会按正常流程自己再连
+      }
+    })();
+  </script>
   <link rel="manifest" href="/manifest.webmanifest" />
   <link rel="apple-touch-icon" href="/icon-180.png" />
   <link rel="icon" href="/icon.svg" type="image/svg+xml" />
