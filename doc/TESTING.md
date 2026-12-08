@@ -1053,7 +1053,11 @@ Android 与非 iOS 环境不显示该提示（已由 `isIOS()` 判定）。
 回归命令：根目录使用 Node 22 执行 `node tools/check-binding-recovery.mjs`。
 浏览器测试使用隔离内存库，不控制真实播放器或修改现有手机授权；输出见 `doc/evidence/binding-recovery-20261208.txt`。
 
-**尚待完成**：运行中实例更新曾被自动审批以 `blocked by policy` 拦截，等待所有者确认仅重启项目进程；
+**尚待完成**：所有者已明确允许仅重启项目后端与客户端，但自动审批仍以 `blocked by policy` 拦截，实际进程尚未改变。
+已提供 `scripts/apply-local-recovery-update.ps1` 供所有者手动执行：精确匹配本仓库的进程与路径，
+先备份客户端、验证复制后的 SHA-256，再重启服务端子进程并确认新版 manifest 禁缓存，最后启动客户端；
+复制或启动过程失败时恢复旧客户端。不会改动数据库、客户端配置、计划任务注册或隧道。
+脚本语法检查与 `-WhatIf` 实际预演通过；有副作用的更新尚未运行，不得记录为上线完成。
 iPhone 需从 Safari 已连接页面重新添加一次图标，再验证反复打开与飞行模式恢复。不能将 Edge 新容器验证写成 iPhone 安装验收。
 
 ## 状态汇总

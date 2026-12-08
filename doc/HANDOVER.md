@@ -8,6 +8,9 @@
 > 安装信息生成可撤销的个人启动入口，空存储新容器也能恢复原授权。
 > **旧主屏幕图标需从 Safari 已连接页面重新添加一次**；浏览器回归已过，iPhone 实机复验待配合。
 > 下文历史「5 分钟」「Safari/主屏幕各绑一次」以本更新及 TESTING 1.25 为准。
+> **实例更新尚待执行**：所有者已授权重启，自动审批仍拦截。手动以管理员运行
+> `powershell -NoProfile -ExecutionPolicy Bypass -File scripts\apply-local-recovery-update.ps1`；
+> 该脚本已通过语法检查和 `-WhatIf` 预演，未改数据库或授权。完成后再检查固定入口及新二维码。
 
 ---
 
