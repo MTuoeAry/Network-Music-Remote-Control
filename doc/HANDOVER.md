@@ -290,6 +290,7 @@ GIT_SSH_COMMAND="ssh -o BatchMode=yes" git push
 | `doc/项目补充要求.md` | 补充约束 |
 | `doc/ROADMAP.md` | 当前阶段、下一项任务、人工配合清单 |
 | `doc/TESTING.md` | **全部实测记录**（第 0 阶段探测 + 第 1 阶段端到端与稳定性） |
+| `doc/PROGRESS.md` | 进度快照：功能矩阵、实测数据、验收差距、阻塞项（交接优先看这个） |
 | `doc/ARCHITECTURE.md` | 架构、数据模型、关键流程、一致性规则 |
 | `doc/API.md` | HTTP 接口、WebSocket 协议、错误码、校验规则 |
 | `doc/DEVELOPMENT.md` | 环境、命令、调试、扩展播放器、改协议清单 |
