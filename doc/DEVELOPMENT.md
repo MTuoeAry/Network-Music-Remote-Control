@@ -46,6 +46,7 @@ tools/                   播放器探测、界面操作、截图
 
 | 命令 | 作用 |
 | --- | --- |
+| `npm run start:server` | **推荐的启动方式**：自动构建、绝对路径、明确报错 |
 | `npm run build` | 构建 protocol / server / web |
 | `npm run dev:server` | 后端 `--watch` 开发模式（需先 build protocol） |
 | `npm run dev:web` | Vite 开发服务器 |
@@ -57,14 +58,29 @@ tools/                   播放器探测、界面操作、截图
 启动后端（本机开发）：
 
 ```bash
-cd apps/server
-NMRC_PORT=8787 NMRC_HOST=127.0.0.1 \
-NMRC_DB_PATH=./data/dev.sqlite \
-NMRC_PUBLIC_BASE_URL=http://127.0.0.1:8787 \
-NMRC_REGISTRATION_TOKEN=dev-local-token \
-NMRC_WEB_ROOT=H:/Network-Music-Remote-Control/apps/web/dist \
-node dist/index.js
+npm run start:server
+# 指定端口
+npm run start:server -- --port 8899
+# 跨网内测：二维码里使用公网地址
+npm run start:server -- --public-url https://xxx.trycloudflare.com
+# 跳过构建（dist 已就绪时更快）
+npm run start:server -- --no-build
 ```
+
+启动器 `scripts/dev-server.mjs` 的作用与默认值：
+
+| 项 | 默认 | 说明 |
+| --- | --- | --- |
+| 端口 / 地址 | `8787` / `127.0.0.1` | `--port`、`--host` |
+| 二维码基址 | `http://127.0.0.1:8787` | `--public-url`，跨网必须改成公网地址 |
+| 注册令牌 | `dev-local-token` | `--token`；传空字符串可禁用注册 |
+| 数据库 | `apps/server/data/dev.sqlite` | `--db`，始终解析为绝对路径 |
+| 静态资源 | `apps/web/dist` | 自动同源托管 PWA |
+
+> **为什么不用手写环境变量**：`NMRC_WEB_ROOT=/path/My Project/...` 在路径含空格时会被
+> shell 拆开，表现为「启动后静默退出」；在 PowerShell 里 `VAR=值 node ...` 本身也不合法。
+> 启动器用程序设置环境变量与绝对路径，路径含空格也能直接跑，并会明确提示端口占用、
+> 缺少构建产物、依赖未安装等原因。
 
 启动客户端：
 

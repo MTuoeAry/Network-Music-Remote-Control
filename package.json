@@ -15,6 +15,7 @@
   "scripts": {
     "build": "npm run build --workspace=@nmrc/protocol && npm run build --workspace=@nmrc/server && npm run build --workspace=@nmrc/web",
     "dev:server": "npm run dev --workspace=@nmrc/server",
+    "start:server": "node scripts/dev-server.mjs",
     "dev:web": "npm run dev --workspace=@nmrc/web",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test": "npm run test --workspaces --if-present",
