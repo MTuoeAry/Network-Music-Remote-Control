@@ -319,6 +319,19 @@ public sealed class RelayClient : IAsyncDisposable
             result = new { commandId, ok, error, executedAt },
         });
 
+    /// <summary>
+    /// 上报指令本地耗时（诊断用）。
+    /// 只发耗时，不发时间戳，避免与手机/服务端时钟不一致时得到错误结论。
+    /// </summary>
+    public Task<bool> ReportCommandTimingAsync(string commandId, long execMs, long? changeMs)
+        => TrySendAsync(new
+        {
+            type = "desktop.command.timing",
+            commandId,
+            execMs,
+            changeMs,
+        });
+
     /// <summary>查询已绑定的移动端列表。</summary>
     public Task<bool> RequestBindingsAsync()
         => TrySendAsync(new { type = "desktop.bindings.list" });

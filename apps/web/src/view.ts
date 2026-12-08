@@ -55,7 +55,7 @@ function statusInfo(state: RemoteState): { text: string; key: string } {
 }
 
 export interface RenderHandlers {
-  onCommand: (name: 'playPause' | 'next' | 'previous' | 'toggleMute') => void;
+  onCommand: (name: 'play' | 'pause' | 'playPause' | 'next' | 'previous' | 'toggleMute') => void;
   onVolume: (value: number) => void;
   onUnbind: () => void;
   /**
@@ -169,7 +169,12 @@ export function renderMain(state: RemoteState, handlers: RenderHandlers): HTMLEl
   if (pendingName === 'playPause' || pendingName === 'play' || pendingName === 'pause') {
     playBtn.setAttribute('data-pending', 'true');
   }
-  playBtn.addEventListener('click', () => handlers.onCommand('playPause'));
+  // 明确下发目标状态，而不是「切换」：
+  // 切换键要等播放器内部处理媒体键，实测回写慢（650–1170ms）；
+  // 直接 play / pause 走 SMTC 精确接口，本地实测约 35ms。
+  playBtn.addEventListener('click', () =>
+    handlers.onCommand(playback?.status === 'playing' ? 'pause' : 'play'),
+  );
   controls.append(playBtn);
 
   // 下一首

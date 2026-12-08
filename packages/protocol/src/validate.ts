@@ -303,6 +303,18 @@ export function parseClientMessage(text: string): ValidationResult<ClientMessage
       return ok({ type, result: resultResult.value });
     }
 
+    case 'desktop.command.timing': {
+      const commandId = raw['commandId'];
+      const execMs = raw['execMs'];
+      const changeMs = raw['changeMs'];
+      if (!isNonEmptyBoundedString(commandId, 64)) return fail('timing.commandId 非法');
+      if (!isSafeInt(execMs) || execMs < 0 || execMs > 60_000) return fail('timing.execMs 非法');
+      if (changeMs !== null && (!isSafeInt(changeMs) || changeMs < 0 || changeMs > 60_000)) {
+        return fail('timing.changeMs 非法');
+      }
+      return ok({ type, commandId, execMs, changeMs: changeMs ?? null });
+    }
+
     case 'desktop.revoke': {
       const bindingId = raw['bindingId'];
       if (!isNonEmptyBoundedString(bindingId, 64)) return fail('bindingId 缺失、为空或超长');
@@ -453,6 +465,36 @@ export function parseServerMessage(text: string): ValidationResult<ServerMessage
       const resultResult = validateCommandResult(raw['result']);
       if (!resultResult.ok) return resultResult;
       return ok({ type, result: resultResult.value });
+    }
+
+    case 'command.timing': {
+      const rawTiming = raw['timing'];
+      if (!isRecord(rawTiming)) return fail('timing 必须为对象');
+
+      const { commandId, relayMs, resultMs, stateMs, execMs, changeMs } = rawTiming;
+      if (!isNonEmptyBoundedString(commandId, 64)) return fail('timing.commandId 非法');
+
+      const isDuration = (v: unknown): v is number =>
+        isSafeInt(v) && v >= 0 && v <= 60_000;
+      const isOptionalDuration = (v: unknown): v is number | null => v === null || isDuration(v);
+
+      if (!isDuration(relayMs)) return fail('timing.relayMs 非法');
+      if (!isDuration(resultMs)) return fail('timing.resultMs 非法');
+      if (!isOptionalDuration(stateMs)) return fail('timing.stateMs 非法');
+      if (!isOptionalDuration(execMs)) return fail('timing.execMs 非法');
+      if (!isOptionalDuration(changeMs)) return fail('timing.changeMs 非法');
+
+      return ok({
+        type,
+        timing: {
+          commandId,
+          relayMs,
+          resultMs,
+          stateMs: stateMs ?? null,
+          execMs: execMs ?? null,
+          changeMs: changeMs ?? null,
+        },
+      });
     }
 
     case 'presence.update': {
