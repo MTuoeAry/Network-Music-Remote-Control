@@ -69,6 +69,8 @@ function nodeCandidates() {
   if (args.node) list.push(args.node);
   if (process.env.NMRC_NODE) list.push(process.env.NMRC_NODE);
 
+  // 项目固定的 Node（scripts/autostart/install-node.ps1 安装），优先使用
+  list.push('H:\\tools\\node22\\node.exe');
   list.push('H:\\tools\\node\\node.exe');
 
   // 任务以 SYSTEM 运行时 USERPROFILE 指向 systemprofile，因此同时扫描各用户目录
