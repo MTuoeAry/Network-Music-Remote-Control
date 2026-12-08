@@ -230,15 +230,25 @@ function start(): void {
   }
 
   const code = readPairingCode();
-  if (code) {
-    void submitBind(code);
-    return;
-  }
 
+  // 已绑定优先。
+  // 二维码链接里的一次性绑定码 5 分钟就失效，用户复访旧链接时
+  // 若先处理 ?pair=，会被拦在「绑定凭证已过期」页面，而不是进入控制页。
+  // 已绑定就忽略并清掉它，让这个地址可以当作固定入口反复打开。
   if (client.isBound()) {
+    if (code) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('pair');
+      window.history.replaceState({}, '', url.toString());
+    }
     screen = 'loading';
     render();
     client.connect();
+    return;
+  }
+
+  if (code) {
+    void submitBind(code);
     return;
   }
 
