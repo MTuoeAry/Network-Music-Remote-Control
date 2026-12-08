@@ -63,9 +63,14 @@ npm run start:server -- --public-url https://xxx.trycloudflare.com
 ```
 
 **不要再用** `NMRC_WEB_ROOT=/path/... node dist/index.js` 这种写法：
-仓库路径含空格时会被 shell 拆开，表现为「启动后静默退出」；
-PowerShell 下 `VAR=值 node ...` 也不合法。启动器 `scripts/dev-server.mjs`
-用程序设置环境变量与绝对路径，并会明确提示端口占用、缺少产物、依赖未安装。
+仓库路径含空格时会被 shell 拆开；PowerShell 下 `VAR=值 node ...` 也不合法。
+启动器 `scripts/dev-server.mjs` 用程序设置环境变量与绝对路径，并会明确提示
+端口占用、缺少产物、依赖未安装。
+
+> 另外，后端入口自身曾有一个**路径含空格就静默退出**的缺陷：
+> 用 `import.meta.url.endsWith(argv[1])` 判断是否直接运行，而 URL 中空格是 `%20`，
+> 判断恒为 false，进程以 0 退出且无报错。已改为 `pathToFileURL` 比较，
+> 并在启动器加了健康检查兜底（详见 TESTING 1.11）。
 
 启动器参数与默认值：
 
@@ -252,6 +257,8 @@ cloudflared tunnel --url http://127.0.0.1:8787 --protocol http2 --no-autoupdate
 | 测试脚本不回应 `ping` | 服务端 25 s 心跳、50 s 未回 `pong` 即断开；长测必然断线，曾被误判为「隧道断连」。四个测试脚本已补 `pong` |
 | 暂停耗时三档离散（45/650/1170 ms） | 网易云约每 600 ms 才回写一次 SMTC 状态，属播放器限制；恢复播放方向约 1.57 s，暂停紧跟恢复时可达 2.6 s |
 | quick tunnel 不可用于验收 | 边缘节点在 LAX，RTT 300–400 ms；本轮 `/api/health` 3.26 s、WS 帧约 50 s 后丢失，并有 429 限流 |
+| 仓库路径含空格时后端静默退出（退出码 0、无报错） | 入口用 `import.meta.url.endsWith(argv[1])`，URL 中空格被编码成 `%20` 导致判断恒 false；改用 `pathToFileURL` 比较，启动器加 `/api/health` 就绪探测 |
+| PowerShell 下 `NMRC_PORT=… node …` 不生效 | 用 `npm run start:server -- --port …`，由启动器设置环境，避免 shell 语法差异 |
 | 隧道 QUIC 断连 | 加 `--protocol http2` |
 
 ---
