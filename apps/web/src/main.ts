@@ -21,7 +21,15 @@ import {
   renderOnboarding,
   renderRevoked,
 } from './view';
-import { isWeChatInApp, loadBinding, saveBinding } from './storage';
+import {
+  dismissA2hs,
+  isA2hsDismissed,
+  isIOS,
+  isStandalone,
+  isWeChatInApp,
+  loadBinding,
+  saveBinding,
+} from './storage';
 
 type Screen = 'onboarding' | 'bind' | 'loading' | 'main' | 'revoked';
 
@@ -52,6 +60,12 @@ let bindError: string | null = null;
 let bindBusy = false;
 let lastCoverId: string | null = null;
 
+/** iOS「添加到主屏幕」提示：只在 iOS Safari 且未安装、未被关闭时出现。 */
+let a2hsDismissed = isA2hsDismissed();
+function showA2hsHint(): boolean {
+  return isIOS() && !isStandalone() && !a2hsDismissed;
+}
+
 /** 上次渲染的内容签名。无变化时跳过重建，避免封面图片反复重建导致闪烁。 */
 let lastRenderKey = '';
 
@@ -62,6 +76,7 @@ function buildRenderKey(): string {
     bindError,
     bindBusy,
     armed: isUnbindArmed(),
+    a2hs: showA2hsHint(),
     link: state.link,
     online: state.deviceOnline,
     name: state.deviceName,
@@ -133,6 +148,12 @@ function render(): void {
           onVolume: (value) => client.sendCommand('setVolume', { volume: value }),
           onUnbind: () => client.unbind(),
           serverBase,
+          showA2hsHint: showA2hsHint(),
+          onDismissA2hs: () => {
+            dismissA2hs();
+            a2hsDismissed = true;
+            render();
+          },
         }),
       );
       return;

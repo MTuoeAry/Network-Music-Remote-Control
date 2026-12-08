@@ -77,6 +77,10 @@ export interface RenderHandlers {
    * 否则用 ?server= 跨源调试时封面会请求到当前页面所在源而 404。
    */
   serverBase: string;
+
+  /** 是否显示「添加到主屏幕」提示（iOS Safari 且非独立窗口，且用户未关闭）。 */
+  showA2hsHint: boolean;
+  onDismissA2hs: () => void;
 }
 
 /** 解绑确认是否已展开。跨重渲染保留，避免状态更新时被意外收起。 */
@@ -107,6 +111,20 @@ export function renderMain(state: RemoteState, handlers: RenderHandlers): HTMLEl
     h('span', { class: 'device' }, state.deviceName ?? ''),
   );
   root.append(statusbar);
+
+  // ---------- 添加到主屏幕提示（仅 iOS Safari，未关闭时显示） ----------
+  // iOS 的脚本存储有「7 天未访问即清理」策略，加到主屏幕的 PWA 不受影响，
+  // 因此提示一次，帮助用户把它变成固定入口。
+  if (handlers.showA2hsHint) {
+    const hint = h('div', { class: 'a2hs' });
+    hint.append(
+      h('span', { class: 'a2hs-text' }, '点「分享」→「添加到主屏幕」，以后点开即用'),
+    );
+    const dismiss = h('button', { class: 'a2hs-close', type: 'button', 'aria-label': '关闭提示' }, '×');
+    dismiss.addEventListener('click', handlers.onDismissA2hs);
+    hint.append(dismiss);
+    root.append(hint);
+  }
 
   const playback = state.playback;
   const caps = playback?.capabilities;
