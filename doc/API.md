@@ -9,7 +9,7 @@
 
 ## 1. HTTP 接口
 
-仅三个接口，无任何命令执行接口。
+HTTP 提供注册、媒体资源、授权恢复与客户端更新；不提供任意命令执行接口。
 
 ### 1.1 `GET /api/health`
 
@@ -64,6 +64,17 @@
 - `/assets/**` 长缓存；入口文件 `no-cache`
 
 ---
+
+### 1.5 桌面客户端更新
+
+`GET /api/desktop/update` 返回 `{ version, sha256, sizeBytes }`；
+`GET /api/desktop/update/download?version=0.1.3` 下载该版本单文件 exe。
+两者都要求 `Authorization: Bearer <deviceToken>` 与 `X-NMRC-Device-Id`，手机绑定令牌不能下载。
+
+- 更新根目录：`NMRC_DESKTOP_RELEASE_ROOT`，默认仓库下 `artifacts/desktop-release`。
+- `latest.json` 指向当前版本，`<version>.json` 与 `<version>/Nmrc.Desktop.exe` 保持不变；版本限定三段数字。
+- 未授权 401、尚无更新 404、非法下载版本 400、元数据与文件不一致 503；只接受 GET。
+- 响应禁缓存；下载不接收外部地址或任意文件路径。客户端验证长度、SHA-256 与 exe 版本后才安装。
 
 ## 2. WebSocket 连接
 
