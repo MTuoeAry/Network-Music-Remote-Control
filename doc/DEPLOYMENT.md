@@ -133,6 +133,77 @@ server {
 
 ---
 
+## 4.3 Cloudflare Named Tunnel（固定入口）
+
+适合「家里电脑没有公网 IP、也不想备案」的场景：入口域名固定，手机可以把它添加到主屏幕，
+不必每次重新扫码。
+
+**与临时隧道（`trycloudflare.com`）的区别**
+
+| 项 | 临时隧道 | Named Tunnel |
+| --- | --- | --- |
+| 域名 | 每次重启都变 | 固定，如 `music.example.com` |
+| 账号 | 不需要 | 需要 Cloudflare 账号 + 已托管域名 |
+| 稳定性 | 有 429 限流、无可用性保证 | 有 SLA 的正常隧道 |
+| 延迟 | 跨境边缘 | **同样跨境**，固定域名不降低延迟 |
+
+> 重要：固定域名解决的是「入口稳定」，不是「延迟」。1 秒余量仍取决于网络路径。
+
+**前提**
+
+1. 域名注册并审核通过；
+2. 域名添加到 Cloudflare，NS 已切换，面板显示 **Active**；
+3. 已执行 `cloudflared tunnel login` 并在浏览器中授权该 zone。
+
+**配置（一条命令）**
+
+```powershell
+# 登录：浏览器中选中你的域名并授权
+cloudflared tunnel login
+
+# 创建隧道 + 写配置 + 加 DNS
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\setup-named-tunnel.ps1 `
+  -Hostname music.example.com -TunnelName nmrc-orangestar -LocalPort 8787
+```
+
+脚本会：创建（或复用）隧道、备份并写入 `%USERPROFILE%\.cloudflared\config.yml`、
+执行 `tunnel route dns`。它**不会**安装系统服务，也**不会**自动启动隧道。
+
+**启动**
+
+```bash
+cloudflared tunnel run nmrc-orangestar
+npm run start:server -- --public-url https://music.example.com
+```
+
+开机自启（需要管理员权限，会写入 Windows 服务）：
+
+```powershell
+cloudflared service install
+```
+
+**切换到固定域名后必须做的事**
+
+1. 后端用新的 `--public-url` 启动（二维码里的地址才会变）；
+2. **手机需要重新扫一次码**：绑定令牌按「源」存在 localStorage，换域名等于换站点；
+3. 新域名下重新「添加到主屏幕」，之后即可作为固定入口；
+4. 旧隧道可保留一段时间做回滚。
+
+**验证**
+
+```bash
+curl -s https://music.example.com/api/health
+curl -s -o /dev/null -w "%{http_code}\n" https://music.example.com/
+```
+
+**安全**
+
+- `%USERPROFILE%\.cloudflared\cert.pem` 与 `<tunnel-id>.json` 是账号级凭据，**不得提交到仓库**；
+- 后端仍只监听 `127.0.0.1:8787`，公网只暴露 443；
+- 注册令牌与设备凭证不随隧道走，隧道只做传输层。
+
+---
+
 ## 5. systemd 服务
 
 `/etc/systemd/system/nmrc.service`：
