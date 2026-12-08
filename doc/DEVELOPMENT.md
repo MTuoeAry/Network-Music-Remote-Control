@@ -200,7 +200,7 @@ GIT_SSH_COMMAND="ssh -o BatchMode=yes" git push
 | --- | --- |
 | 注册返回 403 `REGISTRATION_DISABLED` | 服务端未设 `NMRC_REGISTRATION_TOKEN` |
 | 注册 401 | 客户端环境变量与服务端令牌不一致 |
-| 生成二维码后绑定提示过期 | 绑定码 5 分钟有效且一次性；重新生成 |
+| 绑定二维码不可用 | 当前码不按时间过期；使用一次或电脑重新生成后失效，请生成新码 |
 | 手机一直「正在重连」 | 反代未转发 `Upgrade`，或 `proxy_read_timeout` 小于 25 秒心跳 |
 | 长测约 50 秒后全部超时 | 客户端未回应 `ping`；服务端 50 秒无消息即断开（测试脚本已内置 pong） |
 | 手机状态不动，但电脑在播 | 检查是否刚重启过客户端；服务端需在重新握手时清空该设备状态缓存（已在 `hub.ts` 修复） |
@@ -251,3 +251,23 @@ Compress-Archive -Path artifacts/desktop-win-x64/* -DestinationPath artifacts/Nm
 - 区分「已实现 / 已验证 / 待验证 / 暂不支持」，不要用未验证的推断替代实测。
 - 播放器侧限制（如 SMTC 回写节奏）如实记录，不用提前返回状态去凑指标。
 - 长时间测试前先确认心跳、绑定码有效期与隧道稳定性。
+
+## 13. 客户端内更新与诊断（2026-12-08）
+
+修改 `apps/desktop/Nmrc.Desktop.csproj` 中的三段版本后运行 `npm run package:desktop:update`。
+生成 `artifacts/desktop-release/<version>/Nmrc.Desktop.exe`、版本元数据与 `latest.json`；已有版本不可覆盖。
+此命令只准备本机更新包，不推送远程或正式分发。常规 `package:desktop` 仍用于首次安装。
+
+客户端「设置 → 检查更新 → 安装并重启」通过已注册设备鉴权下载，校验后正常退出，由无窗口辅助进程原子替换。
+新版启动检查失败时恢复旧文件并重新打开；结果保存在 `%LOCALAPPDATA%\Nmrc\updates\last-result.json`。
+仅支持可写目录中的自包含单文件版；不会清理 `%APPDATA%\Nmrc\config.json` 或手机授权。
+设置页显示真实 exe 版本、最近连接与可复制诊断（不含令牌/绑定码），并提供正常退出与手动清理空白切换预览。
+
+本地 `Nmrc.Desktop.exe --exit` 使用同用户、同会话命名管道退出现有客户端；更新辅助模式 `--apply-update` 不创建主窗口。
+命名管道只支持 `exit/activate/version`，不接受任意命令。重复启动仅激活已有窗口。
+旧版首次升级仍可用 `scripts/apply-local-recovery-update.ps1 -DesktopOnly`，先从托盘退出不支持管道的旧版。
+只重载 SYSTEM 后端时使用 `scripts/restart-local-server.ps1`（管理员权限）；普通客户端更新不需要管理员。
+
+定向验证：`dotnet run --project tests/desktop` 检查替换、坏包拒绝、启动失败回滚和连接故障说明；
+先构建前端及该检查项目，再运行 `node tools/check-scanner.mjs` 验证相机资源释放、权限拒绝和真实二维码图片识别。
+运行浏览器检查前使用 Node 22，以匹配 SQLite 原生依赖。

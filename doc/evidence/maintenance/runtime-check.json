@@ -1,0 +1,20 @@
+{
+  "serverRestart": {
+    "message": "Updated server ready",
+    "success": true
+  },
+  "publicHasCurrentWeb": true,
+  "publicMetadata": {
+    "version": "0.1.3",
+    "sha256": "3368fb8339b015d55ab0e2fc3cb40a6a22e874491c26f70d915027f38f2b57ad",
+    "sizeBytes": 192477412
+  },
+  "installerResult": {
+    "Success": true,
+    "Version": "0.1.3",
+    "Message": "更新成功"
+  },
+  "runningFileVersion": "0.1.3.0",
+  "checkedAt": "2026-12-08T23:03:38.2672972+08:00",
+  "hashMatchesRelease": true
+}
