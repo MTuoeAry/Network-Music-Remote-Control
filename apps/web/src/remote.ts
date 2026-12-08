@@ -36,7 +36,13 @@ export interface PendingCommand {
 const COMMAND_CONFIRM_TIMEOUT_MS = 1500;
 
 /** 重连退避上限。 */
-const MAX_RECONNECT_DELAY_MS = 30_000;
+const MAX_RECONNECT_DELAY_MS = 10_000;
+
+/** 服务端每 25 秒发一次心跳；超过该时长没有任何消息即认为连接已死（半开）。 */
+const DEAD_SOCKET_MS = 45_000;
+
+/** 看门狗巡检间隔。 */
+const WATCHDOG_INTERVAL_MS = 5_000;
 
 export interface RemoteState {
   /** 连接状态。 */
@@ -63,6 +69,10 @@ export class RemoteClient {
   private reconnectTimer: number | null = null;
   private pendingTimer: number | null = null;
   private errorTimer: number | null = null;
+  private watchdogTimer: number | null = null;
+  private watchersInstalled = false;
+  /** 最近一次收到服务端消息的时间，用于识别半开连接。 */
+  private lastMessageAt = 0;
   private destroyed = false;
 
   private state: RemoteState = {
@@ -181,6 +191,16 @@ export class RemoteClient {
 
   /** 使用已保存的凭证建立会话。 */
   connect(): void {
+    this.installWatchers();
+
+    // 防止看门狗、online 事件与退避定时器同时触发，建立多条连接
+    if (
+      this.socket &&
+      (this.socket.readyState === WebSocket.OPEN || this.socket.readyState === WebSocket.CONNECTING)
+    ) {
+      return;
+    }
+
     const binding = loadBinding();
     if (!binding) {
       this.update({ link: 'idle', error: null });
@@ -198,6 +218,7 @@ export class RemoteClient {
     const bindingToken = token ?? loadBinding()?.token;
 
     ws.onopen = () => {
+      this.lastMessageAt = Date.now();
       if (bindingToken) {
         ws.send(
           JSON.stringify({
@@ -210,12 +231,14 @@ export class RemoteClient {
     };
 
     ws.onmessage = (event) => {
+      this.lastMessageAt = Date.now();
       const msg = this.parse(event.data);
       if (msg) this.handleMessage(msg);
     };
 
     ws.onerror = () => {
-      this.update({ link: 'offline', error: '连接异常' });
+      // 网络抖动很常见，不弹错误；交给 onclose 走重连流程
+      this.update({ link: 'reconnecting' });
     };
 
     ws.onclose = () => {
@@ -223,6 +246,11 @@ export class RemoteClient {
       this.socket = null;
       // 收到撤销通知后不再重连
       if (this.state.revoked) return;
+      // 主动解绑后本地已无凭证，回到引导页而不是反复重连
+      if (!this.isBound()) {
+        this.update({ link: 'idle' });
+        return;
+      }
       this.update({ link: 'reconnecting' });
       this.scheduleReconnect();
     };
@@ -306,7 +334,8 @@ export class RemoteClient {
 
     const sent = this.send({ type: 'mobile.command', command });
     if (!sent) {
-      this.setError('发送失败，请重试');
+      this.setError('连接已断开，正在重连…');
+      this.reconnectNow();
       return;
     }
 
@@ -375,6 +404,56 @@ export class RemoteClient {
     }, delay);
   }
 
+  /** 立即重连：跳过退避。用于网络恢复、页面回到前台、发送失败。 */
+  private reconnectNow(): void {
+    if (this.destroyed || this.state.revoked) return;
+    if (this.reconnectTimer !== null) {
+      window.clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    this.reconnectAttempt = 0;
+    this.connect();
+  }
+
+  /**
+   * 安装网络 / 可见性监听与看门狗。
+   *
+   * 手机切飞行模式再恢复时，WebSocket 往往不会立刻触发 close：
+   * 只靠 onclose 重连会让界面长时间停在「正在重连…」，用户只能刷新页面。
+   * 这里补三条兜底：系统 online 事件、页面回到前台、每 5 秒巡检。
+   */
+  private installWatchers(): void {
+    if (this.watchersInstalled) return;
+    this.watchersInstalled = true;
+
+    const kick = () => {
+      if (this.destroyed || this.state.revoked || !this.isBound()) return;
+      if (this.socket?.readyState === WebSocket.OPEN) return;
+      this.reconnectNow();
+    };
+
+    window.addEventListener('online', kick);
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) kick();
+    });
+
+    this.watchdogTimer = window.setInterval(() => {
+      if (this.destroyed || this.state.revoked || !this.isBound()) return;
+
+      // 半开连接：仍显示在线，但长时间收不到任何消息（连心跳也停了）
+      if (this.socket?.readyState === WebSocket.OPEN) {
+        if (this.lastMessageAt > 0 && Date.now() - this.lastMessageAt > DEAD_SOCKET_MS) {
+          this.socket.close();
+        }
+        return;
+      }
+
+      if (this.state.link !== 'online' && this.reconnectTimer === null) {
+        this.reconnectNow();
+      }
+    }, WATCHDOG_INTERVAL_MS);
+  }
+
   private parse(data: unknown): ServerMessage | null {
     if (typeof data !== 'string') return null;
     const result = parseServerMessage(data);
@@ -385,6 +464,7 @@ export class RemoteClient {
     this.destroyed = true;
     if (this.reconnectTimer !== null) window.clearTimeout(this.reconnectTimer);
     if (this.pendingTimer !== null) window.clearTimeout(this.pendingTimer);
+    if (this.watchdogTimer !== null) window.clearInterval(this.watchdogTimer);
     this.socket?.close();
     this.socket = null;
   }
