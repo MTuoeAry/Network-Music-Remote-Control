@@ -327,8 +327,8 @@ public partial class MainWindow : Window
         string detail = health.State switch
         {
             EntryHealthState.Healthy => "手机入口可访问，扫码或主屏幕图标都能打开",
-            EntryHealthState.Unreachable => $"最近一次检查未通过：{health.Detail ?? "原因未知"}。手机此时打不开，等电脑网络恢复后会自动连上。",
-            _ => health.Detail ?? "尚未检查",
+            EntryHealthState.Unreachable => "最近一次检查未通过：" + health.DescribeDetail(),
+            _ => health.DescribeDetail(),
         };
         EntryHealthText.ToolTip = detail;
         if (health.CheckedAt != default)
