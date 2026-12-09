@@ -37,6 +37,9 @@
           location.origin.replace(/^http/, 'ws') + '/ws',
           'nmrc.v1'
         );
+        // 记录创建时间：主 bundle 接管时若这条连接还没连上，
+        // 用它判断是否已经等太久（remote.ts 有握手超时）。
+        window.__nmrcEarlySocketAt = Date.now();
       } catch (e) {
         // 预连失败不影响主流程：remote.ts 会按正常流程自己再连
       }

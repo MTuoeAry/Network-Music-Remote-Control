@@ -214,7 +214,9 @@ export async function startServer(config: ServerConfig): Promise<StartedServer> 
     }
 
     if (req.method === 'GET' && path === '/api/health') {
-      sendJson(res, 200, { ok: true, time: Date.now() });
+      // publicBaseUrl 让桌面端能自己探测「手机入口」是否可达：
+      // 桌面端连的是 127.0.0.1，隧道断开时它仍显示已连接，用户看不出手机为什么打不开。
+      sendJson(res, 200, { ok: true, time: Date.now(), publicBaseUrl: config.publicBaseUrl });
       return;
     }
 

@@ -1,7 +1,14 @@
 # 项目交接文档
 
-> 面向接手开发的 AI / 工程师。**更新于 2026-12-08**（固定入口、开机自启、凭证耐久、连接提速均已落地）。
+> 面向接手开发的 AI / 工程师。**更新于 2026-12-09**（新增重启后入口不可达的定位与修复）。
 > 目标：看完本文即可独立继续开发与运维，无需重读全部历史对话。
+
+> **2026-12-09 修复「重启后手机打不开、点一次二维码才行」**：真实原因是开机后 Wi-Fi 处于受限连接、
+> 系统 DNS 不可用，cloudflared 连边缘地址都解析不了，反复失败近两小时（日志 17:43→19:38）；
+> 桌面端连的是 127.0.0.1 所以一直显示「已连接」，用户看不出问题在隧道。
+> 现已：启动器做 DNS 预检 + 按 `cloudflared_tunnel_ha_connections` 看门狗（90 秒无连接即重启）；
+> 移动端 5xx 回退外壳、握手 8 秒超时自动重建；桌面端服务状态页新增「手机入口」正常/不可达指示。
+> 验证与证据见 TESTING 1.28。**点二维码与该故障无因果关系**（只向本机申请一次性码）。
 
 > **2026-12-08 后续修复**：已复现并修复「新窗口连接导致旧窗口清空共用授权」。
 > 同一授权现允许多窗口共存；新二维码**不按时间过期**（仍一次性、换码作废旧码）。
@@ -215,7 +222,12 @@ powershell -ExecutionPolicy Bypass -File scripts\autostart\install-node.ps1
   原因：better-sqlite3 按 Node 22（ABI 127）编译，而 `H:\tools\node` 是 Node 24（ABI 137），用错直接启动失败。
   启动器会实测「能否打开内存库并执行查询」来选 Node——**只 `require` 包名会假阳性**。
 - 环境变量覆盖：`NMRC_NODE`、`NMRC_PUBLIC_URL`、`NMRC_PORT`、`NMRC_CLOUDFLARED`、
-  `NMRC_TUNNEL_NAME`、`NMRC_TUNNEL_CONFIG`、`NMRC_TUNNEL_PROTOCOL`。
+  `NMRC_TUNNEL_NAME`、`NMRC_TUNNEL_CONFIG`、`NMRC_TUNNEL_PROTOCOL`、`NMRC_TUNNEL_METRICS`、
+  `NMRC_TUNNEL_DNS_PROBE`（诊断用）。
+- **隧道健康判定**：启动器固定 `--metrics 127.0.0.1:20247`，每 15 秒读
+  `cloudflared_tunnel_ha_connections`；连续 90 秒为 0 就重启 cloudflared 并 `ipconfig /flushdns`。
+  启动前还会用 `dns.lookup('region1.v2.argotunnel.com')` 判断系统 DNS 是否可用，
+  不可用则退避等待（5→10→20→60 秒），避免开机时 Wi-Fi 受限导致的无意义重启。
 
 ### 3.8 手机绑定（含 iOS 两个容器）
 
@@ -450,6 +462,7 @@ GIT_SSH_COMMAND="ssh -o BatchMode=yes" git push
 
 | 现象 | 排查 |
 | --- | --- |
+| **手机打不开 / 只看到 1033 或空白页** | 先看客户端「服务状态」页的**手机入口**：显示「不可达」就是电脑侧网络或隧道问题，与手机、二维码无关。看 `logs/tunnel.log` 是否有「系统 DNS 暂不可用」或「隧道 90 秒没有边缘连接」；Wi-Fi 受限时等系统恢复即可，隧道会在 1 分钟内自动连上 |
 | 公网返回 **502** | 隧道在但后端没跑：看 `logs/server.log`、任务 `NMRC-Server` 状态、8787 是否监听 |
 | 公网返回 **1033** | 隧道没有活跃连接：看 `logs/tunnel.log`；确认用了 `--protocol http2` |
 | 域名连不上 / 超时 | 隧道没跑（任务 `NMRC-Tunnel`），或 Cloudflare 侧异常 |

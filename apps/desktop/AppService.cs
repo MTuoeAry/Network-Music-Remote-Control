@@ -40,6 +40,7 @@ public sealed class AppService : IAsyncDisposable
     private readonly ClientConfig _config;
     private readonly IPlayerAdapter _player;
     private RelayClient? _relay;
+    private EntryHealthMonitor? _entryHealth;
     private CancellationTokenSource? _cts;
     private Task? _runTask;
     private HttpClient? _http;
@@ -63,6 +64,13 @@ public sealed class AppService : IAsyncDisposable
 
     /// <summary>已绑定设备列表变化。</summary>
     public event EventHandler<IReadOnlyList<BoundClient>>? BindingsChanged;
+
+    /// <summary>手机入口（公网地址）健康状态变化。</summary>
+    public event EventHandler<EntryHealth>? EntryHealthChanged;
+
+    /// <summary>最近一次手机入口检查结果。</summary>
+    public EntryHealth CurrentEntryHealth =>
+        _entryHealth?.Current ?? new EntryHealth(EntryHealthState.Unknown, null, null, DateTimeOffset.MinValue);
 
     /// <summary>发生需要展示的错误。</summary>
     public event EventHandler<string>? ErrorOccurred;
@@ -111,7 +119,18 @@ public sealed class AppService : IAsyncDisposable
         _relay.FatalError += (_, message) => ErrorOccurred?.Invoke(this, $"连接被拒绝：{message}");
 
         _runTask = _relay.RunAsync(token);
+
+        // 手机入口健康检查：桌面端连的是本机，隧道断开时界面仍显示「已连接」，
+        // 用户看不出手机为什么打不开。这里额外探测公网地址，只做提示，不参与控制链路。
+        var localBase = new Uri(
+            _config.ServerUrl.Replace("ws://", "http://").Replace("wss://", "https://"));
+        _entryHealth = new EntryHealthMonitor(localBase, Log);
+        _entryHealth.Changed += (_, health) => EntryHealthChanged?.Invoke(this, health);
+        _entryHealth.Start();
     }
+
+    /// <summary>立即重新检查手机入口（用户打开状态页时调用）。</summary>
+    public void RefreshEntryHealth() => _entryHealth?.Refresh();
 
     /// <summary>
     /// 向服务端注册设备并保存长期凭证。
@@ -687,6 +706,9 @@ public sealed class AppService : IAsyncDisposable
 
         _player.StateChanged -= OnPlayerStateChanged;
         _cts?.Cancel();
+
+        _entryHealth?.Dispose();
+        _entryHealth = null;
 
         if (_relay is not null)
         {

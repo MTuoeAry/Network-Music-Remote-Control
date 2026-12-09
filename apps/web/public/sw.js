@@ -48,7 +48,7 @@ self.addEventListener('fetch', (event) => {
   // 只处理同源请求；?server= 跨源资源交给浏览器
   if (url.origin !== self.location.origin) return;
 
-  // 导航请求：网络优先，离线回退外壳
+  // 导航请求：网络优先，离线或入口异常时回退外壳
   if (request.mode === 'navigate') {
     event.respondWith(
       fetch(request)
@@ -56,6 +56,14 @@ self.addEventListener('fetch', (event) => {
           if (response.ok) {
             const copy = response.clone();
             void caches.open(CACHE).then((cache) => cache.put('/', copy));
+            return response;
+          }
+          // 隧道没连上时 Cloudflare 返回 1033（HTTP 530）或 502 的错误页。
+          // 直接展示会让用户以为「链接打不开」，也看不到应用自己的重试状态。
+          // 回退到已缓存的外壳，让应用显示「连不上中转服务，正在重试」，
+          // 隧道恢复后由 RemoteClient 自动重连，无需刷新或重新扫码。
+          if (response.status >= 500) {
+            return caches.match('/').then((cached) => cached ?? response);
           }
           return response;
         })

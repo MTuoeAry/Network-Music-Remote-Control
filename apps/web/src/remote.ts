@@ -41,6 +41,9 @@ const MAX_RECONNECT_DELAY_MS = 10_000;
 /** 服务端每 25 秒发一次心跳；超过该时长没有任何消息即认为连接已死（半开）。 */
 const DEAD_SOCKET_MS = 45_000;
 
+/** 握手超时：超过该时长仍停在 CONNECTING 就丢弃重建。 */
+const CONNECT_TIMEOUT_MS = 8_000;
+
 /** 看门狗巡检间隔。 */
 const WATCHDOG_INTERVAL_MS = 5_000;
 
@@ -65,6 +68,8 @@ type Listener = (state: RemoteState) => void;
 
 export class RemoteClient {
   private socket: WebSocket | null = null;
+  /** 当前 socket 的创建时间，用于判断握手是否卡死。 */
+  private socketCreatedAt = 0;
   private reconnectAttempt = 0;
   private reconnectTimer: number | null = null;
   private pendingTimer: number | null = null;
@@ -203,11 +208,16 @@ export class RemoteClient {
     if (!navigator.onLine) { this.update({ link: 'offline' }); return; }
 
     // 防止看门狗、online 事件与退避定时器同时触发，建立多条连接
-    if (
-      this.socket &&
-      (this.socket.readyState === WebSocket.OPEN || this.socket.readyState === WebSocket.CONNECTING)
-    ) {
-      return;
+    if (this.socket) {
+      if (this.socket.readyState === WebSocket.OPEN) return;
+
+      if (this.socket.readyState === WebSocket.CONNECTING) {
+        // 握手可能卡死（切网、入口不可达、系统挂起后常见），而且不会触发 close，
+        // 旧实现会一直在这里提前返回，所有重连都被挡掉，只能刷新页面。
+        // 超过超时时间就丢弃，继续走下面的新建流程。
+        if (Date.now() - this.socketCreatedAt < CONNECT_TIMEOUT_MS) return;
+        this.discardSocket();
+      }
     }
 
     const binding = loadBinding();
@@ -216,14 +226,33 @@ export class RemoteClient {
       return;
     }
 
-    this.update({ link: 'connecting', deviceName: binding.deviceName, revoked: false });
+    // 重连期间保持「正在重试」的提示，不要退回看起来像卡住的「正在连接…」
+    this.update({
+      link: this.state.link === 'reconnecting' ? 'reconnecting' : 'connecting',
+      deviceName: binding.deviceName,
+      revoked: false,
+    });
     const ws = this.openSocket();
     this.adoptSocket(ws, binding.token);
+  }
+
+  /** 丢弃当前连接（不触发 onclose 的重连调度，由调用方决定下一步）。 */
+  private discardSocket(): void {
+    const socket = this.socket;
+    this.socket = null;
+    this.socketCreatedAt = 0;
+    if (!socket) return;
+    try {
+      socket.close();
+    } catch {
+      // 关闭失败不影响后续重建
+    }
   }
 
   /** 接管一条连接进入正常会话（握手 + 事件绑定）。 */
   private adoptSocket(ws: WebSocket, token?: string, authenticated = false): void {
     this.socket = ws;
+    this.socketCreatedAt = Date.now();
     const bindingToken = token ?? loadBinding()?.token;
 
     const sendHello = () => {
@@ -434,13 +463,23 @@ export class RemoteClient {
    * 只在连接仍可用（握手中或已打开）时返回；已关闭或出错则丢弃，按正常流程新建。
    */
   private takeEarlySocket(): WebSocket | null {
-    const w = window as unknown as { __nmrcEarlySocket?: WebSocket };
+    const w = window as unknown as { __nmrcEarlySocket?: WebSocket; __nmrcEarlySocketAt?: number };
     const early = w.__nmrcEarlySocket;
     if (!early) return null;
     delete w.__nmrcEarlySocket;
 
-    if (early.readyState === WebSocket.OPEN || early.readyState === WebSocket.CONNECTING) {
-      return early;
+    if (early.readyState === WebSocket.OPEN) return early;
+
+    if (early.readyState === WebSocket.CONNECTING) {
+      // 入口脚本可能在页面加载很久之前就建了连接；太久没连上就别再等它
+      const createdAt = w.__nmrcEarlySocketAt ?? Date.now();
+      if (Date.now() - createdAt <= CONNECT_TIMEOUT_MS) return early;
+      try {
+        early.close();
+      } catch {
+        // 忽略
+      }
+      return null;
     }
     return null;
   }
@@ -503,6 +542,16 @@ export class RemoteClient {
       if (this.socket?.readyState === WebSocket.OPEN) {
         if (this.lastMessageAt > 0 && Date.now() - this.lastMessageAt > DEAD_SOCKET_MS) {
           this.socket.close();
+        }
+        return;
+      }
+
+      // 握手卡死：不会触发 close，必须主动丢弃并重建
+      if (this.socket?.readyState === WebSocket.CONNECTING) {
+        if (Date.now() - this.socketCreatedAt > CONNECT_TIMEOUT_MS) {
+          this.discardSocket();
+          this.update({ link: 'reconnecting' });
+          this.scheduleReconnect();
         }
         return;
       }

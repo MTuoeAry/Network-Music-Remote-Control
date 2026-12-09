@@ -61,6 +61,7 @@ public partial class MainWindow : Window
         _service.PairOfferReceived += OnPairOfferReceived;
         _service.BindingsChanged += OnBindingsChanged;
         _service.ErrorOccurred += OnErrorOccurred;
+        _service.EntryHealthChanged += OnEntryHealthChanged;
 
         _expiryTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _expiryTimer.Tick += OnExpiryTick;
@@ -78,6 +79,7 @@ public partial class MainWindow : Window
         RefreshDiagnostic();
         ApplySnapshot(_service.LatestSnapshot);
         ApplyConnection(_service.ConnectionState);
+        ApplyEntryHealth(_service.CurrentEntryHealth);
     }
 
     private void OnClosed(object? sender, EventArgs e)
@@ -88,6 +90,7 @@ public partial class MainWindow : Window
         _service.PairOfferReceived -= OnPairOfferReceived;
         _service.BindingsChanged -= OnBindingsChanged;
         _service.ErrorOccurred -= OnErrorOccurred;
+        _service.EntryHealthChanged -= OnEntryHealthChanged;
         _updater.Dispose();
     }
 
@@ -109,6 +112,7 @@ public partial class MainWindow : Window
             _service.RefreshBindings();
         }
         if (NavSettings.IsChecked == true && IsLoaded) RefreshDiagnostic();
+        if (NavStatus.IsChecked == true && IsLoaded) _service.RefreshEntryHealth();
     }
 
     // -------------------------------------------------------------------------
@@ -297,6 +301,43 @@ public partial class MainWindow : Window
         });
 
     // -------------------------------------------------------------------------
+    // 手机入口健康
+    // -------------------------------------------------------------------------
+
+    private void OnEntryHealthChanged(object? sender, EntryHealth health)
+        => Dispatcher.Invoke(() => ApplyEntryHealth(health));
+
+    /// <summary>
+    /// 展示「手机入口」是否可达。
+    /// 桌面端连本机，隧道断了这里仍显示已连接；这一行是用户判断
+    /// 「是手机/二维码的问题，还是电脑网络的问题」的唯一依据。
+    /// </summary>
+    private void ApplyEntryHealth(EntryHealth health)
+    {
+        if (EntryHealthText is null) return;
+
+        EntryHealthText.Text = health.Describe();
+        EntryHealthText.Foreground = health.State switch
+        {
+            EntryHealthState.Healthy => (Brush)FindResource("BrushOnline"),
+            EntryHealthState.Unreachable => (Brush)FindResource("BrushError"),
+            _ => (Brush)FindResource("BrushTextSecondary"),
+        };
+
+        string detail = health.State switch
+        {
+            EntryHealthState.Healthy => "手机入口可访问，扫码或主屏幕图标都能打开",
+            EntryHealthState.Unreachable => $"最近一次检查未通过：{health.Detail ?? "原因未知"}。手机此时打不开，等电脑网络恢复后会自动连上。",
+            _ => health.Detail ?? "尚未检查",
+        };
+        EntryHealthText.ToolTip = detail;
+        if (health.CheckedAt != default)
+        {
+            EntryHealthText.ToolTip += $"\n检查时间：{health.CheckedAt:HH:mm:ss}";
+        }
+    }
+
+    // -------------------------------------------------------------------------
     // 绑定二维码
     // -------------------------------------------------------------------------
 
@@ -475,11 +516,13 @@ public partial class MainWindow : Window
     private void RefreshDiagnostic()
     {
         VersionText.Text = $"当前版本 {DesktopVersion.Current}";
+        var entry = _service.CurrentEntryHealth;
         DiagnosticText.Text =
             $"客户端版本：{DesktopVersion.Current}\n" +
             $"连接状态：{ConnText.Text}\n" +
             $"最近成功连接：{_service.LastConnectedAt?.ToString("MM-dd HH:mm:ss") ?? "尚未连接"}\n" +
             $"连接说明：{_service.ConnectionIssue ?? "未检测到连接故障"}\n" +
+            $"手机入口：{entry.Describe()}（{entry.Detail ?? "未检测到异常"}）\n" +
             $"服务器：{new Uri(_config.ServerUrl).GetLeftPart(UriPartial.Authority)}\n" +
             $"系统：{Environment.OSVersion.VersionString}\n" +
             $"进程会话：{Process.GetCurrentProcess().SessionId}";
