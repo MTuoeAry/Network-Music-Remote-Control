@@ -139,19 +139,23 @@
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="Auto" />
+                                    <RowDefinition Height="Auto" />
                                 </Grid.RowDefinitions>
 
                                 <TextBlock Grid.Row="0" Grid.Column="0" Text="网络连接" Style="{StaticResource TextCaption}" />
                                 <TextBlock x:Name="StatusNetwork" Grid.Row="0" Grid.Column="1" Text="—" Style="{StaticResource TextBody}" />
 
-                                <TextBlock Grid.Row="1" Grid.Column="0" Text="播放器" Style="{StaticResource TextCaption}" Margin="0,8,0,0" />
-                                <TextBlock x:Name="StatusPlayer" Grid.Row="1" Grid.Column="1" Text="—" Style="{StaticResource TextBody}" Margin="0,8,0,0" />
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="手机入口" Style="{StaticResource TextCaption}" Margin="0,8,0,0" />
+                                <TextBlock x:Name="EntryHealthText" Grid.Row="1" Grid.Column="1" Text="—" Style="{StaticResource TextBody}" Margin="0,8,0,0" TextWrapping="Wrap" />
 
-                                <TextBlock Grid.Row="2" Grid.Column="0" Text="播放状态" Style="{StaticResource TextCaption}" Margin="0,8,0,0" />
-                                <TextBlock x:Name="StatusPlayback" Grid.Row="2" Grid.Column="1" Text="—" Style="{StaticResource TextBody}" Margin="0,8,0,0" />
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="播放器" Style="{StaticResource TextCaption}" Margin="0,8,0,0" />
+                                <TextBlock x:Name="StatusPlayer" Grid.Row="2" Grid.Column="1" Text="—" Style="{StaticResource TextBody}" Margin="0,8,0,0" />
 
-                                <TextBlock Grid.Row="3" Grid.Column="0" Text="系统音量" Style="{StaticResource TextCaption}" Margin="0,8,0,0" />
-                                <TextBlock x:Name="StatusVolume" Grid.Row="3" Grid.Column="1" Text="—" Style="{StaticResource TextBody}" Margin="0,8,0,0" />
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="播放状态" Style="{StaticResource TextCaption}" Margin="0,8,0,0" />
+                                <TextBlock x:Name="StatusPlayback" Grid.Row="3" Grid.Column="1" Text="—" Style="{StaticResource TextBody}" Margin="0,8,0,0" />
+
+                                <TextBlock Grid.Row="4" Grid.Column="0" Text="系统音量" Style="{StaticResource TextCaption}" Margin="0,8,0,0" />
+                                <TextBlock x:Name="StatusVolume" Grid.Row="4" Grid.Column="1" Text="—" Style="{StaticResource TextBody}" Margin="0,8,0,0" />
                             </Grid>
                             <TextBlock x:Name="ConnectionHintText" Style="{StaticResource TextCaption}" TextWrapping="Wrap" Margin="0,12,0,0" Visibility="Collapsed" />
                         </StackPanel>
