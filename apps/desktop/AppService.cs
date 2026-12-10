@@ -39,12 +39,16 @@ public sealed class AppService : IAsyncDisposable
 {
     private readonly ClientConfig _config;
     private readonly IPlayerAdapter _player;
+    private readonly string _stateDirectory;
     private RelayClient? _relay;
     private EntryHealthMonitor? _entryHealth;
     private CancellationTokenSource? _cts;
     private Task? _runTask;
     private HttpClient? _http;
     private bool _disposed;
+    private readonly SemaphoreSlim _bindingsGate = new(1, 1);
+    private TaskCompletionSource<IReadOnlyList<BoundClient>>? _bindingsReply;
+    private bool _bindingsQueryUncertain;
 
     /// <summary>最近一次状态快照，用于界面展示与重连后补发。</summary>
     public PlaybackSnapshot? LatestSnapshot { get; private set; }
@@ -75,10 +79,11 @@ public sealed class AppService : IAsyncDisposable
     /// <summary>发生需要展示的错误。</summary>
     public event EventHandler<string>? ErrorOccurred;
 
-    public AppService(ClientConfig config, IPlayerAdapter player)
+    public AppService(ClientConfig config, IPlayerAdapter player, string? stateDirectory = null)
     {
         _config = config;
         _player = player;
+        _stateDirectory = Path.GetFullPath(stateDirectory ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Nmrc"));
     }
 
     /// <summary>启动服务：注册设备（如未注册）、连接后端、监听播放器。</summary>
@@ -114,7 +119,12 @@ public sealed class AppService : IAsyncDisposable
             DesktopVersion.Current);
 
         _relay.MessageReceived += OnRelayMessageAsync;
-        _relay.StateChanged += (_, state) => ConnectionChanged?.Invoke(this, state);
+        _relay.StateChanged += (_, state) =>
+        {
+            if (state == ConnectionState.Connected) _bindingsQueryUncertain = false;
+            else _bindingsReply?.TrySetException(new IOException("连接已变化，请重新刷新授权列表。"));
+            ConnectionChanged?.Invoke(this, state);
+        };
         _relay.PairOfferReceived += (_, offer) => PairOfferReceived?.Invoke(this, offer);
         _relay.FatalError += (_, message) => ErrorOccurred?.Invoke(this, $"连接被拒绝：{message}");
 
@@ -275,10 +285,7 @@ public sealed class AppService : IAsyncDisposable
     private CancellationTokenSource? _sleepTimerCts;
 
     /// <summary>定时暂停的截止时间落盘位置，客户端重启后据此恢复。</summary>
-    private static string SleepTimerPath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-        "Nmrc",
-        "sleep-timer.txt");
+    private string SleepTimerPath => Path.Combine(_stateDirectory, "sleep-timer.txt");
 
     private void SetSleepTimer(int minutes)
     {
@@ -638,22 +645,47 @@ public sealed class AppService : IAsyncDisposable
         if (_relay is null) return;
         await _relay.RequestPairingAsync();
         // 生成二维码后刷新列表（新绑定可能已产生）
-        await _relay.RequestBindingsAsync();
+        await GetBindingsAsync();
     }
 
     /// <summary>撤销某个移动端授权。</summary>
     public async Task RevokeAsync(string bindingId)
     {
         if (_relay is null) return;
-        await _relay.RevokeBindingAsync(bindingId);
+        if (!await _relay.RevokeBindingAsync(bindingId)) throw new IOException("撤销请求未发送，请检查客户端连接。");
         // 撤销后刷新列表以反映最新状态
-        await _relay.RequestBindingsAsync();
+        var confirmed = await GetBindingsAsync();
+        if (confirmed.Any(b => b.BindingId == bindingId)) throw new IOException("服务器尚未确认撤销，请刷新授权列表后重试。");
     }
 
     /// <summary>刷新已绑定设备列表。</summary>
-    public void RefreshBindings()
+    public async void RefreshBindings()
     {
-        _relay?.RequestBindingsAsync();
+        try { await GetBindingsAsync(); }
+        catch (Exception ex) { Log($"Bindings refresh failed: {ex.Message}"); }
+    }
+
+    /// <summary>串行查询并等待服务器真实列表；清理前及撤销后都用它确认，不靠本地删行。</summary>
+    public async Task<IReadOnlyList<BoundClient>> GetBindingsAsync()
+    {
+        if (_disposed || _relay is null || _relay.State != ConnectionState.Connected)
+            throw new IOException("客户端未连接，暂时无法读取手机授权。");
+        await _bindingsGate.WaitAsync();
+        var completion = new TaskCompletionSource<IReadOnlyList<BoundClient>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        try
+        {
+            if (_disposed) throw new IOException("客户端正在退出。");
+            if (_bindingsQueryUncertain) throw new IOException("上次查询仍在等待服务器响应，请稍后刷新或等待重新连接。");
+            _bindingsReply = completion;
+            if (!await _relay.RequestBindingsAsync()) throw new IOException("授权列表查询未发送，请检查连接。");
+            try { return await completion.Task.WaitAsync(TimeSpan.FromSeconds(5)); }
+            catch (TimeoutException) { _bindingsQueryUncertain = true; throw; }
+        }
+        finally
+        {
+            if (ReferenceEquals(_bindingsReply, completion)) _bindingsReply = null;
+            _bindingsGate.Release();
+        }
     }
 
     /// <summary>读取当前封面，供界面展示。封面不可用时返回 null。</summary>
@@ -676,7 +708,7 @@ public sealed class AppService : IAsyncDisposable
     {
         if (!root.TryGetProperty("bindings", out var arr) || arr.ValueKind != JsonValueKind.Array)
         {
-            BindingsChanged?.Invoke(this, Array.Empty<BoundClient>());
+            _bindingsReply?.TrySetException(new InvalidDataException("服务器返回的授权列表格式异常，请稍后重试。"));
             return;
         }
 
@@ -696,6 +728,9 @@ public sealed class AppService : IAsyncDisposable
             list.Add(new BoundClient(bindingId, clientName, connected, boundAt, lastSeenAt));
         }
 
+        // 查询超时后不发送下一条，先吸收旧回复，避免把它误当成新的清理确认。
+        _bindingsQueryUncertain = false;
+        _bindingsReply?.TrySetResult(list);
         BindingsChanged?.Invoke(this, list);
     }
 
@@ -703,6 +738,7 @@ public sealed class AppService : IAsyncDisposable
     {
         if (_disposed) return;
         _disposed = true;
+        _bindingsReply?.TrySetException(new IOException("客户端正在退出。"));
 
         _player.StateChanged -= OnPlayerStateChanged;
         _cts?.Cancel();

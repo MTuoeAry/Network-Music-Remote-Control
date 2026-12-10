@@ -237,7 +237,13 @@
                     <!-- 已绑定设备 -->
                     <Border Style="{StaticResource Card}" Margin="0,16,0,0">
                         <StackPanel>
-                            <TextBlock Text="已绑定的手机" Style="{StaticResource TextLabel}" />
+                            <TextBlock x:Name="BindingsHeadingText" Text="手机授权" Style="{StaticResource TextLabel}" />
+                            <TextBlock Text="重复打开无需再次扫码。旧的授权入口可以单独撤销。" Style="{StaticResource TextCaption}" Margin="0,8,0,0" TextWrapping="Wrap" />
+                            <WrapPanel Margin="0,12,0,0">
+                                <Button x:Name="RefreshBindingsButton" Content="刷新列表" Style="{StaticResource ButtonSecondary}" Click="OnRefreshBindingsClick" />
+                                <Button x:Name="CleanupBindingsButton" Content="清理旧授权" Style="{StaticResource ButtonSecondary}" Click="OnCleanupBindingsClick" Margin="12,0,0,0" Visibility="Collapsed" />
+                            </WrapPanel>
+                            <TextBlock x:Name="BindingsNoticeText" Style="{StaticResource TextCaption}" Margin="0,8,0,0" TextWrapping="Wrap" />
                             <TextBlock x:Name="BindingsEmptyText"
                                        Text="还没有绑定任何手机。生成二维码后用手机扫码即可绑定。"
                                        Style="{StaticResource TextBody}"
