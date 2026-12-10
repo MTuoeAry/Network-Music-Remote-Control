@@ -1,0 +1,17 @@
+PASS: first registration and subsequent saves keep a valid identity backup
+PASS: damaged config recovers the original identity and repairs primary
+PASS: missing primary and incomplete config never bypass identity recovery
+PASS: invalid server addresses and identity replacement cannot overwrite valid config
+PASS: unreadable or doubly damaged configuration stops instead of registering again
+PASS: interrupted first registration restores the already persisted device identity
+PASS: unknown or registered backup identities cannot be replaced by an unregistered config
+PASS: metadata has a short deadline while downloads retain a separate budget
+PASS: stalled response body times out and its partial package is removed
+PASS: cancel after response headers removes partial file and retry succeeds
+PASS: updater disposal cancels the response stream without replacing the application
+PASS: cleanup reclaims completed/old jobs and preserves active, fresh, unknown and outside files
+PASS: backup cleanup retains the newest rollback copy and unrelated files
+PASS: verified update replaces target
+PASS: corrupt package cannot replace original
+PASS: startup failure rolls back original
+PASS: dropped connection reports server troubleshooting guidance

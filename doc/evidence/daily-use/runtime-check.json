@@ -1,0 +1,17 @@
+{
+  "DesktopVersion": "0.1.6.0",
+  "PublicWebCurrent": true,
+  "LocalHealth": 200,
+  "ConfigBackupExists": true,
+  "PublicWorkerCurrent": true,
+  "PublicHealth": 200,
+  "CheckedAt": "2026-12-10T15:41:51.5889517+08:00",
+  "UpdateResult": {
+    "Success": true,
+    "Version": "0.1.6",
+    "Message": "更新成功"
+  },
+  "ExeHashMatchesRelease": true,
+  "IdentityPreserved": true,
+  "CFreeMB": 525.0
+}

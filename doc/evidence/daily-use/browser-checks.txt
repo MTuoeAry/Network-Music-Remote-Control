@@ -1,0 +1,16 @@
+PASS: real state updates preserve controls, cover and keyboard focus
+PASS: pending command keeps playback icon until desktop state confirms
+PASS: install-hint dismissal and unbind confirmation survive local updates
+PASS: native range drag continues across desktop updates and sends once on release
+PASS: timer-only snapshots update the same countdown node
+PASS: capabilities and offline state update in place and disable all playback controls
+PASS: reconnect updates cover selectively and revocation replaces the control page
+PASS: cancel before camera permission resolves releases acquired tracks
+PASS: denied camera permission gives image/manual alternatives without layout overflow
+PASS: foreign QR URL cannot authorize or navigate
+PASS: actual QR image decoder binds and persists authorization
+PASS: 两个窗口同时打开仍保留授权
+PASS: localStorage 清空后由 Cookie 恢复
+PASS: 无 Cookie / 无本地存储的新容器从主屏幕入口恢复原授权
+PASS: 撤销覆盖全部窗口，旧主屏幕入口无法恢复已撤销授权
+PASS: 首次扫码不重复握手，自动保存个人入口

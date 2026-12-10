@@ -271,3 +271,19 @@ Compress-Archive -Path artifacts/desktop-win-x64/* -DestinationPath artifacts/Nm
 定向验证：`dotnet run --project tests/desktop` 检查替换、坏包拒绝、启动失败回滚和连接故障说明；
 先构建前端及该检查项目，再运行 `node tools/check-scanner.mjs` 验证相机资源释放、权限拒绝和真实二维码图片识别。
 运行浏览器检查前使用 Node 22，以匹配 SQLite 原生依赖。
+
+### 13.1 0.1.6 日常维护补充
+
+- 配置：`ClientConfig.Load()` 校验必需字段、WebSocket 地址和完整设备身份；已有主配置时建立有效备份。
+  主文件损坏/丢失优先恢复已注册备份；不能确认身份时明确停止，不静默重新注册。
+  保存先写同目录临时文件并刷盘，再原子替换；首次注册先写已注册备份，避免中断后使用旧未注册配置。
+  手动重置身份须明确备份并处理主配置及 `.bak` 两份，**仅删除主文件会恢复原身份**。
+- 更新：检查最多 15 秒，下载总计 10 分钟、连续 30 秒无数据则超时；检查/下载可取消，安装交接后不可取消。
+  启动后和检查更新时回收已完成或超过一天的识别工作目录；活动任务持排他锁，未知文件与外部/链接路径保留。
+  新安装器成功确认启动后保留本次 `.previous-<GUID>`，回收更旧的识别副本。
+  **旧 0.1.5 辅助程序执行首次迁移仍用旧规则**，当次工作目录等超过一天再回收，旧回滚副本等下次新安装器成功后归并。
+- PWA：已有活动 Service Worker 的导航，2 秒先显示可用缓存，8 秒中止挂起请求；无缓存则显示明确重试页。
+  从未安装 SW 的真正首次访问不能由它接管。缓存外壳只保存 HTML 与其入口 JS/CSS，不保存 API/manifest/播放状态。
+  控制页 `createMainView().update()` 原位同步，倒计时以桌面端真实剩余值刷新，不自行推算播放状态。
+- 新增检查：`node tools/check-shell-timeout.mjs`、`node tools/check-partial-render.mjs`；后者需要已构建的后端/前端。
+  `dotnet run --project tests/desktop` 现含配置恢复与更新取消/清理检查，全部在独立临时目录与本地测试服务执行。

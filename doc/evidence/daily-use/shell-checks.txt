@@ -1,0 +1,11 @@
+PASS: install caches HTML and its main JS/CSS before activation
+PASS: hung navigation shows cached shell in 2100ms and preserves personal URL
+PASS: late network response refreshes cache after cached shell is already displayed
+PASS: missing entry asset cannot replace a usable cached shell
+PASS: incomplete worker upgrade preserves the active shell cache
+PASS: response with headers but stalled body falls back and is aborted at hard timeout
+PASS: healthy navigation immediately uses fresh HTML
+PASS: gzip navigation renders and caches decoded HTML without stale encoding headers
+PASS: API/manifest never enter caches; navigation URLs are not cache keys
+PASS: no cached shell gives a clear retry page after 8062ms without clearing saved authorization
+PASS: retry loads recovered network and preserves personal URL
