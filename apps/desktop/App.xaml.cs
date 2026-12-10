@@ -54,21 +54,19 @@ public partial class App : WpfApplication
             return;
         }
 
-        _config = ClientConfig.Load();
-        var adapter = new SmtcPlayerAdapter();
-        _service = new AppService(_config, adapter);
-
-        _service.ErrorOccurred += (_, message) =>
-            Dispatcher.Invoke(() => _tray?.ShowNotification("音乐遥控器", message));
-
         try
         {
+            _config = ClientConfig.Load();
+            var adapter = new SmtcPlayerAdapter();
+            _service = new AppService(_config, adapter);
+            _service.ErrorOccurred += (_, message) =>
+                Dispatcher.Invoke(() => _tray?.ShowNotification("音乐遥控器", message));
             await _service.StartAsync();
         }
         catch (Exception ex)
         {
             MessageBox.Show(
-                $"启动失败：{ex.Message}\n\n请检查网络连接与服务器地址配置。",
+                $"启动失败：{ex.Message}",
                 "音乐遥控器",
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
@@ -78,6 +76,7 @@ public partial class App : WpfApplication
 
         var window = new MainWindow(_config, _service);
         _tray = new TrayIcon(window, _service, ExitAsync);
+        if (_config.RecoveryNotice is not null) _tray.ShowNotification("配置恢复", _config.RecoveryNotice);
 
         MainWindow = window;
         window.Show();
@@ -98,6 +97,7 @@ public partial class App : WpfApplication
     {
         if (_exiting) return;
         _exiting = true;
+        if (MainWindow is Nmrc.Desktop.MainWindow window) window.CancelPendingUpdate();
         // 在第一个 await 之前移除托盘与菜单，避免异步 OnExit 提前结束而漏清理。
         _tray?.Dispose();
         _localControl?.Dispose();

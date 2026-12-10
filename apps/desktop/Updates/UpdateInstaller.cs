@@ -20,6 +20,8 @@ public static class UpdateInstaller
     {
         UpdateJob? job = null;
         string? validatedTarget = null;
+        string? directory = null;
+        FileStream? active = null;
         try
         {
             string fullJobPath = Path.GetFullPath(jobPath);
@@ -31,6 +33,13 @@ public static class UpdateInstaller
             if (!Path.IsPathFullyQualified(job.TargetPath) || !string.Equals(Path.GetFileName(target), "Nmrc.Desktop.exe", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("更新目标无效");
             validatedTarget = target;
+            directory = Path.GetDirectoryName(fullJobPath)!;
+            // 下载端刚交接时可能仍持锁一瞬间；新进程等待同一工作目录的排他租约。
+            for (int i = 0; active is null; i++)
+            {
+                try { active = File.Open(Path.Combine(directory, "active.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+                catch (IOException) when (i < 20) { await Task.Delay(100); }
+            }
             try
             {
                 using var old = Process.GetProcessById(job.OldProcessId);
@@ -64,6 +73,19 @@ public static class UpdateInstaller
                 catch (Exception) { /* 结果已落盘，下次打开可查看 */ }
             }
         }
+        finally
+        {
+            if (directory is not null && active is not null)
+            {
+                try
+                {
+                    File.WriteAllText(Path.Combine(directory, "completed.json"), "{}");
+                    File.Delete(Path.Combine(directory, "payload.exe"));
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+            active?.Dispose();
+        }
     }
 
     public static async Task ReplaceAsync(string target, string payload, string expectedHash, Func<Task> launchAndVerify)
@@ -82,6 +104,7 @@ public static class UpdateInstaller
             File.Replace(incoming, target, backup);
             replaced = true;
             await launchAndVerify();
+            UpdateCleanup.CleanupBackups(target, backup);
         }
         catch
         {

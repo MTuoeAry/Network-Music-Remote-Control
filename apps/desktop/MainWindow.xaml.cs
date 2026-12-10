@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
@@ -46,7 +47,9 @@ public partial class MainWindow : Window
     private readonly ClientUpdater _updater;
     private DesktopRelease? _availableRelease;
     private bool _updateBusy;
+    private CancellationTokenSource? _updateCancellation;
     private DateTime _updateResultWrittenAt;
+    private bool _loadingSettings = true;
 
     public MainWindow(ClientConfig config, AppService service)
     {
@@ -80,6 +83,7 @@ public partial class MainWindow : Window
         ApplySnapshot(_service.LatestSnapshot);
         ApplyConnection(_service.ConnectionState);
         ApplyEntryHealth(_service.CurrentEntryHealth);
+        _loadingSettings = false;
     }
 
     private void OnClosed(object? sender, EventArgs e)
@@ -91,7 +95,7 @@ public partial class MainWindow : Window
         _service.BindingsChanged -= OnBindingsChanged;
         _service.ErrorOccurred -= OnErrorOccurred;
         _service.EntryHealthChanged -= OnEntryHealthChanged;
-        _updater.Dispose();
+        CancelPendingUpdate();
     }
 
     // -------------------------------------------------------------------------
@@ -494,9 +498,22 @@ public partial class MainWindow : Window
 
     private void OnAutoStartChanged(object sender, RoutedEventArgs e)
     {
-        _config.AutoStart = AutoStartCheck.IsChecked == true;
-        _config.Save();
-        AutoStartManager.Apply(_config.AutoStart);
+        if (_loadingSettings) return;
+        bool previous = _config.AutoStart;
+        try
+        {
+            _config.AutoStart = AutoStartCheck.IsChecked == true;
+            _config.Save();
+            AutoStartManager.Apply(_config.AutoStart);
+        }
+        catch (Exception ex)
+        {
+            _config.AutoStart = previous;
+            _loadingSettings = true;
+            AutoStartCheck.IsChecked = previous;
+            _loadingSettings = false;
+            MessageBox.Show($"开机启动设置未完成：{ex.Message}", "设置", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     private void OnSaveServerClick(object sender, RoutedEventArgs e)
@@ -508,9 +525,19 @@ public partial class MainWindow : Window
             return;
         }
 
-        _config.ServerUrl = url;
-        _config.Save();
-        MessageBox.Show("已保存，重启客户端后生效。", "设置", MessageBoxButton.OK, MessageBoxImage.Information);
+        string previous = _config.ServerUrl;
+        try
+        {
+            ClientConfig.ValidateServerUrl(url);
+            _config.ServerUrl = url;
+            _config.Save();
+            MessageBox.Show("已保存，重启客户端后生效。", "设置", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            _config.ServerUrl = previous;
+            MessageBox.Show($"服务器地址未保存：{ex.Message}", "设置", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
     }
 
     private void RefreshDiagnostic()
@@ -519,6 +546,7 @@ public partial class MainWindow : Window
         var entry = _service.CurrentEntryHealth;
         DiagnosticText.Text =
             $"客户端版本：{DesktopVersion.Current}\n" +
+            $"电脑配置：{_config.RecoveryNotice ?? "正常，已具备恢复备份"}\n" +
             $"连接状态：{ConnText.Text}\n" +
             $"最近成功连接：{_service.LastConnectedAt?.ToString("MM-dd HH:mm:ss") ?? "尚未连接"}\n" +
             $"连接说明：{_service.ConnectionIssue ?? "未检测到连接故障"}\n" +
@@ -545,45 +573,103 @@ public partial class MainWindow : Window
     private async void OnCheckUpdateClick(object sender, RoutedEventArgs e)
     {
         if (_updateBusy) return;
+        using var cancellation = new CancellationTokenSource();
+        _updateCancellation = cancellation;
         _updateBusy = true;
         CheckUpdateButton.IsEnabled = false;
+        CheckUpdateButton.Content = "检查更新";
+        CancelUpdateButton.Content = "取消检查";
+        CancelUpdateButton.IsEnabled = true;
+        CancelUpdateButton.Visibility = Visibility.Visible;
         InstallUpdateButton.Visibility = Visibility.Collapsed;
+        _availableRelease = null;
         UpdateStatusText.Text = "正在检查更新…";
         try
         {
-            _availableRelease = await _updater.CheckAsync();
+            _availableRelease = await _updater.CheckAsync(cancellation.Token);
             if (_availableRelease is null) UpdateStatusText.Text = "更新包暂未提供，当前版本可继续使用。";
             else if (Version.Parse(_availableRelease.Version) <= Version.Parse(DesktopVersion.Current)) UpdateStatusText.Text = "当前已是最新版本。";
             else
             {
                 UpdateStatusText.Text = $"发现新版本 {_availableRelease.Version}（{_availableRelease.SizeBytes / 1024 / 1024} MB）。安装后会自动重新打开，保留已有手机授权。";
+                InstallUpdateButton.Content = "安装并重启";
                 InstallUpdateButton.Visibility = Visibility.Visible;
             }
         }
-        catch (Exception ex) { UpdateStatusText.Text = $"检查未完成：{DescribeUpdateFailure(ex)}"; }
-        finally { _updateBusy = false; CheckUpdateButton.IsEnabled = true; }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        { UpdateStatusText.Text = "已取消检查，当前版本可继续使用。"; }
+        catch (Exception ex)
+        {
+            UpdateStatusText.Text = $"检查未完成：{DescribeUpdateFailure(ex)}";
+            CheckUpdateButton.Content = "重试检查";
+        }
+        finally
+        {
+            _updateCancellation = null;
+            _updateBusy = false;
+            CheckUpdateButton.IsEnabled = true;
+            CancelUpdateButton.Visibility = Visibility.Collapsed;
+        }
     }
 
     private async void OnInstallUpdateClick(object sender, RoutedEventArgs e)
     {
         if (_updateBusy || _availableRelease is null) return;
+        using var cancellation = new CancellationTokenSource();
+        _updateCancellation = cancellation;
         _updateBusy = true;
         CheckUpdateButton.IsEnabled = false;
         InstallUpdateButton.IsEnabled = false;
+        CancelUpdateButton.Content = "取消下载";
+        CancelUpdateButton.IsEnabled = true;
+        CancelUpdateButton.Visibility = Visibility.Visible;
         try
         {
-            var progress = new Progress<int>(percent => UpdateStatusText.Text = $"正在下载更新 {percent}%…");
-            await _updater.PrepareAndLaunchAsync(_availableRelease, progress);
-            UpdateStatusText.Text = "更新包已校验，正在正常退出并安装…";
+            var progress = new Progress<int>(percent =>
+            {
+                if (_updateCancellation == cancellation && !cancellation.IsCancellationRequested && CancelUpdateButton.IsEnabled)
+                    UpdateStatusText.Text = $"正在下载更新 {percent}%…";
+            });
+            await _updater.PrepareAndLaunchAsync(_availableRelease, progress, cancellation.Token, () =>
+            {
+                CancelUpdateButton.IsEnabled = false;
+                UpdateStatusText.Text = "更新包已校验，正在正常退出并安装…";
+            });
             await ((App)System.Windows.Application.Current).ExitAsync();
+        }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            UpdateStatusText.Text = "下载已取消，当前版本可继续使用。可以重新下载。";
+            InstallUpdateButton.Content = "重新下载并安装";
         }
         catch (Exception ex)
         {
             UpdateStatusText.Text = $"更新未完成，当前版本未替换：{DescribeUpdateFailure(ex)}";
+            InstallUpdateButton.Content = "重试下载并安装";
+        }
+        finally
+        {
+            _updateCancellation = null;
             _updateBusy = false;
             CheckUpdateButton.IsEnabled = true;
             InstallUpdateButton.IsEnabled = true;
+            CancelUpdateButton.Visibility = Visibility.Collapsed;
         }
+    }
+
+    private void OnCancelUpdateClick(object sender, RoutedEventArgs e)
+    {
+        if (!CancelUpdateButton.IsEnabled) return;
+        CancelUpdateButton.IsEnabled = false;
+        _updateCancellation?.Cancel();
+        UpdateStatusText.Text = "正在取消…";
+    }
+
+    /// <summary>正常退出时同时取消下载，防止关客户端期间又启动安装辅助进程。</summary>
+    public void CancelPendingUpdate()
+    {
+        _updateCancellation?.Cancel();
+        _updater.Dispose();
     }
 
     private void OnCopyDiagnosticsClick(object sender, RoutedEventArgs e)
@@ -598,7 +684,7 @@ public partial class MainWindow : Window
 
     private static string DescribeUpdateFailure(Exception error) => error switch
     {
-        System.Net.Http.HttpRequestException or TaskCanceledException => "暂时无法连接更新服务，请检查网络或稍后重试。",
+        System.Net.Http.HttpRequestException or OperationCanceledException => "更新服务长时间未响应或网络已中断，请检查网络后点击重试。",
         JsonException => "更新服务返回信息异常，请稍后重试。",
         UnauthorizedAccessException => "安装目录没有写入权限，请将客户端放在当前用户可写的目录后再更新。",
         InvalidDataException => error.Message,

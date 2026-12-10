@@ -22,6 +22,8 @@ byte[] updated = { 8, 7, 6, 5, 4 };
 var hash = Convert.ToHexString(SHA256.HashData(updated));
 try
 {
+    ConfigChecks.Run(directory);
+    await UpdateUsabilityChecks.RunAsync();
     await File.WriteAllBytesAsync(target, original);
     await File.WriteAllBytesAsync(payload, updated);
     await UpdateInstaller.ReplaceAsync(target, payload, hash, () => Task.CompletedTask);
