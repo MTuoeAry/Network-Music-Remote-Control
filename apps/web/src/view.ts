@@ -78,270 +78,221 @@ export interface RenderHandlers {
    */
   serverBase: string;
 
-  /** 是否显示「添加到主屏幕」提示（iOS Safari 且非独立窗口，且用户未关闭）。 */
-  showA2hsHint: boolean;
   onDismissA2hs: () => void;
 }
 
-/** 解绑确认是否已展开。跨重渲染保留，避免状态更新时被意外收起。 */
-let unbindArmed = false;
-
-/** 供入口在重渲染前去重判断，避免无变化时重建 DOM（封面会因此闪烁）。 */
-export function isUnbindArmed(): boolean {
-  return unbindArmed;
+/**
+ * 主控制页只创建一次节点，状态更新时就地修改。
+ * 拖动音量时保留用户正在编辑的值；播放数据仍只取自桌面端快照。
+ */
+export interface MainView {
+  element: HTMLElement;
+  update: (state: RemoteState, showA2hsHint: boolean) => void;
+  dispose: () => void;
 }
 
-/**
- * 渲染主控制界面。
- * 控件是否可用、是否显示，全部由 capabilities 与连接状态决定。
- */
-export function renderMain(state: RemoteState, handlers: RenderHandlers): HTMLElement {
+export function createMainView(handlers: RenderHandlers): MainView {
   const root = h('div', { class: 'screen' });
-  root.append(h('div', { class: 'ambient' }));
-
-  // ---------- 状态条 ----------
-  const info = statusInfo(state);
-  const statusbar = h('div', {
-    class: 'statusbar',
-    'data-state': info.key,
-  });
-  statusbar.append(
-    h('span', { class: 'dot' }),
-    h('span', {}, info.text),
-    h('span', { class: 'device' }, state.deviceName ?? ''),
-  );
-  root.append(statusbar);
-
-  // ---------- 添加到主屏幕提示（仅 iOS Safari，未关闭时显示） ----------
-  // 绑定后的安装信息携带可撤销的个人入口，避免依赖 Safari 与主屏幕共享存储。
-  if (handlers.showA2hsHint) {
-    const hint = h('div', { class: 'a2hs' });
-    hint.append(
-      h('span', { class: 'a2hs-text' }, '点「分享」→「添加到主屏幕」，保存此手机专用入口，以后点开即用'),
-    );
-    const dismiss = h('button', { class: 'a2hs-close', type: 'button', 'aria-label': '关闭提示' }, '×');
-    dismiss.addEventListener('click', handlers.onDismissA2hs);
-    hint.append(dismiss);
-    root.append(hint);
-  }
-
-  const playback = state.playback;
-  const caps = playback?.capabilities;
-  const controllable = state.link === 'online' && state.deviceOnline;
-
-  // ---------- 封面 ----------
+  const statusText = h('span');
+  const deviceText = h('span', { class: 'device' });
+  const statusbar = h('div', { class: 'statusbar' }, h('span', { class: 'dot' }), statusText, deviceText);
+  const hint = h('div', { class: 'a2hs' }, h('span', { class: 'a2hs-text' },
+    '点「分享」→「添加到主屏幕」，保存此手机专用入口，以后点开即用'));
+  const dismiss = h('button', { class: 'a2hs-close', type: 'button', 'aria-label': '关闭提示' }, '×');
+  dismiss.addEventListener('click', handlers.onDismissA2hs);
+  hint.append(dismiss);
   const cover = h('div', { class: 'cover-wrap' });
-  const hasCover = Boolean(playback?.track?.coverId) && caps?.cover === true;
-  if (hasCover && playback?.track?.coverId) {
-    const img = h('img', {
-      alt: '歌曲封面',
-      loading: 'eager',
-      src: `${handlers.serverBase}/api/cover/${encodeURIComponent(playback.track.coverId)}`,
-    });
-    img.addEventListener('error', () => {
-      cover.replaceChildren(h('span', { class: 'placeholder', html: ICON_MUSIC }));
-    });
-    cover.append(img);
-  } else {
-    cover.setAttribute('data-empty', 'true');
-    cover.append(h('span', { class: 'placeholder', html: ICON_MUSIC }));
-  }
-  root.append(cover);
-
-  // ---------- 曲目信息 ----------
-  const track = h('div', { class: 'track' });
-  const hasTrack = Boolean(playback?.track?.title);
-  if (hasTrack && playback?.track) {
-    track.append(h('div', { class: 'title' }, playback.track.title));
-    // 歌手缺失时显示提示，不留空
-    track.append(
-      h('div', { class: 'artist' }, playback.track.artist || '未知歌手'),
-    );
-    // 专辑仅在有能力且非空时显示，不以假数据占位
-    if (caps?.album && playback.track.album) {
-      track.append(h('div', { class: 'player' }, playback.track.album));
-    }
-  } else {
-    track.append(h('div', { class: 'title' }, '未在播放'));
-    track.append(h('div', { class: 'artist' }, '在电脑上开始播放音乐'));
-  }
-
-  // 播放器名
-  if (playback?.player?.name) {
-    track.append(h('div', { class: 'player' }, playback.player.name));
-  }
-  root.append(track);
-
-  // ---------- 主控区 ----------
+  const title = h('div', { class: 'title' });
+  const artist = h('div', { class: 'artist' });
+  const album = h('div', { class: 'player' });
+  const player = h('div', { class: 'player' });
+  const track = h('div', { class: 'track' }, title, artist);
   const controls = h('div', { class: 'controls' });
-  const pendingName = state.pending?.name ?? null;
-
-  // 上一首：能力不支持则不渲染
-  if (caps?.previous !== false) {
-    const prev = h('button', {
-      class: 'ctrl',
-      'aria-label': '上一首',
-      html: ICON_PREV,
-    });
-    prev.disabled = !controllable || !caps?.previous;
-    if (pendingName === 'previous') prev.setAttribute('data-pending', 'true');
-    prev.addEventListener('click', () => handlers.onCommand('previous'));
-    controls.append(prev);
-  }
-
-  // 播放 / 暂停：始终渲染（核心功能）
-  const isPlaying = playback?.status === 'playing';
-  const playBtn = h('button', {
-    class: 'ctrl ctrl-primary',
-    'aria-label': isPlaying ? '暂停' : '播放',
-    html: isPlaying ? ICON_PAUSE : ICON_PLAY,
+  const previous = h('button', { class: 'ctrl', 'aria-label': '上一首', html: ICON_PREV });
+  const play = h('button', { class: 'ctrl ctrl-primary', 'aria-label': '播放', html: ICON_PLAY });
+  const next = h('button', { class: 'ctrl', 'aria-label': '下一首', html: ICON_NEXT });
+  controls.append(play);
+  const mute = h('button', { class: 'mute', 'aria-label': '静音', html: ICON_VOLUME });
+  const slider = h('input', { type: 'range', min: '0', max: '100', step: '1', 'aria-label': '音量' });
+  const value = h('span', { class: 'value' });
+  const volume = h('div', { class: 'volume' }, mute, h('div', { class: 'slider' }, slider), value);
+  const timer = h('div', { class: 'timer' });
+  const timerLabel = h('span', { class: 'timer-label' }, '定时暂停');
+  const timerRemaining = h('span', { class: 'timer-remain' });
+  const timerCancel = h('button', { class: 'chip', type: 'button' }, '取消');
+  const timerChoices = [15, 30, 60].map((minutes) => {
+    const button = h('button', { class: 'chip', type: 'button' }, `${minutes} 分`);
+    button.addEventListener('click', () => handlers.onCommand('setSleepTimer', { minutes }));
+    return button;
   });
-  playBtn.disabled = !controllable || caps?.playPause === false;
-  if (pendingName === 'playPause' || pendingName === 'play' || pendingName === 'pause') {
-    playBtn.setAttribute('data-pending', 'true');
-  }
-  // 明确下发目标状态，而不是「切换」：
-  // 切换键要等播放器内部处理媒体键，实测回写慢（650–1170ms）；
-  // 直接 play / pause 走 SMTC 精确接口，本地实测约 35ms。
-  playBtn.addEventListener('click', () =>
-    handlers.onCommand(playback?.status === 'playing' ? 'pause' : 'play'),
-  );
-  controls.append(playBtn);
+  timerCancel.addEventListener('click', () => handlers.onCommand('cancelSleepTimer'));
+  const footer = h('div', { class: 'footer' });
+  const toast = h('div', { class: 'toast', role: 'status' });
+  root.append(h('div', { class: 'ambient' }), statusbar, cover, track, controls, volume,
+    h('div', { class: 'volume-note' }, 'Windows 系统音量'), timer, footer, toast);
 
-  // 下一首
-  if (caps?.next !== false) {
-    const next = h('button', {
-      class: 'ctrl',
-      'aria-label': '下一首',
-      html: ICON_NEXT,
-    });
-    next.disabled = !controllable || !caps?.next;
-    if (pendingName === 'next') next.setAttribute('data-pending', 'true');
-    next.addEventListener('click', () => handlers.onCommand('next'));
-    controls.append(next);
-  }
+  let current: RemoteState;
+  let disposed = false;
+  let editingVolume = false;
+  let releaseTimer: number | null = null;
+  let coverKey: string | null = null;
+  let playing = false;
+  let muted = false;
+  let activeTimer: boolean | null = null;
 
-  root.append(controls);
-
-  // 播放进度条：能力检测为 false 时不渲染（网易云实测不支持）
-  // 播放模式按钮：同理不渲染
-  // 不使用假数据占位。
-
-  // ---------- 音量 ----------
-  const volume = h('div', { class: 'volume' });
-  const muted = playback?.muted ?? false;
-
-  const muteBtn = h('button', {
-    class: 'mute',
-    'aria-label': muted ? '取消静音' : '静音',
-    html: muted ? ICON_MUTED : ICON_VOLUME,
+  const text = (node: HTMLElement, content: string) => {
+    if (node.textContent !== content) node.textContent = content;
+  };
+  const pending = (node: HTMLElement, active: boolean) => {
+    if (active) node.setAttribute('data-pending', 'true');
+    else node.removeAttribute('data-pending');
+  };
+  const controllable = () => current.link === 'online' && current.deviceOnline && !current.revoked;
+  const updateVolume = () => {
+    slider.disabled = !controllable();
+    if (slider.disabled) editingVolume = false;
+    const pendingVolume = current.pending?.name === 'setVolume' ? current.pending.volume : undefined;
+    pending(slider, pendingVolume !== undefined);
+    if (!editingVolume) {
+      slider.value = String(pendingVolume ?? current.playback?.volume ?? 0);
+      text(value, slider.value);
+    }
+  };
+  const finishEditing = () => {
+    editingVolume = false;
+    if (!disposed) updateVolume();
+  };
+  slider.addEventListener('pointerdown', () => {
+    if (releaseTimer !== null) window.clearTimeout(releaseTimer);
+    if (!slider.disabled) editingVolume = true;
   });
-  muteBtn.disabled = !controllable;
-  if (pendingName === 'toggleMute') muteBtn.setAttribute('data-pending', 'true');
-  muteBtn.addEventListener('click', () => handlers.onCommand('toggleMute'));
-
-  // 等待确认期间保持用户选择的位置，避免滑块回弹；
-  // 这只是控件位置，不代表播放状态，真实音量仍以 state.update 为准。
-  const pendingVolume =
-    state.pending?.name === 'setVolume' ? state.pending.volume : undefined;
-  const shownVolume = pendingVolume ?? playback?.volume ?? 0;
-
-  const slider = h('input', {
-    type: 'range',
-    min: '0',
-    max: '100',
-    step: '1',
-    'aria-label': '音量',
-  }) as HTMLInputElement;
-  slider.value = String(shownVolume);
-  slider.disabled = !controllable;
-  if (pendingVolume !== undefined) slider.setAttribute('data-pending', 'true');
-
-  const valueText = h('span', { class: 'value' }, String(shownVolume));
-
-  // 拖动时只更新显示值；松手后才下发指令，避免高频指令
   slider.addEventListener('input', () => {
-    valueText.textContent = slider.value;
+    if (slider.disabled) return;
+    editingVolume = true;
+    text(value, slider.value);
   });
   slider.addEventListener('change', () => {
-    handlers.onVolume(Number(slider.value));
+    const selected = Number(slider.value);
+    editingVolume = false;
+    if (controllable()) handlers.onVolume(selected);
+    else updateVolume();
   });
+  // 原生 range 的 change 可能在 pointerup 前后派发；下一轮再同步，避免覆盖即将提交的值。
+  slider.addEventListener('pointerup', () => {
+    releaseTimer = window.setTimeout(finishEditing, 0);
+  });
+  slider.addEventListener('pointercancel', finishEditing);
+  slider.addEventListener('blur', finishEditing);
+  previous.addEventListener('click', () => handlers.onCommand('previous'));
+  next.addEventListener('click', () => handlers.onCommand('next'));
+  play.addEventListener('click', () => handlers.onCommand(current.playback?.status === 'playing' ? 'pause' : 'play'));
+  mute.addEventListener('click', () => handlers.onCommand('toggleMute'));
 
-  volume.append(muteBtn, h('div', { class: 'slider' }, slider), valueText);
-  root.append(volume);
-
-  // 明确提示音量作用对象（需求要求），保持单行，避免底部堆两行灰字
-  root.append(h('div', { class: 'volume-note' }, 'Windows 系统音量'));
-
-  // ---------- 定时暂停 ----------
-  // 计时跑在电脑端：手机锁屏、切网都不影响。界面只显示真实剩余时间（来自状态），
-  // 不在前端自行倒计时，避免显示与实机不一致。
-  const timerRow = h('div', { class: 'timer' });
-  const remaining = playback?.sleepTimerRemainingSec ?? null;
-
-  if (remaining !== null) {
-    timerRow.append(h('span', { class: 'timer-label' }, '定时暂停'));
-    timerRow.append(h('span', { class: 'timer-remain' }, `${formatRemaining(remaining)} 后暂停`));
-    const cancel = h('button', { class: 'chip', type: 'button' }, '取消');
-    cancel.addEventListener('click', () => handlers.onCommand('cancelSleepTimer'));
-    timerRow.append(cancel);
-  } else {
-    timerRow.append(h('span', { class: 'timer-label' }, '定时暂停'));
-    for (const minutes of [15, 30, 60]) {
-      const chip = h('button', { class: 'chip', type: 'button' }, `${minutes} 分`);
-      chip.addEventListener('click', () => handlers.onCommand('setSleepTimer', { minutes }));
-      timerRow.append(chip);
+  const showUnbind = (armed: boolean) => {
+    if (!armed) {
+      const button = h('button', { class: 'link-btn', type: 'button' }, '解除绑定');
+      button.addEventListener('click', () => showUnbind(true));
+      footer.replaceChildren(button);
+      return;
     }
-  }
-  root.append(timerRow);
-
-  // ---------- 解除绑定（两步确认，避免误触） ----------
-  // 绑定令牌存在手机上，用户必须能自己撤销，否则只能依赖电脑端操作。
-  const footer = h('div', { class: 'footer' });
-
-  const showTrigger = (): void => {
-    footer.replaceChildren();
-    const trigger = h('button', { class: 'link-btn', type: 'button' }, '解除绑定');
-    trigger.addEventListener('click', () => {
-      unbindArmed = true;
-      showConfirm();
-    });
-    footer.append(trigger);
-  };
-
-  const showConfirm = (): void => {
-    footer.replaceChildren();
-    const row = h('div', { class: 'unbind-confirm' });
-    row.append(h('span', { class: 'unbind-text' }, '解绑后需重新扫码绑定'));
     const confirm = h('button', { class: 'link-btn danger', type: 'button' }, '确认解绑');
-    confirm.addEventListener('click', () => {
-      unbindArmed = false;
-      handlers.onUnbind();
-    });
     const cancel = h('button', { class: 'link-btn', type: 'button' }, '取消');
-    cancel.addEventListener('click', () => {
-      unbindArmed = false;
-      showTrigger();
-    });
-    row.append(confirm, cancel);
-    footer.append(row);
+    confirm.addEventListener('click', handlers.onUnbind);
+    cancel.addEventListener('click', () => showUnbind(false));
+    footer.replaceChildren(h('div', { class: 'unbind-confirm' },
+      h('span', { class: 'unbind-text' }, '解绑后需重新扫码绑定'), confirm, cancel));
   };
+  showUnbind(false);
 
-  if (unbindArmed) showConfirm();
-  else showTrigger();
-  root.append(footer);
+  return {
+    element: root,
+    update(state, showA2hsHint) {
+      if (disposed) return;
+      current = state;
+      const playback = state.playback;
+      const caps = playback?.capabilities;
+      const info = statusInfo(state);
+      statusbar.setAttribute('data-state', info.key);
+      text(statusText, info.text);
+      text(deviceText, state.deviceName ?? '');
+      if (showA2hsHint) {
+        if (!hint.parentNode) root.insertBefore(hint, cover);
+      } else hint.remove();
 
-  // ---------- 提示 ----------
-  const toast = h('div', { class: 'toast' });
-  if (state.error) {
-    toast.textContent = state.error;
-    toast.setAttribute('data-kind', 'error');
-  } else if (state.pending) {
-    toast.textContent = '等待电脑确认…';
-  }
-  root.append(toast);
+      const nextCover = caps?.cover && playback?.track?.coverId
+        ? `${handlers.serverBase}/api/cover/${encodeURIComponent(playback.track.coverId)}` : '';
+      if (coverKey !== nextCover) {
+        coverKey = nextCover;
+        const placeholder = () => {
+          cover.setAttribute('data-empty', 'true');
+          cover.replaceChildren(h('span', { class: 'placeholder', html: ICON_MUSIC }));
+        };
+        if (nextCover) {
+          cover.removeAttribute('data-empty');
+          const image = h('img', { alt: '歌曲封面', loading: 'eager', src: nextCover });
+          image.addEventListener('error', () => {
+            if (!disposed && coverKey === nextCover) placeholder();
+          });
+          cover.replaceChildren(image);
+        } else placeholder();
+      }
+      const hasTrack = Boolean(playback?.track?.title);
+      text(title, hasTrack ? playback!.track!.title : '未在播放');
+      text(artist, hasTrack ? playback!.track!.artist || '未知歌手' : '在电脑上开始播放音乐');
+      if (hasTrack && caps?.album && playback?.track?.album) {
+        text(album, playback.track.album);
+        if (!album.parentNode) track.insertBefore(album, player.parentNode ? player : null);
+      } else album.remove();
+      if (playback?.player?.name) {
+        text(player, playback.player.name);
+        if (!player.parentNode) track.append(player);
+      } else player.remove();
 
-  return root;
+      if (caps?.previous !== false) {
+        if (!previous.parentNode) controls.insertBefore(previous, play);
+      } else previous.remove();
+      if (caps?.next !== false) {
+        if (!next.parentNode) controls.append(next);
+      } else next.remove();
+      previous.disabled = !controllable() || !caps?.previous;
+      next.disabled = !controllable() || !caps?.next;
+      play.disabled = !controllable() || caps?.playPause === false;
+      const nextPlaying = playback?.status === 'playing';
+      if (playing !== nextPlaying) {
+        playing = nextPlaying;
+        play.innerHTML = playing ? ICON_PAUSE : ICON_PLAY;
+        play.setAttribute('aria-label', playing ? '暂停' : '播放');
+      }
+      const pendingName = state.pending?.name;
+      pending(previous, pendingName === 'previous');
+      pending(next, pendingName === 'next');
+      pending(play, pendingName === 'playPause' || pendingName === 'play' || pendingName === 'pause');
+      const nextMuted = playback?.muted ?? false;
+      if (muted !== nextMuted) {
+        muted = nextMuted;
+        mute.innerHTML = muted ? ICON_MUTED : ICON_VOLUME;
+        mute.setAttribute('aria-label', muted ? '取消静音' : '静音');
+      }
+      mute.disabled = !controllable();
+      pending(mute, pendingName === 'toggleMute');
+      updateVolume();
+
+      const remaining = playback?.sleepTimerRemainingSec ?? null;
+      if (activeTimer !== (remaining !== null)) {
+        activeTimer = remaining !== null;
+        timer.replaceChildren(timerLabel, ...(activeTimer ? [timerRemaining, timerCancel] : timerChoices));
+      }
+      if (remaining !== null) text(timerRemaining, `${formatRemaining(remaining)} 后暂停`);
+      for (const button of [...timerChoices, timerCancel]) button.disabled = !controllable();
+      text(toast, state.error ?? (state.pending ? '等待电脑确认…' : ''));
+      if (state.error) toast.setAttribute('data-kind', 'error');
+      else toast.removeAttribute('data-kind');
+    },
+    dispose() {
+      disposed = true;
+      if (releaseTimer !== null) window.clearTimeout(releaseTimer);
+    },
+  };
 }
 
 /** 渲染首次使用引导。 */
