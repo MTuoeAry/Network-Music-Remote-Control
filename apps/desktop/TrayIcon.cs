@@ -63,7 +63,7 @@ public sealed class TrayIcon : IDisposable
 
         _notifyIcon = new NotifyIcon
         {
-            Text = "音乐遥控器",
+            Text = "Orange Remote",
             Visible = true,
             ContextMenuStrip = menu,
             Icon = LoadIcon(),
@@ -93,7 +93,7 @@ public sealed class TrayIcon : IDisposable
         else
         {
             _nowPlayingItem.Text = "未在播放";
-            _notifyIcon.Text = "音乐遥控器";
+            _notifyIcon.Text = "Orange Remote";
         }
 
         bool hasSession = snapshot?.Player is not null;

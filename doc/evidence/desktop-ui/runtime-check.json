@@ -1,0 +1,17 @@
+{
+  "runningFromStablePath": true,
+  "serverAddressPreserved": true,
+  "version": "0.2.1+6a3904411e47ff360ca90643845cca623c717756",
+  "serverPid": 38120,
+  "windowTitle": "Orange Remote",
+  "executableHashMatches": true,
+  "workingSetMB": 137.7,
+  "autoStartPreserved": true,
+  "startupPointsToStable": true,
+  "privateMemoryMB": 56.1,
+  "serverPidUnchanged": true,
+  "verifiedAt": "2026-12-10T23:39:07.5022942+00:00",
+  "responding": true,
+  "clientCount": 1,
+  "localHttp": 200
+}
