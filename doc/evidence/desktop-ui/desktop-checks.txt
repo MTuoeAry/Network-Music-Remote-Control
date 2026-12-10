@@ -1,0 +1,28 @@
+PASS: artwork requires exact title/artist and a trusted HTTPS image host
+PASS: one reported duet artist resolves verified artwork but rejects partial names and wrong images
+PASS: artwork verifies image content, preserves resolution and bounds upload size
+PASS: missing/partial/ambiguous player cache falls back without changing player data
+PASS: wrong/oversized/cancelled image requests retain native artwork
+PASS: first registration and subsequent saves keep a valid identity backup
+PASS: damaged config recovers the original identity and repairs primary
+PASS: missing primary and incomplete config never bypass identity recovery
+PASS: invalid server addresses and identity replacement cannot overwrite valid config
+PASS: unreadable or doubly damaged configuration stops instead of registering again
+PASS: interrupted first registration restores the already persisted device identity
+PASS: unknown or registered backup identities cannot be replaced by an unregistered config
+PASS: same-named authorizations remain separate and order deterministically
+PASS: sole online authorization is protected ahead of newer offline records
+PASS: offline cleanup retains unique most-recent activity using binding-time fallback
+PASS: multiple online, tied and unknown activity produce no automatic cleanup plan
+PASS: zero or single authorization never creates revocation candidates
+PASS: missing, duplicate or null authorization identities are rejected safely
+PASS: metadata has a short deadline while downloads retain a separate budget
+PASS: stalled response body times out and its partial package is removed
+PASS: cancel after response headers removes partial file and retry succeeds
+PASS: updater disposal cancels the response stream without replacing the application
+PASS: cleanup reclaims completed/old jobs and preserves active, fresh, unknown and outside files
+PASS: backup cleanup retains the newest rollback copy and unrelated files
+PASS: verified update replaces target
+PASS: corrupt package cannot replace original
+PASS: startup failure rolls back original
+PASS: rejected handshake reports server troubleshooting guidance

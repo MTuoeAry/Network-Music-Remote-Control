@@ -1,220 +1,65 @@
-<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-
-    <!--
-        设计令牌，与 doc/DESIGN.md 保持一致。
-        深色模式为默认（适配夜间与床上使用场景）。
-        强调色使用中性高对比，不引入品牌色干扰封面。
-    -->
-
-    <!-- 配色：背景与表面 -->
-    <Color x:Key="ColorBackground">#0C0C0E</Color>
-    <Color x:Key="ColorSurface">#16161A</Color>
-    <Color x:Key="ColorSurfaceHighlight">#1E1E24</Color>
-    <Color x:Key="ColorBorder">#2A2A31</Color>
-
-    <!-- 配色：文本 -->
-    <Color x:Key="ColorTextPrimary">#F2F2F3</Color>
-    <Color x:Key="ColorTextSecondary">#9A9AA3</Color>
-    <Color x:Key="ColorTextTertiary">#5E5E68</Color>
-
-    <!-- 配色：语义 -->
-    <Color x:Key="ColorAccent">#E8E8EA</Color>
-    <Color x:Key="ColorAccentText">#0C0C0E</Color>
-    <Color x:Key="ColorOnline">#3FCF8E</Color>
-    <Color x:Key="ColorWarning">#F5A524</Color>
-    <Color x:Key="ColorError">#F1655B</Color>
-
-    <SolidColorBrush x:Key="BrushBackground" Color="{StaticResource ColorBackground}" />
-    <SolidColorBrush x:Key="BrushSurface" Color="{StaticResource ColorSurface}" />
-    <SolidColorBrush x:Key="BrushSurfaceHighlight" Color="{StaticResource ColorSurfaceHighlight}" />
-    <SolidColorBrush x:Key="BrushBorder" Color="{StaticResource ColorBorder}" />
-    <SolidColorBrush x:Key="BrushTextPrimary" Color="{StaticResource ColorTextPrimary}" />
-    <SolidColorBrush x:Key="BrushTextSecondary" Color="{StaticResource ColorTextSecondary}" />
-    <SolidColorBrush x:Key="BrushTextTertiary" Color="{StaticResource ColorTextTertiary}" />
-    <SolidColorBrush x:Key="BrushAccent" Color="{StaticResource ColorAccent}" />
-    <SolidColorBrush x:Key="BrushAccentText" Color="{StaticResource ColorAccentText}" />
-    <SolidColorBrush x:Key="BrushOnline" Color="{StaticResource ColorOnline}" />
-    <SolidColorBrush x:Key="BrushWarning" Color="{StaticResource ColorWarning}" />
-    <SolidColorBrush x:Key="BrushError" Color="{StaticResource ColorError}" />
-
-    <!-- 排版：字号与字重 -->
-    <sys:Double xmlns:sys="clr-namespace:System;assembly=System.Runtime" x:Key="FontSizeDisplay">28</sys:Double>
-    <sys:Double xmlns:sys="clr-namespace:System;assembly=System.Runtime" x:Key="FontSizeTitle">20</sys:Double>
-    <sys:Double xmlns:sys="clr-namespace:System;assembly=System.Runtime" x:Key="FontSizeBody">15</sys:Double>
-    <sys:Double xmlns:sys="clr-namespace:System;assembly=System.Runtime" x:Key="FontSizeCaption">13</sys:Double>
-    <sys:Double xmlns:sys="clr-namespace:System;assembly=System.Runtime" x:Key="FontSizeLabel">11</sys:Double>
-
-    <!-- 圆角 -->
-    <CornerRadius x:Key="RadiusControl">12</CornerRadius>
-    <CornerRadius x:Key="RadiusLarge">16</CornerRadius>
-    <CornerRadius x:Key="RadiusCover">20</CornerRadius>
-
-    <!-- 字体 -->
-    <FontFamily x:Key="FontUI">Segoe UI, Microsoft YaHei UI, PingFang SC, sans-serif</FontFamily>
-
-    <!-- 文本样式 -->
-    <Style x:Key="TextDisplay" TargetType="TextBlock">
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+    <!-- Desktop tokens; mobile styling and business state remain independent. -->
+    <SolidColorBrush x:Key="BrushBackground" Color="#111613" />
+    <SolidColorBrush x:Key="BrushSidebar" Color="#0D110F" />
+    <SolidColorBrush x:Key="BrushSurface" Color="#191F1B" />
+    <SolidColorBrush x:Key="BrushSurfaceHighlight" Color="#232C26" />
+    <SolidColorBrush x:Key="BrushBorder" Color="#303A33" />
+    <SolidColorBrush x:Key="BrushTextPrimary" Color="#F0F4F1" />
+    <SolidColorBrush x:Key="BrushTextSecondary" Color="#A5B0A9" />
+    <SolidColorBrush x:Key="BrushTextTertiary" Color="#819087" />
+    <SolidColorBrush x:Key="BrushAccent" Color="#63D69D" />
+    <SolidColorBrush x:Key="BrushAccentText" Color="#0D2116" />
+    <SolidColorBrush x:Key="BrushAccentMuted" Color="#1B3326" />
+    <SolidColorBrush x:Key="BrushOnline" Color="#63D69D" />
+    <SolidColorBrush x:Key="BrushWarning" Color="#E4BB70" />
+    <SolidColorBrush x:Key="BrushError" Color="#ED9290" />
+    <SolidColorBrush x:Key="BrushErrorMuted" Color="#362321" />
+    <FontFamily x:Key="FontUI">Segoe UI, Microsoft YaHei UI</FontFamily>
+    <sys:Double x:Key="FontSizeDisplay">30</sys:Double>
+    <sys:Double x:Key="FontSizeTitle">24</sys:Double>
+    <sys:Double x:Key="FontSizeBody">14</sys:Double>
+    <sys:Double x:Key="FontSizeCaption">13</sys:Double>
+    <sys:Double x:Key="FontSizeLabel">12</sys:Double>
+    <CornerRadius x:Key="RadiusControl">8</CornerRadius>
+    <CornerRadius x:Key="RadiusLarge">12</CornerRadius>
+    <CornerRadius x:Key="RadiusCover">10</CornerRadius>
+    <Style TargetType="TextBlock">
         <Setter Property="FontFamily" Value="{StaticResource FontUI}" />
-        <Setter Property="FontSize" Value="{StaticResource FontSizeDisplay}" />
+    </Style>
+    <Style x:Key="TextDisplay" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+        <Setter Property="FontSize" Value="30" />
         <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Foreground" Value="{StaticResource BrushTextPrimary}" />
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-        <Setter Property="TextWrapping" Value="NoWrap" />
     </Style>
-
-    <Style x:Key="TextTitle" TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="{StaticResource FontUI}" />
-        <Setter Property="FontSize" Value="{StaticResource FontSizeTitle}" />
+    <Style x:Key="TextTitle" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+        <Setter Property="FontSize" Value="24" />
         <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Foreground" Value="{StaticResource BrushTextPrimary}" />
     </Style>
-
-    <Style x:Key="TextBody" TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="{StaticResource FontUI}" />
-        <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
+    <Style x:Key="TextSection" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style x:Key="TextBody" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
         <Setter Property="Foreground" Value="{StaticResource BrushTextSecondary}" />
     </Style>
-
-    <Style x:Key="TextCaption" TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="{StaticResource FontUI}" />
-        <Setter Property="FontSize" Value="{StaticResource FontSizeCaption}" />
-        <Setter Property="Foreground" Value="{StaticResource BrushTextSecondary}" />
+    <Style x:Key="TextCaption" TargetType="TextBlock" BasedOn="{StaticResource TextBody}">
+        <Setter Property="FontSize" Value="13" />
     </Style>
-
-    <Style x:Key="TextLabel" TargetType="TextBlock">
-        <Setter Property="FontFamily" Value="{StaticResource FontUI}" />
-        <Setter Property="FontSize" Value="{StaticResource FontSizeLabel}" />
-        <Setter Property="FontWeight" Value="Medium" />
+    <Style x:Key="TextLabel" TargetType="TextBlock" BasedOn="{StaticResource TextBody}">
+        <Setter Property="FontSize" Value="12" />
         <Setter Property="Foreground" Value="{StaticResource BrushTextTertiary}" />
     </Style>
-
-    <!-- 主操作按钮 -->
-    <Style x:Key="ButtonPrimary" TargetType="Button">
-        <Setter Property="FontFamily" Value="{StaticResource FontUI}" />
-        <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
-        <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Foreground" Value="{StaticResource BrushAccentText}" />
-        <Setter Property="Background" Value="{StaticResource BrushAccent}" />
-        <Setter Property="BorderThickness" Value="0" />
-        <Setter Property="Padding" Value="16,8" />
-        <Setter Property="Height" Value="36" />
-        <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="Button">
-                    <Border x:Name="Root"
-                            Background="{TemplateBinding Background}"
-                            CornerRadius="999">
-                        <ContentPresenter HorizontalAlignment="Center"
-                                          VerticalAlignment="Center"
-                                          Margin="{TemplateBinding Padding}" />
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Root" Property="Opacity" Value="0.88" />
-                        </Trigger>
-                        <Trigger Property="IsPressed" Value="True">
-                            <Setter TargetName="Root" Property="Opacity" Value="0.72" />
-                        </Trigger>
-                        <Trigger Property="IsEnabled" Value="False">
-                            <Setter TargetName="Root" Property="Opacity" Value="0.4" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
+    <Style x:Key="NoticeCaption" TargetType="TextBlock" BasedOn="{StaticResource TextCaption}">
+        <Style.Triggers>
+            <Trigger Property="Text" Value="">
+                <Setter Property="Visibility" Value="Collapsed" />
+            </Trigger>
+        </Style.Triggers>
     </Style>
-
-    <!-- 次操作按钮（描边） -->
-    <Style x:Key="ButtonSecondary" TargetType="Button" BasedOn="{StaticResource ButtonPrimary}">
-        <Setter Property="Foreground" Value="{StaticResource BrushTextPrimary}" />
-        <Setter Property="Background" Value="Transparent" />
-        <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="BorderBrush" Value="{StaticResource BrushBorder}" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="Button">
-                    <Border x:Name="Root"
-                            Background="{TemplateBinding Background}"
-                            BorderBrush="{TemplateBinding BorderBrush}"
-                            BorderThickness="{TemplateBinding BorderThickness}"
-                            CornerRadius="999">
-                        <ContentPresenter HorizontalAlignment="Center"
-                                          VerticalAlignment="Center"
-                                          Margin="{TemplateBinding Padding}" />
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Root" Property="Background" Value="{StaticResource BrushSurfaceHighlight}" />
-                        </Trigger>
-                        <Trigger Property="IsEnabled" Value="False">
-                            <Setter TargetName="Root" Property="Opacity" Value="0.4" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
+    <Style x:Key="Divider" TargetType="Border">
+        <Setter Property="Height" Value="1" />
+        <Setter Property="Background" Value="{StaticResource BrushBorder}" />
+        <Setter Property="Margin" Value="0,22" />
     </Style>
-
-    <!-- 危险操作按钮（撤销授权等） -->
-    <Style x:Key="ButtonDanger" TargetType="Button" BasedOn="{StaticResource ButtonSecondary}">
-        <Setter Property="Foreground" Value="{StaticResource BrushError}" />
-        <Setter Property="BorderBrush" Value="{StaticResource BrushError}" />
-    </Style>
-
-    <!-- 卡片面板 -->
-    <Style x:Key="Card" TargetType="Border">
-        <Setter Property="Background" Value="{StaticResource BrushSurface}" />
-        <Setter Property="BorderBrush" Value="{StaticResource BrushBorder}" />
-        <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="{StaticResource RadiusLarge}" />
-        <Setter Property="Padding" Value="20" />
-    </Style>
-
-    <!-- 导航项 -->
-    <Style x:Key="NavItem" TargetType="RadioButton">
-        <Setter Property="FontFamily" Value="{StaticResource FontUI}" />
-        <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
-        <Setter Property="Foreground" Value="{StaticResource BrushTextSecondary}" />
-        <Setter Property="Height" Value="40" />
-        <Setter Property="Margin" Value="0,0,0,4" />
-        <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="RadioButton">
-                    <Border x:Name="Root"
-                            Background="Transparent"
-                            CornerRadius="{StaticResource RadiusControl}"
-                            Padding="12,0">
-                        <ContentPresenter VerticalAlignment="Center" />
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter TargetName="Root" Property="Background" Value="{StaticResource BrushSurfaceHighlight}" />
-                        </Trigger>
-                        <Trigger Property="IsChecked" Value="True">
-                            <Setter TargetName="Root" Property="Background" Value="{StaticResource BrushSurfaceHighlight}" />
-                            <Setter Property="Foreground" Value="{StaticResource BrushTextPrimary}" />
-                            <Setter Property="FontWeight" Value="SemiBold" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
-    </Style>
-
-    <!-- 输入框 -->
-    <Style x:Key="TextBoxField" TargetType="TextBox">
-        <Setter Property="FontFamily" Value="{StaticResource FontUI}" />
-        <Setter Property="FontSize" Value="{StaticResource FontSizeBody}" />
-        <Setter Property="Foreground" Value="{StaticResource BrushTextPrimary}" />
-        <Setter Property="Background" Value="{StaticResource BrushSurfaceHighlight}" />
-        <Setter Property="BorderBrush" Value="{StaticResource BrushBorder}" />
-        <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="Padding" Value="12,8" />
-        <Setter Property="Height" Value="36" />
-        <Setter Property="CaretBrush" Value="{StaticResource BrushTextPrimary}" />
-    </Style>
-
 </ResourceDictionary>
