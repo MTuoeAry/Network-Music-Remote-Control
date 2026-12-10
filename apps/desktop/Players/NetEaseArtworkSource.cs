@@ -89,7 +89,10 @@ public sealed class NetEaseArtworkSource : IDisposable
                 || !track.TryGetProperty("artists", out var artists) || artists.ValueKind != JsonValueKind.Array) continue;
             string[] names = artists.EnumerateArray().Select(a => Text(a, "name") ?? "").ToArray();
             if (names.Length == 0 || names.Any(string.IsNullOrWhiteSpace)
-                || !new[] { "/", " / ", ", ", " & " }.Any(separator => string.Join(separator, names) == artist)) continue;
+                // 网易云 SMTC 在合唱曲目中可能只给出一位歌手（实测《坏女孩》：徐良 / 小凌 → 徐良）。
+                // 允许精确命中其中一位，仍须唯一图片 URL 且通过缩略图内容核对，不能模糊搜索歌手。
+                || !(names.Contains(artist, StringComparer.Ordinal)
+                    || new[] { "/", " / ", ", ", " & " }.Any(separator => string.Join(separator, names) == artist))) continue;
             if (!track.TryGetProperty("album", out var album)) continue;
             var url = TrustedArtworkUri(Text(album, "picUrl"));
             if (url is not null) result.Add(url);

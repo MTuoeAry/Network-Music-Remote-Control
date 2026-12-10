@@ -50,6 +50,27 @@ internal static class ArtworkChecks
             Require(NetEaseArtworkSource.TrustedArtworkUri(bad) is null, "untrusted URL accepted");
         Console.WriteLine("PASS: artwork requires exact title/artist and a trusted HTTPS image host");
 
+        string duet = JsonSerializer.Serialize(new { list = new[] { new { track = new {
+            name = "坏女孩", artists = new[] { new { name = "徐良" }, new { name = "小凌" } }, album = new { picUrl = url },
+        } } } });
+        using (var json = JsonDocument.Parse(duet))
+        {
+            foreach (string reportedArtist in new[] { "徐良", "小凌", "徐良/小凌", "徐良 / 小凌" })
+                Require(NetEaseArtworkSource.FindArtworkUrls(json.RootElement, "坏女孩", reportedArtist).Count == 1,
+                    "SMTC reporting one exact duet artist must retain the artwork candidate");
+            foreach (string other in new[] { "徐", "徐良良", "其他歌手" })
+                Require(NetEaseArtworkSource.FindArtworkUrls(json.RootElement, "坏女孩", other).Count == 0,
+                    "partial or unrelated singer names must never match");
+        }
+        File.WriteAllText(Path.Combine(cache, "playingList"), duet);
+        using (var matchingDuet = new NetEaseArtworkSource(cache, new ImageHandler(Image(600, false))))
+            Require(await matchingDuet.TryGetAsync("坏女孩", "徐良", Image(135, false), default) is not null,
+                "single reported duet singer must resolve verified HD artwork end to end");
+        using (var mismatchingDuet = new NetEaseArtworkSource(cache, new ImageHandler(Image(600, true))))
+            Require(await mismatchingDuet.TryGetAsync("坏女孩", "徐良", Image(135, false), default) is null,
+                "duet artist match must still reject a different cover image");
+        Console.WriteLine("PASS: one reported duet artist resolves verified artwork but rejects partial names and wrong images");
+
         byte[] high = Image(600, false), small = Image(135, false), wrong = Image(600, true);
         var encoded = NetEaseArtworkSource.VerifyAndEncode(small, high);
         Require(encoded is not null && encoded.Length <= NetEaseArtworkSource.MaxUploadBytes, "matching HD artwork must fit upload budget");
