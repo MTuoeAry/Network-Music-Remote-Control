@@ -13,7 +13,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>Nmrc.Desktop</RootNamespace>
     <AssemblyName>Nmrc.Desktop</AssemblyName>
-    <Version>0.1.6</Version>
+    <Version>0.1.7</Version>
     <!-- 单文件发布，便于分发安装包 -->
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>false</SelfContained>

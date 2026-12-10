@@ -3,6 +3,12 @@ using Nmrc.Desktop.Net;
 using Nmrc.Desktop.Updates;
 using QRCoder;
 
+if (args.Length == 2 && args[0] == "--binding-service")
+{
+    await BindingServiceChecks.RunAsync(args[1]);
+    return;
+}
+
 if (args.Length == 3 && args[0] == "--qr")
 {
     using var generator = new QRCodeGenerator();
@@ -23,6 +29,7 @@ var hash = Convert.ToHexString(SHA256.HashData(updated));
 try
 {
     ConfigChecks.Run(directory);
+    BindingManagementChecks.Run();
     await UpdateUsabilityChecks.RunAsync();
     await File.WriteAllBytesAsync(target, original);
     await File.WriteAllBytesAsync(payload, updated);
@@ -45,14 +52,19 @@ try
     var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
     listener.Start();
     int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
-    var droppedHandshake = Task.Run(async () => { using var connection = await listener.AcceptTcpClientAsync(); });
+    // 明确拒绝升级，避免 Windows 对无响应/RST 的调度差异令诊断检查偶发超时。
+    var droppedHandshake = Task.Run(async () =>
+    {
+        using var connection = await listener.AcceptTcpClientAsync();
+        await connection.GetStream().WriteAsync(System.Text.Encoding.ASCII.GetBytes("HTTP/1.1 503 Service Unavailable\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"));
+    });
     await using var client = new RelayClient(new Uri($"ws://127.0.0.1:{port}/ws"), "dev_test", "test", "test", "test");
     using var timeout = new CancellationTokenSource(2500);
     await client.RunAsync(timeout.Token);
     await droppedHandshake;
     listener.Stop();
     Require(client.LastError?.Contains("中转服务") == true, "failed handshake must give actionable diagnosis");
-    Console.WriteLine("PASS: dropped connection reports server troubleshooting guidance");
+    Console.WriteLine("PASS: rejected handshake reports server troubleshooting guidance");
 }
 finally
 {

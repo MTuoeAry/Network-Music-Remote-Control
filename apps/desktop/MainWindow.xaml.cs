@@ -42,6 +42,7 @@ public partial class MainWindow : Window
     private readonly ClientConfig _config;
     private readonly AppService _service;
     private readonly DispatcherTimer _expiryTimer;
+    private readonly DispatcherTimer _bindingRefreshTimer;
     private long _pairingExpiresAt;
     private string? _pairingUrl;
     private readonly ClientUpdater _updater;
@@ -50,6 +51,8 @@ public partial class MainWindow : Window
     private CancellationTokenSource? _updateCancellation;
     private DateTime _updateResultWrittenAt;
     private bool _loadingSettings = true;
+    private IReadOnlyList<BoundClient> _knownBindings = Array.Empty<BoundClient>();
+    private bool _bindingsBusy;
 
     public MainWindow(ClientConfig config, AppService service)
     {
@@ -68,6 +71,12 @@ public partial class MainWindow : Window
 
         _expiryTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) };
         _expiryTimer.Tick += OnExpiryTick;
+        _bindingRefreshTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
+        _bindingRefreshTimer.Tick += (_, _) =>
+        {
+            if (NavDevices.IsChecked == true && !_bindingsBusy && _service.ConnectionState == ConnectionState.Connected)
+                _service.RefreshBindings();
+        };
 
         Loaded += OnLoaded;
         Closed += OnClosed;
@@ -84,11 +93,13 @@ public partial class MainWindow : Window
         ApplyConnection(_service.ConnectionState);
         ApplyEntryHealth(_service.CurrentEntryHealth);
         _loadingSettings = false;
+        _bindingRefreshTimer.Start();
     }
 
     private void OnClosed(object? sender, EventArgs e)
     {
         _expiryTimer.Stop();
+        _bindingRefreshTimer.Stop();
         _service.SnapshotChanged -= OnSnapshotChanged;
         _service.ConnectionChanged -= OnConnectionChanged;
         _service.PairOfferReceived -= OnPairOfferReceived;
@@ -464,23 +475,86 @@ public partial class MainWindow : Window
     private void OnBindingsChanged(object? sender, IReadOnlyList<BoundClient> bindings)
         => Dispatcher.Invoke(() =>
         {
-            BindingsList.ItemsSource = bindings
+            _knownBindings = bindings;
+            var review = BindingManagement.Analyze(bindings);
+            BindingsList.ItemsSource = review.OrderedBindings
                 .Select(b => new BindingItem
                 {
                     BindingId = b.BindingId,
-                    ClientName = b.ClientName,
+                    ClientName = b.ClientName + (review.Keeper?.BindingId == b.BindingId ? (b.Connected ? " · 当前在线" : " · 最近使用") : ""),
                     BoundText = DescribeBinding(b),
                 })
                 .ToList();
-
+            BindingsHeadingText.Text = $"手机授权 · {bindings.Count} 个入口 · {bindings.Count(b => b.Connected)} 个在线";
             BindingsEmptyText.Visibility = bindings.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            UpdateBindingActions();
         });
+
+    private void UpdateBindingActions()
+    {
+        var review = BindingManagement.Analyze(_knownBindings);
+        RefreshBindingsButton.IsEnabled = !_bindingsBusy;
+        CleanupBindingsButton.Visibility = _knownBindings.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
+        CleanupBindingsButton.IsEnabled = !_bindingsBusy && review.CanCleanup;
+        CleanupBindingsButton.ToolTip = review.CleanupUnavailableReason ?? "保留当前在线或最近使用的入口，确认后撤销其他离线授权。";
+        // ItemsSource 仍仅来自服务端确认；批量处理期间阻止重复点击撤销。
+        BindingsList.IsEnabled = !_bindingsBusy;
+    }
+
+    private async void OnRefreshBindingsClick(object sender, RoutedEventArgs e)
+    {
+        if (_bindingsBusy) return;
+        _bindingsBusy = true;
+        UpdateBindingActions();
+        try { await _service.GetBindingsAsync(); BindingsNoticeText.Text = "列表已刷新。"; }
+        catch (Exception ex) { BindingsNoticeText.Text = $"刷新未完成：{ex.Message}"; }
+        finally { _bindingsBusy = false; UpdateBindingActions(); }
+    }
+
+    private async void OnCleanupBindingsClick(object sender, RoutedEventArgs e)
+    {
+        if (_bindingsBusy) return;
+        _bindingsBusy = true;
+        UpdateBindingActions();
+        int removed = 0;
+        try
+        {
+            var review = BindingManagement.Analyze(await _service.GetBindingsAsync());
+            if (!review.CanCleanup) { BindingsNoticeText.Text = review.CleanupUnavailableReason; return; }
+            var keeper = review.Keeper!;
+            string seen = DateTimeOffset.FromUnixTimeMilliseconds(BindingManagement.LastActivity(keeper)).ToLocalTime().ToString("MM-dd HH:mm");
+            var answer = MessageBox.Show(this,
+                $"保留“{keeper.ClientName}”（{(keeper.Connected ? "当前在线" : "最近使用 " + seen)}）。\n\n将撤销其余 {review.RevokeBindingIds.Count} 条离线授权。使用这些旧入口将需要重新扫码。\n\n确定清理吗？",
+                "清理旧授权", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            if (answer != MessageBoxResult.Yes) { BindingsNoticeText.Text = "已取消清理。"; return; }
+            var fresh = BindingManagement.Analyze(await _service.GetBindingsAsync());
+            if (fresh.Keeper?.BindingId != keeper.BindingId || !fresh.CanCleanup
+                || !new HashSet<string>(fresh.RevokeBindingIds, StringComparer.Ordinal).SetEquals(review.RevokeBindingIds))
+                throw new InvalidOperationException("授权状态已变化，请核对刷新后的列表再清理。");
+            foreach (string id in review.RevokeBindingIds)
+            {
+                var current = await _service.GetBindingsAsync();
+                if (!current.Any(b => b.BindingId == keeper.BindingId) || current.Any(b => b.Connected && b.BindingId != keeper.BindingId))
+                    throw new InvalidOperationException("有其他入口上线或保留入口发生变化，已停止后续清理。");
+                if (!current.Any(b => b.BindingId == id)) continue;
+                await _service.RevokeAsync(id);
+                removed++;
+            }
+            var confirmed = await _service.GetBindingsAsync();
+            BindingsNoticeText.Text = confirmed.Count == 1 && confirmed[0].BindingId == keeper.BindingId
+                ? $"已清理 {removed} 条旧授权，保留“{keeper.ClientName}”。"
+                : $"已确认清理 {removed} 条旧授权，请核对剩余入口。";
+        }
+        catch (Exception ex) { BindingsNoticeText.Text = $"已确认清理 {removed} 条；其余未完成：{ex.Message}"; }
+        finally { _bindingsBusy = false; UpdateBindingActions(); }
+    }
 
     private async void OnRevokeClick(object sender, RoutedEventArgs e)
     {
+        if (_bindingsBusy) return;
         if (sender is not Button { Tag: string bindingId }) return;
 
-        var result = MessageBox.Show(
+        var result = MessageBox.Show(this,
             "撤销后该手机将无法再控制这台电脑，需要重新扫码绑定。确定撤销吗？",
             "撤销授权",
             MessageBoxButton.YesNo,
@@ -489,7 +563,11 @@ public partial class MainWindow : Window
         if (result != MessageBoxResult.Yes) return;
 
         // 撤销后由 AppService 负责刷新列表
-        await _service.RevokeAsync(bindingId);
+        _bindingsBusy = true;
+        UpdateBindingActions();
+        try { await _service.RevokeAsync(bindingId); BindingsNoticeText.Text = "服务器已确认撤销授权。"; }
+        catch (Exception ex) { BindingsNoticeText.Text = $"撤销未完成：{ex.Message}"; }
+        finally { _bindingsBusy = false; UpdateBindingActions(); }
     }
 
     // -------------------------------------------------------------------------
