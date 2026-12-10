@@ -93,6 +93,8 @@ function buildRenderKey(): string {
           muted: state.playback.muted,
           position: state.playback.position,
           capabilities: state.playback.capabilities,
+          repeatMode: state.playback.repeatMode,
+          shuffleEnabled: state.playback.shuffleEnabled,
           sleepTimerRemainingSec: state.playback.sleepTimerRemainingSec,
         }
       : null,

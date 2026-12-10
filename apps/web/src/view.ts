@@ -7,7 +7,7 @@
  * - 指令发出后进入等待态，界面数据不变；收到桌面端真实状态后才更新。
  */
 
-import type { PlaybackState } from '@nmrc/protocol';
+import type { PlaybackState, RepeatMode } from '@nmrc/protocol';
 
 import {
   ICON_MUSIC,
@@ -67,8 +67,8 @@ function statusInfo(state: RemoteState): { text: string; key: string } {
 
 export interface RenderHandlers {
   onCommand: (
-    name: 'play' | 'pause' | 'playPause' | 'next' | 'previous' | 'toggleMute' | 'setSleepTimer' | 'cancelSleepTimer',
-    params?: { minutes?: number },
+    name: 'play' | 'pause' | 'playPause' | 'next' | 'previous' | 'toggleMute' | 'setSleepTimer' | 'cancelSleepTimer' | 'setRepeatMode' | 'setShuffle',
+    params?: { minutes?: number; repeatMode?: RepeatMode; shuffleEnabled?: boolean },
   ) => void;
   onVolume: (value: number) => void;
   onUnbind: () => void;
@@ -112,6 +112,15 @@ export function createMainView(handlers: RenderHandlers): MainView {
   const play = h('button', { class: 'ctrl ctrl-primary', 'aria-label': '播放', html: ICON_PLAY });
   const next = h('button', { class: 'ctrl', 'aria-label': '下一首', html: ICON_NEXT });
   controls.append(play);
+  const modes = h('div', { class: 'play-modes', 'aria-label': '播放模式' });
+  const repeatChoices = (['off', 'one', 'all'] as const).map((mode) => {
+    const label = { off: '不循环', one: '单曲循环', all: '列表循环' }[mode];
+    const button = h('button', { class: 'chip', type: 'button', 'aria-pressed': 'false', 'data-repeat': mode }, label);
+    button.addEventListener('click', () => handlers.onCommand('setRepeatMode', { repeatMode: mode }));
+    return button;
+  });
+  const shuffle = h('button', { class: 'chip', type: 'button', 'aria-pressed': 'false' }, '随机播放');
+  shuffle.addEventListener('click', () => handlers.onCommand('setShuffle', { shuffleEnabled: !current.playback?.shuffleEnabled }));
   const mute = h('button', { class: 'mute', 'aria-label': '静音', html: ICON_VOLUME });
   const slider = h('input', { type: 'range', min: '0', max: '100', step: '1', 'aria-label': '音量' });
   const value = h('span', { class: 'value' });
@@ -267,6 +276,25 @@ export function createMainView(handlers: RenderHandlers): MainView {
       pending(previous, pendingName === 'previous');
       pending(next, pendingName === 'next');
       pending(play, pendingName === 'playPause' || pendingName === 'play' || pendingName === 'pause');
+      const repeatAvailable = caps?.repeatMode === true && playback?.repeatMode != null;
+      const shuffleAvailable = caps?.shuffle === true && playback?.shuffleEnabled != null;
+      for (const button of repeatChoices) {
+        if (repeatAvailable) {
+          if (!button.parentNode) modes.insertBefore(button, shuffle.parentNode ? shuffle : null);
+          button.setAttribute('aria-pressed', String(button.dataset.repeat === playback?.repeatMode));
+          button.disabled = !controllable() || pendingName === 'setRepeatMode';
+          pending(button, pendingName === 'setRepeatMode');
+        } else button.remove();
+      }
+      if (shuffleAvailable) {
+        if (!shuffle.parentNode) modes.append(shuffle);
+        shuffle.setAttribute('aria-pressed', String(playback?.shuffleEnabled));
+        shuffle.disabled = !controllable() || pendingName === 'setShuffle';
+        pending(shuffle, pendingName === 'setShuffle');
+      } else shuffle.remove();
+      if (repeatAvailable || shuffleAvailable) {
+        if (!modes.parentNode) root.insertBefore(modes, volume);
+      } else modes.remove();
       const nextMuted = playback?.muted ?? false;
       if (muted !== nextMuted) {
         muted = nextMuted;

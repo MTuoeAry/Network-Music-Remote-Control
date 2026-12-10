@@ -24,6 +24,8 @@ public sealed record PlayerCapabilities
 
     /// <summary>播放模式切换（随机 / 循环）。网易云 3.1.43 不支持。</summary>
     public bool PlayMode { get; init; }
+    public bool RepeatMode { get; init; }
+    public bool Shuffle { get; init; }
 
     /// <summary>播放器独立音量。实测不支持，仅能控制系统主音量。</summary>
     public bool PlayerVolume { get; init; }
@@ -67,6 +69,9 @@ public sealed record PlaybackSnapshot
 
     /// <summary>总时长（秒）。仅当能力支持时有意义。</summary>
     public double? Duration { get; init; }
+    /// <summary>off / one / all；未上报时为 null。</summary>
+    public string? RepeatMode { get; init; }
+    public bool? ShuffleEnabled { get; init; }
 
     public required PlayerCapabilities Capabilities { get; init; }
     public long UpdatedAt { get; init; }
@@ -83,6 +88,11 @@ public enum ControlCommand
     Previous,
     SetVolume,
     ToggleMute,
+    SetRepeatOff,
+    SetRepeatTrack,
+    SetRepeatList,
+    SetShuffleOn,
+    SetShuffleOff,
 }
 
 /// <summary>

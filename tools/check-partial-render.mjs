@@ -163,6 +163,49 @@ try {
   assert.equal(await page.evaluate(() => window.saved.timer === document.querySelector('.timer-remain')), true);
   console.log('PASS: timer-only snapshots update the same countdown node');
 
+  assert.equal(await page.$('.play-modes'), null, 'unsupported player must have no mode controls');
+  report({ capabilities: { ...state.capabilities, playMode: true, repeatMode: true, shuffle: true },
+    repeatMode: 'off', shuffleEnabled: false });
+  await waitFor(page, () => !!document.querySelector('[data-repeat="one"]'));
+  const beforeMode = commands.length;
+  await clickText(page, '单曲循环');
+  await waitForCommand(beforeMode + 1);
+  assert.equal(commands.at(-1).name, 'setRepeatMode');
+  assert.equal(commands.at(-1).repeatMode, 'one');
+  assert.equal(await page.$eval('[data-repeat="off"]', el => el.getAttribute('aria-pressed')), 'true');
+  report({ volume: state.volume }); // 无关快照不能确认循环切换。
+  await sleep(150);
+  assert.equal(await page.$eval('[data-repeat="one"]', el => el.getAttribute('data-pending')), 'true');
+  report({ repeatMode: 'one' });
+  await waitFor(page, () => document.querySelector('[data-repeat="one"]')?.getAttribute('aria-pressed') === 'true'
+    && !document.querySelector('[data-repeat="one"]')?.hasAttribute('data-pending'));
+  await clickText(page, '随机播放');
+  await waitForCommand(beforeMode + 2);
+  assert.equal(commands.at(-1).name, 'setShuffle');
+  assert.equal(commands.at(-1).shuffleEnabled, true);
+  assert.equal(await page.evaluate(() => [...document.querySelectorAll('.play-modes button')].find(el => el.textContent === '随机播放').getAttribute('aria-pressed')), 'false');
+  report({ shuffleEnabled: true });
+  await waitFor(page, () => [...document.querySelectorAll('.play-modes button')].find(el => el.textContent === '随机播放')?.getAttribute('aria-pressed') === 'true');
+  for (const [width, height] of [[390, 844], [360, 640]]) {
+    await page.setViewport({ width, height });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  }
+  mkdirSync('.temp/partial-render-checks', { recursive: true });
+  await page.screenshot({ path: '.temp/partial-render-checks/play-modes.png', fullPage: true });
+  report({ repeatMode: null, shuffleEnabled: null });
+  await waitFor(page, () => !document.querySelector('.play-modes'));
+  report({ repeatMode: 'one', shuffleEnabled: true });
+  await waitFor(page, () => !!document.querySelector('.play-modes'));
+  await clickText(page, '列表循环');
+  await waitForCommand(beforeMode + 3);
+  desktop.send(JSON.stringify({ type: 'desktop.command.result', result: {
+    commandId: commands.at(-1).commandId, ok: false, error: '测试播放器拒绝切换', executedAt: Date.now(),
+  } }));
+  await waitFor(page, () => !document.querySelector('[data-repeat="all"]')?.hasAttribute('data-pending'));
+  assert.equal(await page.$eval('[data-repeat="one"]', el => el.getAttribute('aria-pressed')), 'true');
+  assert.equal(await page.$eval('[data-repeat="all"]', el => el.getAttribute('aria-pressed')), 'false');
+  console.log('PASS: repeat/shuffle commands wait for matching real state; unsupported/unknown modes stay hidden');
+
   report({ capabilities: { ...state.capabilities, previous: false, next: false, album: false } });
   await waitFor(page, () => !document.querySelector('[aria-label="上一首"]') && !document.querySelector('[aria-label="下一首"]'));
   assert.equal(await page.evaluate(() => document.querySelector('.track').textContent.includes('专辑一')), false);
@@ -171,7 +214,7 @@ try {
   assert.equal(await page.evaluate(() => window.saved.previous === document.querySelector('[aria-label="上一首"]') && window.saved.next === document.querySelector('[aria-label="下一首"]')), true);
   desktop.close();
   await waitFor(page, () => document.querySelector('.statusbar')?.textContent.includes('电脑离线'));
-  assert.equal(await page.evaluate(() => [...document.querySelectorAll('.controls button, .volume button, .volume input, .timer button')].every((node) => node.disabled)), true);
+  assert.equal(await page.evaluate(() => [...document.querySelectorAll('.controls button, .play-modes button, .volume button, .volume input, .timer button')].every((node) => node.disabled)), true);
   assert.equal(await page.evaluate(() => document.querySelector('#app > .screen') === window.saved.root), true);
   console.log('PASS: capabilities and offline state update in place and disable all playback controls');
 

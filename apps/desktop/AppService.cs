@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
 using System.Net.Http;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
@@ -191,12 +192,11 @@ public sealed class AppService : IAsyncDisposable
         bool sent = await ReportStateAsync(snapshot);
         Log($"StateChanged: status={snapshot.Status} track={snapshot.Track?.Title ?? "null"} sent={sent}");
 
-        // 封面变化时上传，确保移动端可取
-        await UploadCoverIfNeededAsync(snapshot);
     }
 
     /// <summary>已上传过的封面 ID，避免重复传输。</summary>
     private readonly HashSet<string> _uploadedCovers = new();
+    private readonly SemaphoreSlim _coverUploadGate = new(1, 1);
 
     /// <summary>
     /// 上传封面到服务端（按内容寻址去重）。
@@ -206,11 +206,12 @@ public sealed class AppService : IAsyncDisposable
     {
         string? coverId = snapshot.Track?.CoverId;
         if (string.IsNullOrWhiteSpace(coverId)) return;
-        if (_uploadedCovers.Contains(coverId)) return;
         if (_relay is null) return;
 
+        await _coverUploadGate.WaitAsync();
         try
         {
+            if (_uploadedCovers.Contains(coverId)) return;
             var cover = await _player.GetCoverAsync();
             if (cover is null)
             {
@@ -218,6 +219,11 @@ public sealed class AppService : IAsyncDisposable
                 return;
             }
 
+            string actualId = Convert.ToHexString(SHA256.HashData(cover.Value.Data)).ToLowerInvariant()[..32];
+            if (actualId != coverId) return; // 切歌/高清完成时旧快照不可上传另一张图片。
+
+            bool sent = await _relay.UploadCoverAsync(coverId, cover.Value.MimeType, cover.Value.Data);
+            if (!sent) return; // 发送失败不能标成已上传，重连后仍可重试。
             _uploadedCovers.Add(coverId);
 
             // 控制缓存规模，避免长期运行后集合无限增长
@@ -227,21 +233,23 @@ public sealed class AppService : IAsyncDisposable
                 _uploadedCovers.Add(coverId);
             }
 
-            bool sent = await _relay.UploadCoverAsync(coverId, cover.Value.MimeType, cover.Value.Data);
             Log($"UploadCover: coverId={coverId} mime={cover.Value.MimeType} bytes={cover.Value.Data.Length} sent={sent}");
         }
         catch (Exception ex)
         {
             Log($"UploadCover: 异常 {ex.Message}");
         }
+        finally { _coverUploadGate.Release(); }
     }
 
-    private Task<bool> ReportStateAsync(PlaybackSnapshot snapshot)
+    private async Task<bool> ReportStateAsync(PlaybackSnapshot snapshot)
     {
-        if (_relay is null) return Task.FromResult(false);
+        if (_relay is null) return false;
+        // 同一 WebSocket 先上传图片，再公布引用，避免新封面第一次请求就 404。
+        await UploadCoverIfNeededAsync(snapshot);
 
         // 字段名与 packages/protocol 的 PlaybackState 保持一致
-        return _relay.ReportStateAsync(new
+        return await _relay.ReportStateAsync(new
         {
             status = snapshot.Status,
             player = snapshot.Player is null
@@ -260,6 +268,8 @@ public sealed class AppService : IAsyncDisposable
             muted = snapshot.Muted,
             position = snapshot.Position,
             duration = snapshot.Duration,
+            repeatMode = snapshot.RepeatMode,
+            shuffleEnabled = snapshot.ShuffleEnabled,
             capabilities = new
             {
                 playPause = snapshot.Capabilities.PlayPause,
@@ -267,6 +277,8 @@ public sealed class AppService : IAsyncDisposable
                 next = snapshot.Capabilities.Next,
                 seek = snapshot.Capabilities.Seek,
                 playMode = snapshot.Capabilities.PlayMode,
+                repeatMode = snapshot.Capabilities.RepeatMode,
+                shuffle = snapshot.Capabilities.Shuffle,
                 playerVolume = snapshot.Capabilities.PlayerVolume,
                 cover = snapshot.Capabilities.Cover,
                 metadata = snapshot.Capabilities.Metadata,
@@ -498,6 +510,17 @@ public sealed class AppService : IAsyncDisposable
             "previous" => ControlCommand.Previous,
             "setVolume" => ControlCommand.SetVolume,
             "toggleMute" => ControlCommand.ToggleMute,
+            "setRepeatMode" when commandEl.TryGetProperty("repeatMode", out var repeat)
+                && repeat.ValueKind == JsonValueKind.String => repeat.GetString() switch
+            {
+                "off" => ControlCommand.SetRepeatOff,
+                "one" => ControlCommand.SetRepeatTrack,
+                "all" => ControlCommand.SetRepeatList,
+                _ => null,
+            },
+            "setShuffle" when commandEl.TryGetProperty("shuffleEnabled", out var shuffle)
+                && shuffle.ValueKind is JsonValueKind.True or JsonValueKind.False =>
+                shuffle.GetBoolean() ? ControlCommand.SetShuffleOn : ControlCommand.SetShuffleOff,
             _ => null,
         };
 
@@ -549,6 +572,7 @@ public sealed class AppService : IAsyncDisposable
             || snapshot.Track?.Title != before.Track?.Title
             || snapshot.Volume != before.Volume
             || snapshot.Muted != before.Muted;
+        changed |= snapshot.RepeatMode != before?.RepeatMode || snapshot.ShuffleEnabled != before?.ShuffleEnabled;
 
         if (changed) _commandChangeMs = _commandClock.ElapsedMilliseconds;
     }
@@ -581,6 +605,7 @@ public sealed class AppService : IAsyncDisposable
                 || snapshot.Track?.Title != before.Track?.Title
                 || snapshot.Volume != before.Volume
                 || snapshot.Muted != before.Muted;
+            changed |= snapshot.RepeatMode != before?.RepeatMode || snapshot.ShuffleEnabled != before?.ShuffleEnabled;
 
             LatestSnapshot = snapshot;
             SnapshotChanged?.Invoke(this, snapshot);

@@ -3,6 +3,12 @@ using Nmrc.Desktop.Net;
 using Nmrc.Desktop.Updates;
 using QRCoder;
 
+if (args.Length == 2 && args[0] == "--artwork-probe")
+{
+    await ArtworkChecks.ProbeAsync(args[1]);
+    return;
+}
+
 if (args.Length == 2 && args[0] == "--binding-service")
 {
     await BindingServiceChecks.RunAsync(args[1]);
@@ -28,6 +34,7 @@ byte[] updated = { 8, 7, 6, 5, 4 };
 var hash = Convert.ToHexString(SHA256.HashData(updated));
 try
 {
+    await ArtworkChecks.RunAsync(directory);
     ConfigChecks.Run(directory);
     BindingManagementChecks.Run();
     await UpdateUsabilityChecks.RunAsync();

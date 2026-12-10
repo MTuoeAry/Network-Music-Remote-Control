@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using Windows.Media.Control;
+using Windows.Media;
 using Windows.Storage.Streams;
 
 using Nmrc.Desktop.Platform;
@@ -40,6 +41,11 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter
     private long _seq;
     private string? _lastFingerprint;
     private bool _disposed;
+    private readonly NetEaseArtworkSource _artworkSource = new();
+    private readonly object _coverGate = new();
+    private string? _coverKey;
+    private (byte[] Data, string MimeType)? _cover;
+    private CancellationTokenSource? _coverCts;
 
     /// <summary>
     /// 轮询间隔。SMTC 事件在部分播放器上不可靠，故以轮询兜底。
@@ -175,6 +181,7 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter
 
         if (session is null)
         {
+            ClearCover();
             // 无会话：播放器未运行或未播放
             Capabilities = new PlayerCapabilities
             {
@@ -222,7 +229,7 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter
                 artist = props.Artist ?? string.Empty;
                 album = string.IsNullOrWhiteSpace(props.AlbumTitle) ? null : props.AlbumTitle;
                 hasMetadata = !string.IsNullOrWhiteSpace(title);
-                coverId = await ResolveCoverIdAsync(props);
+                coverId = await ResolveCoverIdAsync(props, session.SourceAppUserModelId, title, artist);
             }
         }
         catch
@@ -253,7 +260,10 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter
             Previous = controls.IsPreviousEnabled,
             Next = controls.IsNextEnabled,
             Seek = controls.IsPlaybackPositionEnabled,
-            PlayMode = controls.IsShuffleEnabled || controls.IsRepeatEnabled,
+            PlayMode = (controls.IsShuffleEnabled && info.IsShuffleActive.HasValue)
+                || (controls.IsRepeatEnabled && info.AutoRepeatMode.HasValue),
+            RepeatMode = controls.IsRepeatEnabled && info.AutoRepeatMode.HasValue,
+            Shuffle = controls.IsShuffleEnabled && info.IsShuffleActive.HasValue,
             // 音量始终作用于系统主音量，播放器独立音量不可控
             PlayerVolume = false,
             Cover = coverId is not null,
@@ -286,6 +296,14 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter
             Muted = muted,
             Position = position,
             Duration = duration,
+            RepeatMode = info.AutoRepeatMode switch
+            {
+                MediaPlaybackAutoRepeatMode.None => "off",
+                MediaPlaybackAutoRepeatMode.Track => "one",
+                MediaPlaybackAutoRepeatMode.List => "all",
+                _ => null,
+            },
+            ShuffleEnabled = info.IsShuffleActive,
             Capabilities = Capabilities,
             UpdatedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
             Seq = Interlocked.Increment(ref _seq),
@@ -293,15 +311,16 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter
     }
 
     /// <summary>读取封面并计算内容寻址 ID。封面不可用时返回 null。</summary>
-    private static async Task<string?> ResolveCoverIdAsync(
-        GlobalSystemMediaTransportControlsSessionMediaProperties props)
+    private async Task<string?> ResolveCoverIdAsync(
+        GlobalSystemMediaTransportControlsSessionMediaProperties props, string playerId, string title, string artist)
     {
         try
         {
-            if (props.Thumbnail is null) return null;
+            if (props.Thumbnail is null) { ClearCover(); return null; }
 
             using var stream = await props.Thumbnail.OpenReadAsync();
-            if (stream is null || stream.Size == 0) return null;
+            if (stream is null || stream.Size == 0 || stream.Size > 4 * 1024 * 1024)
+            { ClearCover(); return null; }
 
             using var reader = new DataReader(stream);
             uint loaded = await reader.LoadAsync((uint)stream.Size);
@@ -311,45 +330,72 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter
             reader.ReadBytes(bytes);
 
             // 内容寻址：同一封面得到同一 ID，便于服务端与客户端缓存去重
-            var hash = SHA256.HashData(bytes);
-            return Convert.ToHexString(hash).ToLowerInvariant()[..32];
+            string key = string.Join('\n', playerId, title, artist, CoverId(bytes));
+            lock (_coverGate)
+            {
+                if (_coverKey != key)
+                {
+                    _coverCts?.Cancel();
+                    _coverCts?.Dispose();
+                    _coverCts = new CancellationTokenSource();
+                    _coverKey = key;
+                    if (bytes.Length <= NetEaseArtworkSource.MaxUploadBytes)
+                        _cover = (bytes, NormalizeMimeType(stream.ContentType ?? ""));
+                    else
+                    {
+                        var bounded = NetEaseArtworkSource.EncodeForUpload(bytes);
+                        _cover = bounded is not null ? (bounded, "image/jpeg") : null;
+                    }
+                    if (ResolvePlayerId(playerId) == "cloudmusic")
+                    {
+                        var token = _coverCts.Token;
+                        // 原图下载/核对不阻塞状态轮询和控制指令。完成后下一次快照会自然带上新内容 ID。
+                        _ = Task.Run(async () =>
+                        {
+                            try
+                            {
+                                // 首次网络/缓存瞬时失败后仅重试一次，绝不按 300ms 轮询重复下载。
+                                for (int attempt = 0; attempt < 2; attempt++)
+                                {
+                                    if (attempt > 0) await Task.Delay(TimeSpan.FromSeconds(10), token);
+                                    var hd = await _artworkSource.TryGetAsync(title, artist, bytes, token);
+                                    if (hd is null) continue;
+                                    lock (_coverGate)
+                                    {
+                                        if (_coverKey == key && !token.IsCancellationRequested) _cover = (hd, "image/jpeg");
+                                    }
+                                    break;
+                                }
+                            }
+                            catch { /* 高清补充失败仍用当前系统原图。 */ }
+                        });
+                    }
+                }
+                return _cover is { } cover ? CoverId(cover.Data) : null;
+            }
         }
         catch
         {
+            ClearCover();
             return null;
         }
     }
 
-    public async Task<(byte[] Data, string MimeType)?> GetCoverAsync(CancellationToken cancellationToken = default)
+    private static string CoverId(byte[] bytes) => Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant()[..32];
+
+    private void ClearCover()
     {
-        var session = _session;
-        if (session is null) return null;
-
-        try
+        lock (_coverGate)
         {
-            var props = await session.TryGetMediaPropertiesAsync();
-            if (props?.Thumbnail is null) return null;
-
-            using var stream = await props.Thumbnail.OpenReadAsync();
-            if (stream is null || stream.Size == 0) return null;
-
-            // 部分播放器返回复合格式（如 "image/jpeg,image/jpe,image/jpg"），
-            // 需提取主类型，否则会被服务端 MIME 白名单拒绝
-            string rawType = stream.ContentType ?? string.Empty;
-            string mimeType = NormalizeMimeType(rawType);
-
-            using var reader = new DataReader(stream);
-            uint loaded = await reader.LoadAsync((uint)stream.Size);
-            if (loaded == 0) return null;
-
-            var bytes = new byte[loaded];
-            reader.ReadBytes(bytes);
-            return (bytes, mimeType);
+            _coverCts?.Cancel();
+            _coverKey = null;
+            _cover = null;
         }
-        catch
-        {
-            return null;
-        }
+    }
+
+    public Task<(byte[] Data, string MimeType)?> GetCoverAsync(CancellationToken cancellationToken = default)
+    {
+        lock (_coverGate) return Task.FromResult(_cover);
     }
 
     public async Task<(bool Ok, string? Error)> ExecuteAsync(
@@ -383,6 +429,12 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter
                 case ControlCommand.ToggleMute:
                     MediaKeys.ToggleMute();
                     break;
+                case ControlCommand.SetRepeatOff:
+                case ControlCommand.SetRepeatTrack:
+                case ControlCommand.SetRepeatList:
+                case ControlCommand.SetShuffleOn:
+                case ControlCommand.SetShuffleOff:
+                    return await SetPlayModeAsync(command, cancellationToken);
                 default:
                     return (false, "不支持的指令");
             }
@@ -393,6 +445,39 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter
         {
             return (false, $"执行失败：{ex.Message}");
         }
+    }
+
+    private async Task<(bool Ok, string? Error)> SetPlayModeAsync(ControlCommand command, CancellationToken token)
+    {
+        AttachCurrentSession();
+        var session = _session;
+        if (session is null) return (false, "未检测到播放器会话");
+        var info = session.GetPlaybackInfo();
+        bool shuffle = command is ControlCommand.SetShuffleOn or ControlCommand.SetShuffleOff;
+        bool enabled = command == ControlCommand.SetShuffleOn;
+        var repeat = command switch
+        {
+            ControlCommand.SetRepeatTrack => MediaPlaybackAutoRepeatMode.Track,
+            ControlCommand.SetRepeatList => MediaPlaybackAutoRepeatMode.List,
+            _ => MediaPlaybackAutoRepeatMode.None,
+        };
+        if (shuffle ? !info.Controls.IsShuffleEnabled || !info.IsShuffleActive.HasValue
+            : !info.Controls.IsRepeatEnabled || !info.AutoRepeatMode.HasValue)
+            return (false, "当前播放器未开放此播放模式控制");
+        bool Matches(GlobalSystemMediaTransportControlsSessionPlaybackInfo state) => shuffle
+            ? state.IsShuffleActive == enabled : state.AutoRepeatMode == repeat;
+        if (Matches(info)) return (true, null);
+        bool accepted = shuffle ? await session.TryChangeShuffleActiveAsync(enabled)
+            : await session.TryChangeAutoRepeatModeAsync(repeat);
+        if (!accepted) return (false, "播放器拒绝了播放模式请求");
+        for (int attempt = 0; attempt < 20; attempt++)
+        {
+            token.ThrowIfCancellationRequested();
+            if (!ReferenceEquals(session, _session)) return (false, "播放器已切换，请重试");
+            if (Matches(session.GetPlaybackInfo())) return (true, null);
+            await Task.Delay(100, token);
+        }
+        return (false, "播放器尚未确认播放模式，请重试");
     }
 
     /// <summary>
@@ -447,6 +532,10 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter
             snapshot.Track?.CoverId ?? string.Empty,
             snapshot.Volume.ToString(),
             snapshot.Muted.ToString(),
+            snapshot.RepeatMode ?? string.Empty,
+            snapshot.ShuffleEnabled?.ToString() ?? string.Empty,
+            snapshot.Capabilities.RepeatMode.ToString(),
+            snapshot.Capabilities.Shuffle.ToString(),
             snapshot.Position?.ToString("F1") ?? string.Empty);
 
         if (fingerprint == _lastFingerprint) return;
@@ -511,6 +600,9 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter
         _disposed = true;
 
         await StopAsync();
+        ClearCover();
+        _coverCts?.Dispose();
+        _artworkSource.Dispose();
         _volume?.Dispose();
         _pollCts?.Dispose();
     }

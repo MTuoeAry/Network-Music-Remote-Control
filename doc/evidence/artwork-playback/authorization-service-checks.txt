@@ -1,0 +1,3 @@
+PASS: concurrent desktop list requests receive confirmed distinct same-name authorizations
+PASS: desktop revoke waits for server list absence while keeper stays authorized and online
+PASS: server revocation closes all old windows and preserves the keeper authorization

@@ -1,0 +1,15 @@
+{
+  "desktopVersion": "0.1.8",
+  "identityPreserved": true,
+  "authorizationPreserved": true,
+  "authorizationCount": 1,
+  "artwork": {
+    "width": 768,
+    "height": 768,
+    "bytes": 133724,
+    "localHttp": 200,
+    "publicHttp": 200,
+    "publicBytesMatch": true
+  },
+  "verifiedAt": "2026-12-10T14:53:00.793Z"
+}

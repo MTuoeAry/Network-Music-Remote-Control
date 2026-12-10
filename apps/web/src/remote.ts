@@ -30,6 +30,8 @@ export interface PendingCommand {
   startedAt: number;
   /** setVolume 的目标值，用于等待期间保持滑块位置，避免回弹。 */
   volume?: number;
+  repeatMode?: Command['repeatMode'];
+  shuffleEnabled?: boolean;
 }
 
 /** 指令确认超时（毫秒）。超时后恢复按钮可点并提示未确认。 */
@@ -333,7 +335,7 @@ export class RemoteClient {
 
       case 'command.result':
         if (!msg.result.ok) {
-          this.clearPending();
+          if (this.state.pending?.commandId === msg.result.commandId) this.clearPending();
           this.setError(msg.result.error ?? '操作失败');
         }
         return;
@@ -372,7 +374,7 @@ export class RemoteClient {
    */
   sendCommand(
     name: CommandName,
-    params?: { volume?: number; minutes?: number },
+    params?: { volume?: number; minutes?: number; repeatMode?: Command['repeatMode']; shuffleEnabled?: boolean },
   ): void {
     if (this.state.link !== 'online') {
       this.setError('当前未连接，无法操作');
@@ -393,6 +395,8 @@ export class RemoteClient {
     };
     if (volume !== undefined) command.volume = volume;
     if (minutes !== undefined) command.minutes = minutes;
+    if (params?.repeatMode !== undefined) command.repeatMode = params.repeatMode;
+    if (params?.shuffleEnabled !== undefined) command.shuffleEnabled = params.shuffleEnabled;
 
     const sent = this.send({ type: 'mobile.command', command });
     if (!sent) {
@@ -407,6 +411,8 @@ export class RemoteClient {
         name,
         startedAt: Date.now(),
         ...(volume !== undefined ? { volume } : {}),
+        ...(command.repeatMode !== undefined ? { repeatMode: command.repeatMode } : {}),
+        ...(command.shuffleEnabled !== undefined ? { shuffleEnabled: command.shuffleEnabled } : {}),
       },
     });
 
@@ -422,6 +428,9 @@ export class RemoteClient {
   /** 收到真实状态后清除等待态。 */
   private clearPendingIfConfirmed(): void {
     if (!this.state.pending) return;
+    const { pending, playback } = this.state;
+    if (pending.name === 'setRepeatMode' && playback?.repeatMode !== pending.repeatMode) return;
+    if (pending.name === 'setShuffle' && playback?.shuffleEnabled !== pending.shuffleEnabled) return;
     this.clearPending();
   }
 

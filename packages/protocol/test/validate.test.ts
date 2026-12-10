@@ -38,6 +38,24 @@ const validState = {
 };
 
 describe('validateCommand', () => {
+  it('仅接受明确的循环/随机目标状态及匹配的参数', () => {
+    for (const repeatMode of ['off', 'one', 'all']) {
+      const command = { commandId: 'mode', name: 'setRepeatMode', repeatMode, issuedAt: 1 };
+      assert.deepEqual(validateCommand(command), { ok: true, value: command });
+    }
+    for (const shuffleEnabled of [true, false]) {
+      const command = { commandId: 'mode', name: 'setShuffle', shuffleEnabled, issuedAt: 1 };
+      assert.deepEqual(validateCommand(command), { ok: true, value: command });
+    }
+    for (const repeatMode of [undefined, null, true, 'track', 'shell']) {
+      assert.equal(validateCommand({ commandId: 'bad', name: 'setRepeatMode', repeatMode, issuedAt: 1 }).ok, false);
+    }
+    for (const shuffleEnabled of [undefined, null, 1, 'true']) {
+      assert.equal(validateCommand({ commandId: 'bad', name: 'setShuffle', shuffleEnabled, issuedAt: 1 }).ok, false);
+    }
+    assert.equal(validateCommand({ commandId: 'bad', name: 'next', repeatMode: 'one', issuedAt: 1 }).ok, false);
+    assert.equal(validateCommand({ commandId: 'bad', name: 'setRepeatMode', repeatMode: 'one', volume: 2, issuedAt: 1 }).ok, false);
+  });
   it('接受合法指令', () => {
     const r = validateCommand({ commandId: 'c1', name: 'playPause', issuedAt: 1 });
     assert.equal(r.ok, true);
@@ -92,6 +110,21 @@ describe('validateCommand', () => {
 });
 
 describe('validatePlaybackState', () => {
+  it('兼容旧状态并保留真实模式，拒绝未知模式或非法能力声明', () => {
+    assert.equal(validatePlaybackState(validState).ok, true);
+    const state = { ...validState, repeatMode: 'one', shuffleEnabled: false,
+      capabilities: { ...validState.capabilities, repeatMode: true, shuffle: true } };
+    const result = validatePlaybackState(state);
+    assert.equal(result.ok, true);
+    if (result.ok) {
+      assert.equal(result.value.repeatMode, 'one');
+      assert.equal(result.value.shuffleEnabled, false);
+      assert.equal(result.value.capabilities.repeatMode, true);
+    }
+    assert.equal(validatePlaybackState({ ...state, repeatMode: 'invalid' }).ok, false);
+    assert.equal(validatePlaybackState({ ...state, shuffleEnabled: 'false' }).ok, false);
+    assert.equal(validatePlaybackState({ ...state, capabilities: { ...state.capabilities, repeatMode: 'true' } }).ok, false);
+  });
   it('接受合法状态', () => {
     const r = validatePlaybackState(validState);
     assert.equal(r.ok, true);
@@ -320,5 +353,13 @@ describe('parseClientMessage', () => {  it('解析合法桌面握手', () => {
 
   it('接受 pong', () => {
     assert.equal(parseClientMessage(JSON.stringify({ type: 'pong', ts: 123 })).ok, true);
+  });
+
+  it('接受 160 KiB 高清封面，保留普通消息 64 KiB 和整体 256 KiB 上限', () => {
+    const cover = { type: 'desktop.cover', coverId: 'hd-cover', mimeType: 'image/jpeg', data: Buffer.alloc(160 * 1024).toString('base64') };
+    assert.equal(parseClientMessage(JSON.stringify(cover)).ok, true);
+    assert.equal(parseClientMessage(JSON.stringify({ ...cover, data: Buffer.alloc(160 * 1024 + 3).toString('base64') })).ok, false);
+    assert.equal(parseClientMessage(JSON.stringify({ type: 'pong', ts: 1, extra: 'a'.repeat(64 * 1024) })).ok, false);
+    assert.equal(parseClientMessage(JSON.stringify({ ...cover, extra: 'a'.repeat(256 * 1024) })).ok, false);
   });
 });

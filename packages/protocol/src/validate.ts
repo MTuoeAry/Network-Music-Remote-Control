@@ -18,6 +18,7 @@ import {
   type BindingInfo,
   type PlaybackState,
   type PlaybackStatus,
+  type RepeatMode,
   type PlayerInfo,
   type ServerMessage,
   type Track,
@@ -78,8 +79,8 @@ function isFiniteNumber(v: unknown): v is number {
 const MAX_STRING_LEN = 512;
 const MAX_CLIENT_NAME_LEN = 64;
 
-/** 封面 base64 长度上限（约 1.5MB 原始数据）。 */
-const MAX_COVER_BASE64_LEN = 2 * 1024 * 1024;
+/** 160 KiB 图片编码后仍小于 WebSocket 的 256 KiB 消息上限。 */
+const MAX_COVER_BASE64_LEN = Math.ceil((160 * 1024) / 3) * 4;
 
 /** 允许的封面 MIME 类型。 */
 const MIME_TYPE_SET = new Set<string>(['image/jpeg', 'image/png', 'image/webp', 'image/bmp']);
@@ -107,7 +108,7 @@ export function isCommandName(v: unknown): v is CommandName {
 export function validateCommand(raw: unknown): ValidationResult<Command> {
   if (!isRecord(raw)) return fail('command 必须为对象');
 
-  const { commandId, name, volume, minutes, issuedAt } = raw;
+  const { commandId, name, volume, minutes, repeatMode, shuffleEnabled, issuedAt } = raw;
 
   if (!isNonEmptyString(commandId) || commandId.length > 64) {
     return fail('commandId 缺失或超长');
@@ -119,7 +120,18 @@ export function validateCommand(raw: unknown): ValidationResult<Command> {
     return fail('issuedAt 必须为正整数时间戳');
   }
 
-  // 指令名白名单之外的参数一律忽略，仅 setVolume 接受 volume
+  if (name === 'setRepeatMode') {
+    if (!isRepeatMode(repeatMode)) return fail('setRepeatMode 的 repeatMode 必须为 off / one / all');
+    if (volume !== undefined || minutes !== undefined || shuffleEnabled !== undefined) return fail('setRepeatMode 参数不匹配');
+    return ok({ commandId, name, repeatMode, issuedAt });
+  }
+  if (name === 'setShuffle') {
+    if (typeof shuffleEnabled !== 'boolean') return fail('setShuffle 的 shuffleEnabled 必须为布尔值');
+    if (volume !== undefined || minutes !== undefined || repeatMode !== undefined) return fail('setShuffle 参数不匹配');
+    return ok({ commandId, name, shuffleEnabled, issuedAt });
+  }
+  if (repeatMode !== undefined || shuffleEnabled !== undefined) return fail(`${name} 不接受播放模式参数`);
+
   if (name === 'setVolume') {
     if (!isSafeInt(volume) || volume < 0 || volume > 100) {
       return fail('setVolume 的 volume 必须为 0-100 的整数');
@@ -150,6 +162,9 @@ export function validateCommand(raw: unknown): ValidationResult<Command> {
 // ---------------------------------------------------------------------------
 
 const STATUS_SET = new Set<string>(['playing', 'paused', 'idle']);
+function isRepeatMode(value: unknown): value is RepeatMode {
+  return value === 'off' || value === 'one' || value === 'all';
+}
 
 function validateTrack(raw: unknown): ValidationResult<Track> {
   if (raw === null) return ok(null as unknown as Track);
@@ -177,7 +192,7 @@ function validatePlayer(raw: unknown): ValidationResult<PlayerInfo> {
 function validateCapabilities(raw: unknown): ValidationResult<Capabilities> {
   if (!isRecord(raw)) return fail('capabilities 必须为对象');
 
-  const keys: (keyof Capabilities)[] = [
+  const keys = [
     'playPause',
     'previous',
     'next',
@@ -187,7 +202,7 @@ function validateCapabilities(raw: unknown): ValidationResult<Capabilities> {
     'cover',
     'metadata',
     'album',
-  ];
+  ] as const;
 
   const result = {} as Capabilities;
   for (const key of keys) {
@@ -195,13 +210,18 @@ function validateCapabilities(raw: unknown): ValidationResult<Capabilities> {
     if (typeof v !== 'boolean') return fail(`capabilities.${String(key)} 必须为布尔值`);
     result[key] = v;
   }
+  for (const key of ['repeatMode', 'shuffle'] as const) {
+    if (raw[key] !== undefined && typeof raw[key] !== 'boolean') return fail(`capabilities.${key} 必须为布尔值`);
+    if (raw[key] !== undefined) result[key] = raw[key];
+  }
   return ok(result);
 }
 
 export function validatePlaybackState(raw: unknown): ValidationResult<PlaybackState> {
   if (!isRecord(raw)) return fail('state 必须为对象');
 
-  const { status, player, track, volume, muted, position, duration, capabilities, updatedAt, seq, sleepTimerRemainingSec } =
+  const { status, player, track, volume, muted, position, duration, capabilities, updatedAt, seq, sleepTimerRemainingSec,
+    repeatMode, shuffleEnabled } =
     raw;
 
   if (typeof status !== 'string' || !STATUS_SET.has(status)) {
@@ -231,6 +251,8 @@ export function validatePlaybackState(raw: unknown): ValidationResult<PlaybackSt
 
   if (!isSafeInt(updatedAt) || updatedAt <= 0) return fail('state.updatedAt 非法');
   if (!isSafeInt(seq) || seq < 0) return fail('state.seq 非法');
+  if (repeatMode != null && !isRepeatMode(repeatMode)) return fail('state.repeatMode 非法');
+  if (shuffleEnabled != null && typeof shuffleEnabled !== 'boolean') return fail('state.shuffleEnabled 非法');
 
   // 兼容旧客户端：缺省视为未设定定时
   const timerRaw = sleepTimerRemainingSec ?? null;
@@ -249,6 +271,8 @@ export function validatePlaybackState(raw: unknown): ValidationResult<PlaybackSt
     capabilities: capResult.value,
     updatedAt,
     seq,
+    ...(repeatMode !== undefined ? { repeatMode: repeatMode as RepeatMode | null } : {}),
+    ...(shuffleEnabled !== undefined ? { shuffleEnabled: shuffleEnabled as boolean | null } : {}),
     sleepTimerRemainingSec: timerRaw,
   });
 }
@@ -276,7 +300,7 @@ export function validateCommandResult(raw: unknown): ValidationResult<CommandRes
 
 /** 解析并校验客户端消息的 JSON 文本。 */
 export function parseClientMessage(text: string): ValidationResult<ClientMessage> {
-  if (text.length > 64 * 1024) return fail('消息过大');
+  if (text.length > 256 * 1024) return fail('消息过大');
 
   let raw: unknown;
   try {
@@ -288,6 +312,7 @@ export function parseClientMessage(text: string): ValidationResult<ClientMessage
 
   const type = raw['type'];
   if (!isNonEmptyString(type)) return fail('缺少 type');
+  if (type !== 'desktop.cover' && text.length > 64 * 1024) return fail('消息过大');
 
   switch (type) {
     case 'desktop.hello': {
@@ -351,7 +376,7 @@ export function parseClientMessage(text: string): ValidationResult<ClientMessage
       if (!isNonEmptyBoundedString(mimeType, 64)) return fail('mimeType 缺失、为空或超长');
       if (!MIME_TYPE_SET.has(mimeType)) return fail(`不支持的图片类型: ${mimeType}`);
       if (!isNonEmptyString(data)) return fail('data 缺失');
-      // base64 长度上限：约 1.5MB 原始数据
+      // 与桌面编码预算、WebSocket 帧上限一致。
       if (data.length > MAX_COVER_BASE64_LEN) return fail('封面数据过大');
       return ok({ type, coverId, mimeType, data });
     }

@@ -18,6 +18,7 @@ export type Role = 'desktop' | 'mobile';
 
 /** 播放状态。桌面端无会话时上报 'idle'。 */
 export type PlaybackStatus = 'playing' | 'paused' | 'idle';
+export type RepeatMode = 'off' | 'one' | 'all';
 
 /**
  * 播放器能力检测结果。
@@ -34,6 +35,9 @@ export interface Capabilities {
   seek: boolean;
   /** 播放模式切换（随机 / 循环）。网易云 3.1.43 实测为 false。 */
   playMode: boolean;
+  /** 兼容旧客户端：缺省为不可控制。还需相应状态非空才显示入口。 */
+  repeatMode?: boolean;
+  shuffle?: boolean;
   /** 播放器独立音量。实测不支持，仅能控制系统主音量。 */
   playerVolume: boolean;
   /** 封面可读取。 */
@@ -77,6 +81,9 @@ export interface PlaybackState {
   position: number | null;
   /** 曲目总时长（秒）。仅当 capabilities.seek 为 true 时有意义，否则为 null。 */
   duration: number | null;
+  /** 播放器真实上报的循环/随机状态；缺省或 null 表示未知。 */
+  repeatMode?: RepeatMode | null;
+  shuffleEnabled?: boolean | null;
   /** 能力检测结果。 */
   capabilities: Capabilities;
   /** 桌面端生成该快照的 Unix 毫秒时间戳。 */
@@ -100,6 +107,8 @@ export type CommandName =
   | 'previous'
   | 'setVolume'
   | 'toggleMute'
+  | 'setRepeatMode'
+  | 'setShuffle'
   | 'setSleepTimer'
   | 'cancelSleepTimer';
 
@@ -112,6 +121,8 @@ export interface Command {
   volume?: number;
   /** setSleepTimer 时必填，1-180 分钟。 */
   minutes?: number;
+  repeatMode?: RepeatMode;
+  shuffleEnabled?: boolean;
   /** 客户端发出指令的 Unix 毫秒时间戳，服务端用于拒绝过期指令（防重放）。 */
   issuedAt: number;
 }
@@ -482,6 +493,8 @@ export const COMMAND_NAMES: readonly CommandName[] = Object.freeze([
   'previous',
   'setVolume',
   'toggleMute',
+  'setRepeatMode',
+  'setShuffle',
   'setSleepTimer',
   'cancelSleepTimer',
 ]);
