@@ -1,7 +1,8 @@
 using System;
 using System.IO;
+using System.Text;
 using System.Text.Json;
-using System.Threading.Tasks;
+using System.Text.Json.Serialization;
 
 namespace Nmrc.Desktop;
 
@@ -29,6 +30,12 @@ public sealed class ClientConfig
     /// <summary>开机自启。</summary>
     public bool AutoStart { get; set; }
 
+    [JsonIgnore]
+    public string? RecoveryNotice { get; private set; }
+
+    private static readonly object StorageLock = new();
+    private string? _storageDirectory;
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         WriteIndented = true,
@@ -37,33 +44,140 @@ public sealed class ClientConfig
     private static string ConfigDirectory =>
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Nmrc");
 
-    private static string ConfigPath => Path.Combine(ConfigDirectory, "config.json");
-
-    /// <summary>读取配置；文件不存在时返回默认配置。</summary>
-    public static ClientConfig Load()
+    /// <summary>仅读取不到任何历史配置时视为新安装；损坏时恢复同一身份，不能静默重新注册。</summary>
+    public static ClientConfig Load(string? directory = null)
     {
-        try
+        lock (StorageLock)
         {
-            if (!File.Exists(ConfigPath)) return new ClientConfig();
-            string json = File.ReadAllText(ConfigPath);
-            return JsonSerializer.Deserialize<ClientConfig>(json) ?? new ClientConfig();
-        }
-        catch
-        {
-            // 配置损坏时回退到默认值，避免启动失败
-            return new ClientConfig();
+            string storage = Path.GetFullPath(directory ?? ConfigDirectory);
+            string path = Path.Combine(storage, "config.json");
+            var primary = ReadValid(path, out var primaryError);
+            var backup = ReadValid(path + ".bak", out var backupError);
+            if (primary is { IsRegistered: false } && backupError is not null)
+                throw new InvalidDataException("恢复备份暂时无法确认设备身份，已保留文件并停止启动，避免重复注册。请检查配置目录的权限与空间：" + storage);
+            // 首次注册时先落盘已注册备份；断电若发生在主文件替换前，仍恢复已签发的身份。
+            if (primary is not null && (primary.IsRegistered || backup?.IsRegistered != true))
+            {
+                primary._storageDirectory = storage;
+                if (backup is null || !SameIdentity(primary, backup))
+                {
+                    try { AtomicWrite(path + ".bak", Serialize(primary)); }
+                    catch (Exception ex) when (IsStorageError(ex)) { primary.RecoveryNotice = "配置已读取，但恢复备份暂时无法写入，请检查配置目录的权限与空间。"; }
+                }
+                return primary;
+            }
+            if (backup is { IsRegistered: true })
+            {
+                backup._storageDirectory = storage;
+                backup.RecoveryNotice = "已从有效备份恢复电脑配置，原设备身份和手机授权保持不变。";
+                try { AtomicWrite(path, Serialize(backup)); }
+                catch (Exception ex) when (IsStorageError(ex)) { backup.RecoveryNotice = "已读取有效备份，原设备身份可继续使用；主配置暂时无法修复，请检查配置目录的权限与空间。"; }
+                return backup;
+            }
+            if (primaryError is null && backupError is null) return new ClientConfig { _storageDirectory = storage };
+            throw new InvalidDataException("电脑配置及恢复备份无法读取，已保留原文件并停止启动，避免丢失原设备身份。请检查配置目录的权限与空间，或从自己的有效备份恢复配置；不要删除文件重新绑定。配置目录：" + storage);
         }
     }
 
     /// <summary>保存配置。</summary>
     public void Save()
     {
-        Directory.CreateDirectory(ConfigDirectory);
-        string json = JsonSerializer.Serialize(this, JsonOptions);
-        File.WriteAllText(ConfigPath, json);
+        lock (StorageLock)
+        {
+            Validate();
+            string path = Path.Combine(_storageDirectory ?? ConfigDirectory, "config.json");
+            var previous = ReadValid(path, out var readError);
+            if (readError is UnauthorizedAccessException or IOException)
+                throw new IOException("无法安全读取原配置，本次未保存。请检查配置目录的权限与空间。", readError);
+            if (previous?.IsRegistered == true && !SameIdentity(previous, this))
+                throw new InvalidDataException("本次配置的设备身份与原配置不同，已取消保存，避免覆盖原有授权。");
+            if (previous?.IsRegistered != true)
+            {
+                var savedIdentity = ReadValid(path + ".bak", out var backupError);
+                if (backupError is not null)
+                    throw new InvalidDataException("恢复备份的身份暂时无法确认，已取消保存，避免覆盖原有授权。");
+                if (savedIdentity is { IsRegistered: true } && !SameIdentity(savedIdentity, this))
+                    throw new InvalidDataException("本次配置的设备身份与有效备份不同，已取消保存，避免覆盖原有授权。");
+            }
+            string json = Serialize(this);
+            if (previous is not null && SameIdentity(previous, this))
+                AtomicWrite(path, json, path + ".bak");
+            else
+            {
+                // 首次注册和损坏恢复不能把旧的空白/损坏文件覆盖到唯一有效备份。
+                AtomicWrite(path + ".bak", json);
+                AtomicWrite(path, json);
+            }
+        }
+    }
+
+    public static void ValidateServerUrl(string value)
+    {
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme is not ("ws" or "wss")
+            || string.IsNullOrWhiteSpace(uri.Host) || !string.IsNullOrEmpty(uri.UserInfo) || !string.IsNullOrEmpty(uri.Fragment))
+            throw new InvalidDataException("服务器地址应为有效的 ws:// 或 wss:// 地址，且不能包含用户名、密码或片段。");
+    }
+
+    private void Validate()
+    {
+        ValidateServerUrl(ServerUrl);
+        if (string.IsNullOrWhiteSpace(DeviceName) || DeviceName.Length > 64)
+            throw new InvalidDataException("电脑名称应为 1 至 64 个字符。");
+        if (string.IsNullOrWhiteSpace(DeviceId) != string.IsNullOrWhiteSpace(DeviceToken)
+            || DeviceId?.Length > 256 || DeviceToken?.Length > 4096)
+            throw new InvalidDataException("电脑身份信息不完整，请使用有效备份恢复。");
+    }
+
+    private static ClientConfig? ReadValid(string path, out Exception? error)
+    {
+        error = null;
+        try
+        {
+            if (new FileInfo(path).Length > 64 * 1024) throw new InvalidDataException("配置文件过大。");
+            string json = File.ReadAllText(path);
+            using var document = JsonDocument.Parse(json);
+            var root = document.RootElement;
+            // {} / null / 字段缺失也属于损坏，不能被属性默认值掩盖成新安装。
+            if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("ServerUrl", out _)
+                || !root.TryGetProperty("DeviceName", out _) || !root.TryGetProperty("AutoStart", out _)
+                || !root.TryGetProperty("DeviceId", out _) || !root.TryGetProperty("DeviceToken", out _))
+                throw new InvalidDataException("配置字段缺失。");
+            var config = JsonSerializer.Deserialize<ClientConfig>(json) ?? throw new InvalidDataException("配置为空。");
+            config.Validate();
+            return config;
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+        {
+            if (Directory.Exists(path)) error = new InvalidDataException("配置文件路径被目录占用。");
+            return null;
+        }
+        catch (Exception ex) when (IsStorageError(ex)) { error = ex; return null; }
+    }
+
+    private static bool IsStorageError(Exception ex) => ex is IOException or InvalidDataException or UnauthorizedAccessException or JsonException or ArgumentException;
+    private static string Serialize(ClientConfig config) => JsonSerializer.Serialize(config, JsonOptions);
+    private static bool SameIdentity(ClientConfig a, ClientConfig b) => a.DeviceId == b.DeviceId && a.DeviceToken == b.DeviceToken;
+
+    private static void AtomicWrite(string path, string json, string? backup = null)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        string temporary = path + ".writing-" + Guid.NewGuid().ToString("N");
+        try
+        {
+            using (var stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                byte[] bytes = Encoding.UTF8.GetBytes(json);
+                stream.Write(bytes);
+                stream.Flush(flushToDisk: true);
+            }
+            if (File.Exists(path)) File.Replace(temporary, path, backup);
+            else File.Move(temporary, path);
+        }
+        finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
 
     /// <summary>是否已完成设备注册。</summary>
+    [JsonIgnore]
     public bool IsRegistered => !string.IsNullOrWhiteSpace(DeviceId)
                                 && !string.IsNullOrWhiteSpace(DeviceToken);
 }
