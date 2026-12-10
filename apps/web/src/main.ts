@@ -15,10 +15,9 @@ import { RemoteClient } from './remote';
 import { createScanner } from './scanner';
 import {
   extractAmbientColor,
-  isUnbindArmed,
+  createMainView,
   renderBindInput,
   renderLoading,
-  renderMain,
   renderOnboarding,
   renderRevoked,
 } from './view';
@@ -61,6 +60,7 @@ let bindError: string | null = null;
 let bindBusy = false;
 let lastCoverId: string | null = null;
 let scanner: ReturnType<typeof createScanner> | null = null;
+let mainView: ReturnType<typeof createMainView> | null = null;
 
 /** iOS「添加到主屏幕」提示：只在 iOS Safari 且未安装、未被关闭时出现。 */
 let a2hsDismissed = isA2hsDismissed();
@@ -77,7 +77,6 @@ function buildRenderKey(): string {
     screen,
     bindError,
     bindBusy,
-    armed: isUnbindArmed(),
     a2hs: showA2hsHint(),
     link: state.link,
     online: state.deviceOnline,
@@ -94,6 +93,7 @@ function buildRenderKey(): string {
           muted: state.playback.muted,
           position: state.playback.position,
           capabilities: state.playback.capabilities,
+          sleepTimerRemainingSec: state.playback.sleepTimerRemainingSec,
         }
       : null,
   });
@@ -108,6 +108,27 @@ function render(): void {
   // 连接状态等后台变化不应重建正在使用相机的扫描页。
   if (screen === 'scan' && scanner) return;
   if (screen !== 'scan') { scanner?.dispose(); scanner = null; }
+
+  if (screen === 'main') {
+    if (!mainView) {
+      mainView = createMainView({
+        onCommand: (name, params) => client.sendCommand(name, params),
+        onVolume: (value) => client.sendCommand('setVolume', { volume: value }),
+        onUnbind: () => client.unbind(),
+        serverBase,
+        onDismissA2hs: () => {
+          dismissA2hs();
+          a2hsDismissed = true;
+          render();
+        },
+      });
+      app.replaceChildren(mainView.element);
+    }
+    mainView.update(client.getState(), showA2hsHint());
+    return;
+  }
+  mainView?.dispose();
+  mainView = null;
 
   app.replaceChildren();
 
@@ -158,22 +179,6 @@ function render(): void {
       );
       return;
 
-    case 'main':
-      app.append(
-        renderMain(client.getState(), {
-          onCommand: (name, params) => client.sendCommand(name, params),
-          onVolume: (value) => client.sendCommand('setVolume', { volume: value }),
-          onUnbind: () => client.unbind(),
-          serverBase,
-          showA2hsHint: showA2hsHint(),
-          onDismissA2hs: () => {
-            dismissA2hs();
-            a2hsDismissed = true;
-            render();
-          },
-        }),
-      );
-      return;
   }
 }
 
@@ -261,7 +266,9 @@ client.subscribe((state) => {
     lastCoverId = coverId;
     if (coverId) {
       void extractAmbientColor(coverId, serverBase).then((color) => {
-        document.documentElement.style.setProperty('--ambient', color ?? 'transparent');
+        if (lastCoverId === coverId) {
+          document.documentElement.style.setProperty('--ambient', color ?? 'transparent');
+        }
       });
     } else {
       document.documentElement.style.setProperty('--ambient', 'transparent');

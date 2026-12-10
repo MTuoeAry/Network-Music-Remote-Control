@@ -1,0 +1,195 @@
+/** 真 Edge + 隔离内存后端：检查控制页节点、拖动与真实状态确认，不操作播放器。 */
+import assert from 'node:assert/strict';
+import { mkdirSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import puppeteer from 'puppeteer-core';
+import { WebSocket } from 'ws';
+import { idleState } from '@nmrc/protocol';
+import { startServer } from '../apps/server/dist/index.js';
+
+const server = await startServer({
+  port: 0, host: '127.0.0.1', dbPath: ':memory:', publicBaseUrl: 'http://localhost',
+  registrationToken: null, coverCacheSize: 10,
+  webRoot: resolve(process.argv[2] ?? 'apps/web/dist'),
+});
+const base = `http://127.0.0.1:${server.port}`;
+const bindingToken = 'partial-render-browser-test-token';
+const deviceToken = 'partial-render-desktop-test-token';
+server.store.createDevice('dev_partial', '隔离测试电脑', deviceToken, Date.now());
+server.store.createBinding('bnd_partial', 'dev_partial', bindingToken, '测试浏览器', Date.now());
+for (const id of ['cover-one', 'cover-two']) {
+  server.store.putCover(id, 'dev_partial', 'image/png', readFileSync('apps/web/public/icon-180.png'), Date.now());
+}
+
+const commands = [];
+let desktop;
+let browser;
+let seq = 0;
+let state = {
+  ...idleState(seq, Date.now()), status: 'paused', volume: 24,
+  track: { title: '曲目一', artist: '歌手一', album: '专辑一', coverId: 'cover-one' },
+  player: { id: 'isolated-player', name: '测试播放器' },
+  capabilities: { playPause: true, previous: true, next: true, seek: false, playMode: false,
+    playerVolume: false, cover: true, metadata: true, album: true },
+};
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+async function waitFor(page, predicate, ...args) {
+  for (let i = 0; i < 70; i++) {
+    if (await page.evaluate(predicate, ...args)) return;
+    await sleep(100);
+  }
+  throw new Error('Partial-render browser check timed out');
+}
+async function waitForCommand(count) {
+  for (let i = 0; i < 50 && commands.length < count; i++) await sleep(50);
+  assert.equal(commands.length, count, 'expected relayed command must arrive at isolated desktop');
+}
+async function connectDesktop() {
+  const socket = new WebSocket(`${base.replace('http', 'ws')}/ws`, 'nmrc.v1');
+  await new Promise((done, reject) => {
+    const timer = setTimeout(() => reject(new Error('Desktop hello timeout')), 5000);
+    socket.on('open', () => socket.send(JSON.stringify({
+      type: 'desktop.hello', protocolVersion: 1, deviceId: 'dev_partial', deviceToken,
+      deviceName: '隔离测试电脑', clientVersion: '0.1.0',
+    })));
+    socket.on('message', (data) => {
+      const message = JSON.parse(data.toString());
+      if (message.type === 'hello.ack') { clearTimeout(timer); done(); }
+      if (message.type === 'ping') socket.send(JSON.stringify({ type: 'pong', ts: message.ts }));
+      if (message.type === 'command.relay') commands.push(message.command);
+    });
+    socket.on('error', reject);
+  });
+  return socket;
+}
+function report(patch = {}) {
+  state = { ...state, ...patch, seq: ++seq, updatedAt: Date.now() };
+  desktop.send(JSON.stringify({ type: 'desktop.state', state }));
+}
+async function clickText(page, label) {
+  await page.evaluate((text) => {
+    const button = [...document.querySelectorAll('button')].find((node) => node.textContent === text);
+    if (!button) throw new Error('Missing button: ' + text);
+    button.click();
+  }, label);
+}
+
+try {
+  desktop = await connectDesktop();
+  report();
+  browser = await puppeteer.launch({
+    executablePath: 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+    headless: 'new', args: ['--no-sandbox'],
+  });
+  const page = await browser.newPage();
+  await page.setViewport({ width: 390, height: 844 });
+  await page.setUserAgent('Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 Version/26.0 Mobile/15E148 Safari/604.1');
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto(`${base}/#access=${bindingToken}`, { waitUntil: 'networkidle2' });
+  await waitFor(page, () => document.querySelector('.track .title')?.textContent === '曲目一');
+  await waitFor(page, () => document.querySelector('.cover-wrap img')?.complete);
+  await page.evaluate(() => {
+    window.saved = {
+      root: document.querySelector('#app > .screen'),
+      cover: document.querySelector('.cover-wrap img'),
+      play: document.querySelector('.ctrl-primary'),
+      slider: document.querySelector('input[type="range"]'),
+      previous: document.querySelector('[aria-label="上一首"]'),
+      next: document.querySelector('[aria-label="下一首"]'),
+    };
+    window.saved.play.focus();
+  });
+  report({ status: 'playing', track: { ...state.track, title: '曲目二', artist: '歌手二' } });
+  await waitFor(page, () => document.querySelector('.track .title')?.textContent === '曲目二');
+  assert.deepEqual(await page.evaluate(() => ({
+    root: window.saved.root === document.querySelector('#app > .screen'),
+    cover: window.saved.cover === document.querySelector('.cover-wrap img'),
+    play: window.saved.play === document.querySelector('.ctrl-primary'),
+    slider: window.saved.slider === document.querySelector('input[type="range"]'),
+    focus: document.activeElement === window.saved.play,
+  })), { root: true, cover: true, play: true, slider: true, focus: true });
+  console.log('PASS: real state updates preserve controls, cover and keyboard focus');
+
+  await page.evaluate(() => document.querySelector('.ctrl-primary').click());
+  await waitFor(page, () => document.querySelector('.ctrl-primary')?.getAttribute('data-pending') === 'true');
+  await waitForCommand(1);
+  assert.equal(commands.at(-1)?.name, 'pause');
+  assert.equal(await page.evaluate(() => document.querySelector('.ctrl-primary').getAttribute('aria-label')), '暂停');
+  report({ status: 'paused' });
+  await waitFor(page, () => document.querySelector('.ctrl-primary')?.getAttribute('aria-label') === '播放');
+  assert.equal(await page.evaluate(() => window.saved.play === document.querySelector('.ctrl-primary')), true);
+  console.log('PASS: pending command keeps playback icon until desktop state confirms');
+
+  assert.equal(await page.evaluate(() => !!document.querySelector('.a2hs')), true);
+  await page.evaluate(() => document.querySelector('.a2hs-close').click());
+  assert.equal(await page.evaluate(() => !document.querySelector('.a2hs') && window.saved.root === document.querySelector('#app > .screen')), true);
+  await clickText(page, '解除绑定');
+  report({ track: { ...state.track, artist: '确认期间更新' } });
+  await waitFor(page, () => document.querySelector('.track .artist')?.textContent === '确认期间更新');
+  assert.equal(await page.evaluate(() => [...document.querySelectorAll('button')].some((node) => node.textContent === '确认解绑')), true);
+  await page.evaluate(() => document.querySelector('.unbind-confirm button:last-child').click());
+  console.log('PASS: install-hint dismissal and unbind confirmation survive local updates');
+
+  const slider = await page.$('input[type="range"]');
+  const box = await slider.boundingBox();
+  assert.ok(box && box.width > 0);
+  const countBeforeDrag = commands.length;
+  await page.mouse.move(box.x + box.width * 0.24, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.55, box.y + box.height / 2);
+  const draft = await page.evaluate(() => document.querySelector('input[type="range"]').value);
+  report({ volume: 2, track: { ...state.track, artist: '拖动期间更新' } });
+  await waitFor(page, () => document.querySelector('.track .artist')?.textContent === '拖动期间更新');
+  assert.equal(await page.evaluate(() => document.querySelector('input[type="range"]').value), draft);
+  assert.equal(await page.evaluate(() => document.querySelector('input[type="range"]') === window.saved.slider), true);
+  assert.equal(commands.length, countBeforeDrag, 'pointer movement must not send intermediate volume commands');
+  await page.mouse.move(box.x + box.width * 0.75, box.y + box.height / 2);
+  const selectedVolume = Number(await page.evaluate(() => document.querySelector('input[type="range"]').value));
+  await page.mouse.up();
+  await waitFor(page, () => document.querySelector('input[type="range"]')?.getAttribute('data-pending') === 'true');
+  await waitForCommand(countBeforeDrag + 1);
+  assert.equal(commands.length, countBeforeDrag + 1);
+  assert.deepEqual({ name: commands.at(-1)?.name, volume: commands.at(-1)?.volume }, { name: 'setVolume', volume: selectedVolume });
+  report({ volume: selectedVolume });
+  await waitFor(page, () => !document.querySelector('input[type="range"]')?.hasAttribute('data-pending'));
+  console.log('PASS: native range drag continues across desktop updates and sends once on release');
+
+  report({ sleepTimerRemainingSec: 60 });
+  await waitFor(page, () => document.querySelector('.timer-remain')?.textContent === '1 分钟 后暂停');
+  await page.evaluate(() => { window.saved.timer = document.querySelector('.timer-remain'); });
+  report({ sleepTimerRemainingSec: 59 });
+  await waitFor(page, () => document.querySelector('.timer-remain')?.textContent === '59 秒 后暂停');
+  assert.equal(await page.evaluate(() => window.saved.timer === document.querySelector('.timer-remain')), true);
+  console.log('PASS: timer-only snapshots update the same countdown node');
+
+  report({ capabilities: { ...state.capabilities, previous: false, next: false, album: false } });
+  await waitFor(page, () => !document.querySelector('[aria-label="上一首"]') && !document.querySelector('[aria-label="下一首"]'));
+  assert.equal(await page.evaluate(() => document.querySelector('.track').textContent.includes('专辑一')), false);
+  report({ capabilities: { ...state.capabilities, previous: true, next: true } });
+  await waitFor(page, () => !!document.querySelector('[aria-label="上一首"]'));
+  assert.equal(await page.evaluate(() => window.saved.previous === document.querySelector('[aria-label="上一首"]') && window.saved.next === document.querySelector('[aria-label="下一首"]')), true);
+  desktop.close();
+  await waitFor(page, () => document.querySelector('.statusbar')?.textContent.includes('电脑离线'));
+  assert.equal(await page.evaluate(() => [...document.querySelectorAll('.controls button, .volume button, .volume input, .timer button')].every((node) => node.disabled)), true);
+  assert.equal(await page.evaluate(() => document.querySelector('#app > .screen') === window.saved.root), true);
+  console.log('PASS: capabilities and offline state update in place and disable all playback controls');
+
+  desktop = await connectDesktop();
+  report({ track: { ...state.track, title: '恢复后曲目', coverId: 'cover-two' } });
+  await waitFor(page, () => document.querySelector('.track .title')?.textContent === '恢复后曲目' && !document.querySelector('.ctrl-primary')?.disabled);
+  assert.equal(await page.evaluate(() => document.querySelector('.cover-wrap img')?.getAttribute('src').endsWith('/cover-two')), true);
+  assert.equal(await page.evaluate(() => window.saved.root === document.querySelector('#app > .screen') && window.saved.slider === document.querySelector('input[type="range"]')), true);
+  desktop.send(JSON.stringify({ type: 'desktop.revoke', bindingId: 'bnd_partial' }));
+  await waitFor(page, () => document.querySelector('h1')?.textContent === '授权已失效');
+  assert.equal(await page.evaluate(() => !!document.querySelector('.controls')), false);
+  assert.equal(await page.evaluate(() => localStorage.getItem('nmrc.bindingToken')), null);
+  assert.equal(errors.length, 0, errors.join(';'));
+  mkdirSync('.temp/partial-render-checks', { recursive: true });
+  await page.screenshot({ path: '.temp/partial-render-checks/revoked.png' });
+  console.log('PASS: reconnect updates cover selectively and revocation replaces the control page');
+} finally {
+  desktop?.close();
+  await browser?.close();
+  await server.close();
+}
