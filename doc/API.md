@@ -83,7 +83,7 @@ HTTP 提供注册、媒体资源、授权恢复与客户端更新；不提供任
 | 路径 | `/ws`（其他路径直接断开） |
 | 子协议 | `nmrc.v1`（协商失败则拒绝升级） |
 | 帧类型 | 仅文本；二进制帧返回 `INVALID_COMMAND` |
-| 单帧上限 | 256 KB（`maxPayload`）；客户端消息另限 64 KB |
+| 单帧上限 | 256 KiB（`maxPayload`）；普通客户端消息另限 64 KiB；封面原始字节最多 160 KiB，base64 后仍需满足单帧上限 |
 
 ### 2.1 角色与握手
 
@@ -175,7 +175,9 @@ HTTP 提供注册、媒体资源、授权恢复与客户端更新；不提供任
 | `volume` | 0–100 整数（系统主音量） |
 | `muted` | 布尔 |
 | `position` / `duration` | `null` 或 ≥0 的有限数；仅 `capabilities.seek=true` 时有意义 |
-| `capabilities` | 9 个键必须齐全且为布尔 |
+| `capabilities` | 原 9 个键必须齐全且为布尔；可选 `repeatMode` / `shuffle` 为布尔，缺省按不支持处理 |
+| `repeatMode` | 可选 `off` / `one` / `all` / `null`；真实循环状态，缺省表示未知 |
+| `shuffleEnabled` | 可选布尔或 `null`；真实随机状态，缺省表示未知 |
 | `updatedAt` | 桌面端生成该快照的 Unix 毫秒 |
 | `seq` | 非负整数，递增 |
 | `sleepTimerRemainingSec` | 定时暂停剩余秒数；未设定为 `null`（旧客户端缺省按 `null` 处理） |
@@ -192,6 +194,8 @@ HTTP 提供注册、媒体资源、授权恢复与客户端更新；不提供任
 | `play` | — | **精确播放**（SMTC `TryPlayAsync`）；播放中重复下发保持播放 |
 | `pause` | — | **精确暂停**（SMTC `TryPauseAsync`）；暂停中重复下发保持暂停 |
 | `next` / `previous` | — | 切歌 |
+| `setRepeatMode` | `repeatMode` 为 `off` / `one` / `all` | 精确设置不循环 / 单曲循环 / 列表循环；仅能力启用且状态可读时提供 |
+| `setShuffle` | `shuffleEnabled` 布尔 | 精确设置随机播放；仅能力启用且状态可读时提供 |
 | `setVolume` | `volume` 0–100 整数 | 系统主音量；**仅此指令允许 volume 字段** |
 | `toggleMute` | — | 切换系统静音 |
 | `setSleepTimer` | `minutes` 1–180 整数 | 定时暂停；计时在桌面端，手机断网仍生效 |

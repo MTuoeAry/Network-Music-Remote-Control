@@ -447,6 +447,40 @@ describe('指令转发与安全边界', () => {
     await h.close();
   });
 
+  it('循环与随机目标参数原样转发，真实模式状态回传', async () => {
+    const { client: desktop } = await connectDesktop(h);
+    const mobile = await bindMobile(h, await requestPairing(h, desktop));
+    mobile.client.send(validCommand('repeat-one', 'setRepeatMode', { repeatMode: 'one' }));
+    const repeat = await desktop.wait(m => m.type === 'command.relay' && m.command.commandId === 'repeat-one');
+    assert.equal(repeat.type, 'command.relay');
+    assert.equal(repeat.command.repeatMode, 'one');
+    mobile.client.send(validCommand('shuffle-on', 'setShuffle', { shuffleEnabled: true }));
+    const shuffle = await desktop.wait(m => m.type === 'command.relay' && m.command.commandId === 'shuffle-on');
+    assert.equal(shuffle.type, 'command.relay');
+    assert.equal(shuffle.command.shuffleEnabled, true);
+    const state = makeState(1, { repeatMode: 'one', shuffleEnabled: true });
+    state.capabilities.repeatMode = true;
+    state.capabilities.shuffle = true;
+    desktop.send({ type: 'desktop.state', state });
+    const update = await mobile.client.wait(m => m.type === 'state.update' && m.state.repeatMode === 'one');
+    assert.equal(update.type, 'state.update');
+    assert.equal(update.state.shuffleEnabled, true);
+    assert.equal(update.state.capabilities.repeatMode, true);
+  });
+
+  it('高清封面大于旧 64 KiB 消息限制时仍可入库，普通大消息被拒绝', async () => {
+    const { client: desktop } = await connectDesktop(h);
+    const bytes = Buffer.alloc(140 * 1024, 42);
+    desktop.send({ type: 'desktop.cover', coverId: 'test-hd-cover', mimeType: 'image/jpeg', data: bytes.toString('base64') });
+    desktop.send({ type: 'desktop.bindings.list' }); // 同一连接有序处理后确认。
+    await desktop.wait(m => m.type === 'bindings.list');
+    assert.equal(h.store.hasCover('test-hd-cover'), true);
+    desktop.send({ type: 'desktop.bindings.list', extra: 'x'.repeat(65 * 1024) });
+    const error = await desktop.wait(m => m.type === 'error');
+    assert.equal(error.type, 'error');
+    assert.equal(error.code, 'INVALID_COMMAND');
+  });
+
   it('指令成功转发到桌面端并回执', async () => {
     const { client: desktop } = await connectDesktop(h);
     const code = await requestPairing(h, desktop);

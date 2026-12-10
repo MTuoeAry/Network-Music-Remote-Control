@@ -5,6 +5,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <UseWPF>true</UseWPF>
   </PropertyGroup>
   <ItemGroup><ProjectReference Include="../../apps/desktop/Nmrc.Desktop.csproj" /></ItemGroup>
+  <ItemGroup><Using Include="System.IO" /><Using Include="System.Net.Http" /></ItemGroup>
 </Project>

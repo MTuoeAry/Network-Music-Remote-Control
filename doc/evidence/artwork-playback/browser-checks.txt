@@ -1,0 +1,8 @@
+PASS: real state updates preserve controls, cover and keyboard focus
+PASS: pending command keeps playback icon until desktop state confirms
+PASS: install-hint dismissal and unbind confirmation survive local updates
+PASS: native range drag continues across desktop updates and sends once on release
+PASS: timer-only snapshots update the same countdown node
+PASS: repeat/shuffle commands wait for matching real state; unsupported/unknown modes stay hidden
+PASS: capabilities and offline state update in place and disable all playback controls
+PASS: reconnect updates cover selectively and revocation replaces the control page

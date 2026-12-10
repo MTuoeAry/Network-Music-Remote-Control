@@ -548,6 +548,21 @@ body {
 }
 
 /* 解除绑定：文字按钮，两步确认 */
+.play-modes {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+.play-modes .chip { min-height: 36px; }
+.play-modes .chip[aria-pressed="true"] {
+  color: var(--text-primary);
+  border-color: var(--text-secondary);
+  background: var(--border);
+}
+.play-modes .chip[data-pending="true"] { opacity: .55; }
+
 .footer {
   display: flex;
   justify-content: center;
