@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="演示封面：柑橘午后">
+  <title>演示封面：柑橘午后</title>
+  <rect width="512" height="512" fill="#F4EFE3"/>
+  <circle cx="256" cy="256" r="190" fill="#E85D1A"/>
+  <circle cx="256" cy="256" r="190" fill="none" stroke="#C94E12" stroke-width="2"/>
+  <circle cx="256" cy="256" r="150" fill="none" stroke="#F6C89F" stroke-width="2" stroke-dasharray="3 9"/>
+  <circle cx="256" cy="256" r="112" fill="none" stroke="#F6C89F" stroke-width="2" stroke-dasharray="3 9"/>
+  <circle cx="256" cy="256" r="74" fill="#169C46"/>
+  <circle cx="256" cy="256" r="22" fill="#F4EFE3"/>
+  <path d="M256 66a190 190 0 0 1 164 95" fill="none" stroke="#F4EFE3" stroke-width="6" stroke-linecap="round" opacity="0.5"/>
+</svg>

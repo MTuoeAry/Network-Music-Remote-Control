@@ -1,0 +1,53 @@
+---
+/**
+ * 收尾区：下载引导 + 文档入口。
+ */
+import Icon from './Icon.astro';
+import { site } from '../data/site';
+---
+
+<section class="closing-section">
+  <div class="container">
+    <div class="closing-hero">
+      <div>
+        <h2>让电脑上的音乐，离你更近一点。</h2>
+        <p>在电脑上装好客户端，扫码即可在手机上开始使用。</p>
+      </div>
+      <div class="closing-actions">
+        <a class="btn btn-primary btn-lg" href="/download">
+          <Icon name="download" size={17} />
+          下载 Windows 客户端
+        </a>
+        <a class="btn btn-outline btn-lg" href={site.remoteUrl} target="_blank" rel="noopener">
+          打开手机遥控器
+        </a>
+      </div>
+    </div>
+
+    <div class="resource-strip">
+      <a class="resource-row" href="/guide">
+        <div>
+          <h3>使用指南与常见问题</h3>
+          <p>安装、扫码绑定、添加到主屏幕，以及目前不支持的能力</p>
+        </div>
+        <span class="resource-arrow"><Icon name="arrow" size={16} /></span>
+      </a>
+
+      <a class="resource-row" href="/changelog">
+        <div>
+          <h3>版本更新日志</h3>
+          <p>每个版本实际改了什么，以及哪些能力仍然受限</p>
+        </div>
+        <span class="resource-arrow"><Icon name="arrow" size={16} /></span>
+      </a>
+
+      <a class="resource-row" href="/privacy">
+        <div>
+          <h3>隐私说明</h3>
+          <p>传输了什么、保存了什么、哪些内容我们看不到</p>
+        </div>
+        <span class="resource-arrow"><Icon name="arrow" size={16} /></span>
+      </a>
+    </div>
+  </div>
+</section>

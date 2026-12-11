@@ -1,0 +1,153 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import Icon from '../components/Icon.astro';
+import { site } from '../data/site';
+import { artifacts, formatBytes, obtainSteps, release, specs, updateInfo } from '../data/download';
+---
+
+<BaseLayout
+  title="下载中心"
+  description="Orange Remote 0.4.3 的 Windows 客户端：版本信息、文件校验值、获取方式与安装说明。"
+  current="/download"
+>
+  <section class="page-head">
+    <div class="container">
+      <div class="eyebrow">DOWNLOAD</div>
+      <h1 class="section-title">下载 Windows 客户端</h1>
+      <p class="lead">
+        当前稳定版 {release.version}，发布于 {release.releasedAt}。安装包与设备授权文件由维护者私下提供，
+        官网上不提供公开下载直链。
+      </p>
+    </div>
+  </section>
+
+  <section class="page-body">
+    <div class="container download-layout">
+      <div class="stack" style="gap: var(--space-7)">
+        <div class="release-card">
+          <div class="release-head">
+            <div class="release-version">
+              <strong>{release.version}</strong>
+              <span>{release.channel} · {release.releasedAt}</span>
+            </div>
+            <span class="tag">当前稳定版</span>
+          </div>
+
+          <div class="release-body">
+            <p class="muted" style="font-size: var(--text-sm)">{release.summary}</p>
+
+            {
+              release.installerUrl ? (
+                <a class="btn btn-primary btn-lg" href={release.installerUrl} download>
+                  <Icon name="download" size={17} />
+                  下载安装包
+                </a>
+              ) : (
+                <div class="notice notice-accent">
+                  <div>
+                    <span class="notice-title">安装包不公开分发</span>
+                    发布仓库是私有的，云端下载接口也需要设备授权，匿名访问会被拒绝。所以这里没有直接下载按钮，
+                    请按下面的三步向维护者索取。
+                  </div>
+                </div>
+              )
+            }
+
+            <div class="artifact-list">
+              {
+                artifacts.map((item) => (
+                  <div class="artifact">
+                    <div>
+                      <div class="artifact-name">{item.name}</div>
+                      <div class="artifact-meta">
+                        {item.role} · {formatBytes(item.sizeBytes)}
+                      </div>
+                    </div>
+                    <span class="tag tag-neutral">{item.public ? '公开' : '维护者提供'}</span>
+                    <div class="artifact-hash">
+                      <b>SHA-256</b> {item.sha256}
+                    </div>
+                  </div>
+                ))
+              }
+            </div>
+
+            <dl class="spec-list">
+              {
+                specs.map((row) => (
+                  <div class="spec-row">
+                    <dt>{row.label}</dt>
+                    <dd>{row.value}</dd>
+                  </div>
+                ))
+              }
+            </dl>
+          </div>
+        </div>
+
+        <div>
+          <h2 class="section-title" style="font-size: clamp(21px, 2.6vw, 27px); margin-bottom: var(--space-5)">
+            怎么拿到安装包
+          </h2>
+          <ol class="steps-list">
+            {
+              obtainSteps.map((step) => (
+                <li class="step-item">
+                  <div>
+                    <h3>{step.title}</h3>
+                    <p>{step.body}</p>
+                  </div>
+                </li>
+              ))
+            }
+          </ol>
+        </div>
+
+        <div class="notice">
+          <div>
+            <span class="notice-title">{updateInfo.title}</span>
+            {updateInfo.body}
+            <br />
+            {updateInfo.uninstall}
+          </div>
+        </div>
+      </div>
+
+      <aside class="aside-card">
+        <div>
+          <h3>手机遥控器</h3>
+          <p style="margin-top: var(--space-2)">
+            手机端不需要下载。用浏览器打开下面的地址即可，但需要先在电脑端扫码绑定才能进入控制页。
+          </p>
+          <a
+            class="btn btn-outline btn-block"
+            style="margin-top: var(--space-4)"
+            href={site.remoteUrl}
+            target="_blank"
+            rel="noopener"
+          >
+            <Icon name="phone" size={16} />
+            打开遥控入口
+          </a>
+        </div>
+
+        <div>
+          <h3>校验安装包</h3>
+          <p style="margin-top: var(--space-2)">
+            拿到文件后，可以先核对大小和 SHA-256 是否与左侧一致，再运行安装。
+          </p>
+        </div>
+
+        <div>
+          <h3>还需要了解</h3>
+          <ul style="display:grid; gap: var(--space-2); margin-top: var(--space-2); font-size: var(--text-sm)">
+            <li><a href="/guide#install" style="color: var(--green-hover)">安装与首次启动</a></li>
+            <li><a href="/guide#pair" style="color: var(--green-hover)">扫码绑定手机</a></li>
+            <li><a href="/guide#limits" style="color: var(--green-hover)">目前不支持的能力</a></li>
+            <li><a href="/changelog" style="color: var(--green-hover)">版本更新日志</a></li>
+          </ul>
+        </div>
+      </aside>
+    </div>
+  </section>
+</BaseLayout>

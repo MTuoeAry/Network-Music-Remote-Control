@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="演示封面：雨窗微光">
+  <title>演示封面：雨窗微光</title>
+  <rect width="512" height="512" fill="#16202B"/>
+  <circle cx="256" cy="300" r="168" fill="#1E3A56"/>
+  <circle cx="256" cy="300" r="168" fill="none" stroke="#2E5578" stroke-width="2"/>
+  <circle cx="256" cy="300" r="128" fill="none" stroke="#3C6C94" stroke-width="2" stroke-dasharray="3 9"/>
+  <circle cx="256" cy="300" r="88" fill="none" stroke="#3C6C94" stroke-width="2" stroke-dasharray="3 9"/>
+  <circle cx="256" cy="300" r="48" fill="#E8913A"/>
+  <circle cx="256" cy="300" r="16" fill="#16202B"/>
+  <g stroke="#8FB6D6" stroke-width="3" stroke-linecap="round" opacity="0.55">
+    <line x1="92" y1="60" x2="92" y2="118"/>
+    <line x1="150" y1="34" x2="150" y2="82"/>
+    <line x1="364" y1="48" x2="364" y2="110"/>
+    <line x1="420" y1="76" x2="420" y2="124"/>
+  </g>
+</svg>

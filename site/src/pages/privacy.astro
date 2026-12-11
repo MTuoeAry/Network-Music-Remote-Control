@@ -1,0 +1,106 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+
+const sections = [
+  {
+    title: '不需要账号',
+    body: '使用 Orange Remote 不需要注册任何账号，也不需要登录音乐平台。手机和电脑之间靠一次性扫码建立绑定关系。',
+    items: [],
+  },
+  {
+    title: '传输了什么',
+    body: '为了让手机能显示和控制电脑，客户端会把当前播放状态发给云端，再转发到你的手机。内容包括：',
+    items: [
+      '正在播放的歌名、歌手和封面图片',
+      '播放 / 暂停状态',
+      'Windows 系统音量与静音状态',
+      '定时暂停的剩余时间',
+      '你发出的控制指令，以及电脑执行后的结果',
+    ],
+  },
+  {
+    title: '保存了什么',
+    body: '云端只做鉴权与转发，保存的内容限于让功能正常工作所必需的部分：',
+    items: [
+      '电脑与手机的授权关系、绑定时间',
+      '撤销记录（用于保证撤销后不能恢复）',
+      '指令回执，用于避免重复执行',
+      '按需缓存的封面图片，缓存淘汰后可以重新获取',
+    ],
+  },
+  {
+    title: '手机上存了什么',
+    body: '绑定凭证保存在浏览器的安全 Cookie 里（HttpOnly、Secure、SameSite），脚本读不到。清理脚本存储不会轻易丢掉绑定；解绑或被撤销时，本地凭证会一并清除。',
+    items: [],
+  },
+  {
+    title: '我们不收集什么',
+    body: '这个项目是给自己和身边朋友用的，没有埋点、没有广告、没有第三方统计。',
+    items: [
+      '不收集你的音乐平台账号或播放列表',
+      '不记录听歌历史',
+      '不上报使用行为统计',
+      '官网不加载第三方字体、统计脚本或广告',
+    ],
+  },
+  {
+    title: '怎么撤销',
+    body: '在电脑客户端的「设备管理」里可以随时撤销任意手机的授权，撤销后该手机立即失效。整台电脑也可以由维护者撤销。',
+    items: [],
+  },
+];
+
+const hosting = [
+  '指令与状态通过 HTTPS / WSS 加密传输。',
+  '云端运行在 Cloudflare 上，站点与中转由同一套基础设施承载。托管方可能保留标准的访问日志，我们没有额外的日志分析。',
+  '更新包通过云端代理从代码仓库下载，客户端只拿到文件本身，不会拿到仓库凭证。',
+];
+---
+
+<BaseLayout
+  title="隐私说明"
+  description="Orange Remote 传输了什么、保存了什么、哪些内容我们看不到。"
+  current="/privacy"
+>
+  <section class="page-head">
+    <div class="container">
+      <div class="eyebrow">PRIVACY</div>
+      <h1 class="section-title">隐私说明</h1>
+      <p class="lead">
+        用一句话概括：只传输让遥控能用所必需的数据，不注册账号、不碰你的音乐账号、不做统计。
+      </p>
+    </div>
+  </section>
+
+  <section class="page-body">
+    <div class="container">
+      <div class="privacy-grid">
+        {
+          sections.map((section) => (
+            <div class="privacy-item">
+              <h3>{section.title}</h3>
+              <p>{section.body}</p>
+              {section.items.length > 0 && (
+                <ul>
+                  {section.items.map((item) => (
+                    <li>{item}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ))
+        }
+      </div>
+
+      <div class="prose" style="margin-top: var(--space-8)">
+        <h2>传输与托管</h2>
+        <ul>
+          {hosting.map((item) => <li>{item}</li>)}
+        </ul>
+        <p class="muted" style="font-size: var(--text-sm)">
+          本页说明的是当前版本（0.4.3）的实际行为。后续如果数据处理方式有变化，会同步更新这里。
+        </p>
+      </div>
+    </div>
+  </section>
+</BaseLayout>

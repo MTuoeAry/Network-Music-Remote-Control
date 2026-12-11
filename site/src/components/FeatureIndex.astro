@@ -1,0 +1,31 @@
+---
+/**
+ * 功能索引：编辑式编号列表，不做卡片墙。
+ */
+import Icon from './Icon.astro';
+import type { Feature } from '../data/product';
+
+interface Props {
+  items: Feature[];
+}
+
+const { items } = Astro.props;
+---
+
+<div class="feature-index">
+  {
+    items.map((item) => (
+      <article class="feature-row">
+        <span class="feature-num">{item.no}</span>
+        <div class="feature-content">
+          <h3>{item.title}</h3>
+          <p>{item.body}</p>
+          {item.note && <span class="feature-limit">{item.note}</span>}
+        </div>
+        <span class="feature-mark">
+          <Icon name={item.icon} size={18} />
+        </span>
+      </article>
+    ))
+  }
+</div>

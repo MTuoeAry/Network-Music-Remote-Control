@@ -1,0 +1,45 @@
+---
+/**
+ * 三步上手：横向轨道，点选步骤后在下方面板显示补充说明。
+ */
+import type { WorkflowStep } from '../data/product';
+
+interface Props {
+  steps: WorkflowStep[];
+}
+
+const { steps } = Astro.props;
+---
+
+<div class="workflow-rail" data-workflow>
+  {
+    steps.map((step, index) => (
+      <button
+        type="button"
+        class:list={['workflow-step', index === 0 && 'is-active']}
+        data-step={index}
+        data-step-title={`补充说明 · 步骤 ${String(index + 1).padStart(2, '0')}`}
+        data-step-detail={step.detail}
+        aria-pressed={index === 0 ? 'true' : 'false'}
+      >
+        <span class="step-index-row">
+          <span class="step-index-num">{String(index + 1).padStart(2, '0')}</span>
+        </span>
+        <h3>{step.title}</h3>
+        <p>{step.body}</p>
+      </button>
+    ))
+  }
+</div>
+
+<div class="step-detail" data-step-detail>
+  <div class="step-detail-text">
+    <strong data-step-title>补充说明 · 步骤 01</strong>
+    <span data-step-copy>{steps[0].detail}</span>
+  </div>
+  <a class="btn btn-ghost" href="/guide">查看完整使用指南</a>
+</div>
+
+<script>
+  import '../scripts/workflow';
+</script>

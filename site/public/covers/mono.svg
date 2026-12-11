@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="演示封面：静物回响">
+  <title>演示封面：静物回响</title>
+  <rect width="512" height="512" fill="#1B1E1B"/>
+  <circle cx="256" cy="256" r="196" fill="#242824"/>
+  <circle cx="256" cy="256" r="196" fill="none" stroke="#3A403A" stroke-width="2"/>
+  <circle cx="256" cy="256" r="158" fill="none" stroke="#4A514A" stroke-width="2" stroke-dasharray="2 8"/>
+  <circle cx="256" cy="256" r="120" fill="none" stroke="#4A514A" stroke-width="2" stroke-dasharray="2 8"/>
+  <circle cx="256" cy="256" r="82" fill="none" stroke="#5A615A" stroke-width="2" stroke-dasharray="2 8"/>
+  <circle cx="256" cy="256" r="46" fill="#CE6636"/>
+  <circle cx="256" cy="256" r="14" fill="#1B1E1B"/>
+  <rect x="96" y="96" width="64" height="8" rx="4" fill="#63D69D" opacity="0.8"/>
+</svg>

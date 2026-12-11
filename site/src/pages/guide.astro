@@ -1,0 +1,84 @@
+---
+import { getCollection, render } from 'astro:content';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { faq } from '../data/faq';
+
+const entries = (await getCollection('guide')).sort((a, b) => a.data.order - b.data.order);
+
+const sections = await Promise.all(
+  entries.map(async (entry) => {
+    const { Content } = await render(entry);
+    return {
+      slug: entry.id.replace(/^\d+-/, ''),
+      title: entry.data.title,
+      nav: entry.data.nav ?? entry.data.title,
+      summary: entry.data.summary,
+      Content,
+    };
+  }),
+);
+---
+
+<BaseLayout
+  title="使用指南"
+  description="Orange Remote 的安装、扫码绑定、添加到主屏幕、日常控制、更新卸载与已知限制。"
+  current="/guide"
+>
+  <section class="page-head">
+    <div class="container">
+      <div class="eyebrow">GUIDE</div>
+      <h1 class="section-title">使用指南</h1>
+      <p class="lead">
+        从拿到安装包到每天使用，一共六节。写得比较直白，遇到问题可以先看最后一节「已知限制」。
+      </p>
+    </div>
+  </section>
+
+  <section class="page-body">
+    <div class="container guide-layout">
+      <nav class="guide-nav" aria-label="指南目录">
+        <span class="guide-nav-title">目录</span>
+        {
+          sections.map((section) => (
+            <a href={`#${section.slug}`} data-guide-link>
+              {section.nav}
+            </a>
+          ))
+        }
+        <a href="#faq" data-guide-link>常见问题</a>
+      </nav>
+
+      <div>
+        {
+          sections.map((section) => (
+            <article class="guide-section" id={section.slug}>
+              <h2>{section.title}</h2>
+              {section.summary && <p class="muted" style="margin-bottom: var(--space-4);">{section.summary}</p>}
+              <div class="prose">
+                <section.Content />
+              </div>
+            </article>
+          ))
+        }
+
+        <article class="guide-section" id="faq">
+          <h2>常见问题</h2>
+          <div class="faq">
+            {
+              faq.map((item) => (
+                <details class="faq-item">
+                  <summary>{item.q}</summary>
+                  <div class="faq-answer">{item.a}</div>
+                </details>
+              ))
+            }
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    import '../scripts/guide-nav';
+  </script>
+</BaseLayout>

@@ -1,0 +1,149 @@
+/* ==========================================================================
+   Orange Remote 官网 · 设计系统令牌
+   --------------------------------------------------------------------------
+   全站唯一的设计变量来源。页面与组件只允许引用这里的变量，
+   不允许在组件里写死颜色、字号、圆角或阴影。
+   分为三组：
+     1. 官网视觉（暖白纸面 + 绿色强调）—— 来自已确认的视觉原型
+     2. 手机端真实界面令牌 —— 与 apps/web/src/styles.css 保持一致
+     3. 桌面端真实界面令牌 —— 与 apps/desktop/Theme/Tokens.xaml 保持一致
+   ========================================================================== */
+
+:root {
+  /* ---------- 1. 官网视觉 ---------- */
+
+  /* 表面 */
+  --bg-canvas: #f5f3ec;
+  --bg-canvas-elevated: #faf9f4;
+  --bg-surface: #ffffff;
+  --bg-recessed: #ece8de;
+  --bg-obsidian: #131513;
+  --bg-obsidian-2: #1b1e1b;
+  --bg-obsidian-3: #242824;
+
+  /* 文字 */
+  --ink-primary: #141614;
+  --ink-secondary: #50544f;
+  --ink-muted: #7c817a;
+  --ink-on-dark: #f3f4f0;
+  --ink-on-dark-muted: #989e96;
+
+  /* 品牌色 */
+  --green: #169c46;
+  --green-hover: #12833b;
+  --green-bright: #22c55e;
+  --green-soft: #e3f4e9;
+  --green-soft-border: rgba(22, 156, 70, 0.24);
+  --orange: #e85d1a;
+  --orange-soft: #fdece3;
+
+  /* 封面氛围色：由演示脚本按曲目切换，仅作极低透明度晕染 */
+  --ambient-primary: rgba(22, 156, 70, 0.14);
+  --ambient-secondary: rgba(232, 93, 26, 0.11);
+
+  /* 描边与阴影 */
+  --border-hairline: rgba(20, 22, 20, 0.09);
+  --border-strong: rgba(20, 22, 20, 0.18);
+  --border-dark: rgba(255, 255, 255, 0.1);
+  --border-dark-strong: rgba(255, 255, 255, 0.18);
+  --shadow-soft: 0 1px 2px rgba(18, 22, 18, 0.04), 0 8px 24px -12px rgba(18, 22, 18, 0.12);
+  --shadow-win: 0 28px 64px -22px rgba(18, 22, 18, 0.18), 0 4px 16px -4px rgba(18, 22, 18, 0.07);
+  --shadow-phone: 0 36px 76px -18px rgba(10, 14, 10, 0.36), 0 10px 24px -8px rgba(10, 14, 10, 0.2);
+
+  /* 字体：只用系统字体栈，不依赖任何在线字体服务 */
+  --font-sans: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei UI', 'Microsoft YaHei', 'Segoe UI', 'Noto Sans SC', system-ui, sans-serif;
+  --font-mono: ui-monospace, 'SF Mono', SFMono-Regular, 'Cascadia Mono', 'JetBrains Mono',
+    Menlo, Consolas, monospace;
+
+  /* 字号阶梯 */
+  --text-2xs: 11px;
+  --text-xs: 12px;
+  --text-sm: 13.5px;
+  --text-base: 15px;
+  --text-lg: 17px;
+  --text-xl: 20px;
+  --text-2xl: 26px;
+  --text-3xl: 34px;
+  --text-display: clamp(34px, 5.2vw, 58px);
+
+  /* 行高 */
+  --leading-tight: 1.18;
+  --leading-snug: 1.35;
+  --leading-body: 1.65;
+
+  /* 间距阶梯 */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 72px;
+  --space-9: 104px;
+
+  /* 容器与栅格 */
+  --container-max: 1160px;
+  --container-pad: clamp(20px, 5vw, 40px);
+  --measure: 62ch;
+
+  /* 圆角 */
+  --radius-xs: 6px;
+  --radius-sm: 10px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+  --radius-pill: 999px;
+
+  /* 动效：只服务于状态理解，不做装饰 */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-standard: cubic-bezier(0.4, 0, 0.2, 1);
+  --dur-fast: 160ms;
+  --dur-med: 280ms;
+  --dur-slow: 600ms;
+
+  /* 触控目标 */
+  --tap-min: 44px;
+
+  /* ---------- 2. 手机端真实界面令牌（与产品一致） ---------- */
+  --app-bg: #101411;
+  --app-surface: #191f1b;
+  --app-surface-hi: #222a25;
+  --app-border: #303a33;
+  --app-text: #f2f5f3;
+  --app-text-2: #a4b0a8;
+  --app-text-3: #8a988f;
+  --app-accent: #63d69d;
+  --app-accent-text: #10251a;
+  --app-accent-soft: #1b3326;
+  --app-warning: #f5a524;
+  --app-error: #f1655b;
+  --app-radius-control: 12px;
+  --app-radius-large: 16px;
+  --app-radius-cover: 20px;
+
+  /* ---------- 3. 桌面端真实界面令牌（与产品一致） ---------- */
+  --desk-bg: #111613;
+  --desk-sidebar: #0d110f;
+  --desk-surface: #191f1b;
+  --desk-surface-hi: #232c26;
+  --desk-border: #303a33;
+  --desk-text: #f0f4f1;
+  --desk-text-2: #a5b0a9;
+  --desk-text-3: #819087;
+  --desk-accent: #63d69d;
+  --desk-accent-text: #0d2116;
+  --desk-accent-soft: #1b3326;
+  --desk-warning: #e4bb70;
+  --desk-error: #ed9290;
+  --desk-radius-control: 8px;
+  --desk-radius-cover: 10px;
+  --desk-radius-surface: 12px;
+}
+
+/*
+  响应式断点（媒体查询无法直接引用变量，此处集中记录，改动时同步这里与各处媒体查询）
+  --bp-sm: 640px   单列布局起点
+  --bp-md: 900px   平板 / 导航折叠阈值
+  --bp-lg: 1120px  桌面完整布局
+*/

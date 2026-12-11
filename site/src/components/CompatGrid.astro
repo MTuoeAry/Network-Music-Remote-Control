@@ -1,0 +1,32 @@
+---
+/**
+ * 兼容性说明：四栏开放布局，不做卡片。
+ * 只有经过真实验证的条目才标绿。
+ */
+import type { CompatCell } from '../data/product';
+
+interface Props {
+  items: CompatCell[];
+}
+
+const { items } = Astro.props;
+---
+
+<div class="compat-block" id="compatibility">
+  <div class="compat-header">
+    <div class="eyebrow">05 / COMPATIBILITY</div>
+    <span class="mono muted">基于 Windows 系统媒体控制接口（SMTC）</span>
+  </div>
+
+  <div class="compat-grid">
+    {
+      items.map((item) => (
+        <div class:list={['compat-cell', item.verified && 'is-verified']}>
+          <div class="compat-cell-label">{item.label}</div>
+          <h3>{item.title}</h3>
+          <p>{item.body}</p>
+        </div>
+      ))
+    }
+  </div>
+</div>

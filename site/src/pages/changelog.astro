@@ -1,0 +1,58 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import { channelLabel, releases } from '../data/changelog';
+---
+
+<BaseLayout
+  title="更新日志"
+  description="Orange Remote 每个版本实际改了什么，以及哪些能力仍然受限。"
+  current="/changelog"
+>
+  <section class="page-head">
+    <div class="container">
+      <div class="eyebrow">CHANGELOG</div>
+      <h1 class="section-title">版本更新日志</h1>
+      <p class="lead">
+        只记录真正发生过的变更。0.4 之前的版本运行在已经停用的本机服务端架构上，这里如实标注。
+      </p>
+    </div>
+  </section>
+
+  <section class="page-body">
+    <div class="container">
+      <div class="changelog">
+        {
+          releases.map((entry) => (
+            <article class="release" id={`v${entry.version.replace(/\./g, '-')}`}>
+              <div class="release-meta">
+                <strong>{entry.version}</strong>
+                <time datetime={entry.date}>{entry.date}</time>
+                <span class:list={['tag', entry.channel !== 'stable' && 'tag-neutral']}>
+                  {channelLabel[entry.channel]}
+                </span>
+              </div>
+
+              <div class="release-body">
+                <h3>{entry.title}</h3>
+                {entry.groups.map((group) => (
+                  <div class="release-group">
+                    <h4>{group.name}</h4>
+                    <ul class="release-notes">
+                      {group.items.map((item) => (
+                        <li class:list={[item.limit && 'is-limit']}>{item.text}</li>
+                      ))}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            </article>
+          ))
+        }
+      </div>
+
+      <p class="muted" style="margin-top: var(--space-7); font-size: var(--text-sm); max-width: 60ch">
+        更早的 0.1.x 记录属于旧架构下的迭代，当前已不再维护。后续版本会继续在这里追加。
+      </p>
+    </div>
+  </section>
+</BaseLayout>

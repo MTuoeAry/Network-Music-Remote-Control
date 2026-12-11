@@ -1,0 +1,21 @@
+{
+  "name": "orange-remote-site",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Orange Remote 官方网站（静态站点）",
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "check": "astro check",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "astro": "^7.5.0"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.4",
+    "typescript": "^5.7.2"
+  }
+}

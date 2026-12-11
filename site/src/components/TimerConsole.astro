@@ -1,0 +1,71 @@
+---
+/**
+ * 睡前定时暂停演示控制台。
+ * 与首屏双端舞台共用同一份演示状态：在这里选时长，首页的电脑端与手机端会一起进入倒计时。
+ */
+import { timerPresets } from '../data/demo';
+---
+
+<div class="timer-console" data-timer-console>
+  <div class="timer-console-head">
+    <span>SLEEP TIMER · 定时暂停演示</span>
+    <span class="timer-status" data-console-status>未开启</span>
+  </div>
+
+  <div class="timer-display">
+    <div>
+      <div class="timer-digits" data-console-digits>未开启</div>
+      <div class="timer-note" data-console-note>选一个时长，看倒计时怎么走</div>
+    </div>
+
+    <svg class="timer-dial" viewBox="0 0 64 64" aria-hidden="true">
+      <circle cx="32" cy="32" r="26" fill="none" stroke="rgba(255,255,255,0.10)" stroke-width="4"></circle>
+      <circle
+        cx="32"
+        cy="32"
+        r="26"
+        fill="none"
+        stroke="#22C55E"
+        stroke-width="4"
+        stroke-linecap="round"
+        stroke-dasharray="163.36"
+        stroke-dashoffset="163.36"
+        transform="rotate(-90 32 32)"
+        data-console-arc></circle>
+      <circle cx="32" cy="32" r="4" fill="#E85D1A"></circle>
+    </svg>
+  </div>
+
+  <div class="timer-presets" role="group" aria-label="选择定时暂停时长">
+    <button type="button" class="timer-preset is-active" data-console-min="0">关闭</button>
+    {
+      timerPresets.map((minutes) => (
+        <button type="button" class="timer-preset" data-console-min={minutes}>
+          {minutes} 分
+        </button>
+      ))
+    }
+    <button type="button" class="timer-preset" data-console-custom>自定义</button>
+  </div>
+
+  <form class="timer-custom" data-console-form hidden novalidate>
+    <input
+      type="number"
+      inputmode="numeric"
+      min="1"
+      max="180"
+      step="1"
+      value="45"
+      data-console-input
+      aria-label="自定义定时分钟数"
+    />
+    <span>分钟（1–180）</span>
+    <button type="submit" class="timer-preset">设定</button>
+    <span class="timer-error" data-console-error role="alert"></span>
+  </form>
+
+  <div class="timer-console-foot">
+    <span>演示交互 · 未连接真实电脑</span>
+    <span class="mono">计时在电脑上进行</span>
+  </div>
+</div>

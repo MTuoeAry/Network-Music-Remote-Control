@@ -1,0 +1,993 @@
+/* ==========================================================================
+   首屏双端演示：Windows 客户端 + 手机 PWA
+   --------------------------------------------------------------------------
+   设备内的界面按真实产品结构与配色还原（深色 #101411 / 强调 #63D69D），
+   只展示已交付的能力：不画进度条、不画循环/随机、不把音量说成播放器音量。
+   演示数据为固定示例，不连接任何真实设备。
+   ========================================================================== */
+
+.hero {
+  position: relative;
+  padding-block: clamp(36px, 6vw, var(--space-8)) clamp(48px, 8vw, var(--space-9));
+  overflow: hidden;
+}
+
+.hero-ambient {
+  position: absolute;
+  inset: -20% -10% auto -10%;
+  height: 78%;
+  background: radial-gradient(60% 60% at 30% 20%, var(--ambient-primary), transparent 70%),
+    radial-gradient(50% 50% at 78% 8%, var(--ambient-secondary), transparent 72%);
+  transition: background var(--dur-slow) var(--ease-standard);
+  pointer-events: none;
+}
+
+.hero-grid {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 0.92fr) minmax(0, 1.08fr);
+  gap: clamp(28px, 4.5vw, var(--space-8));
+  align-items: center;
+}
+
+.hero-copy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+
+.hero-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  align-self: flex-start;
+  font-size: var(--text-sm);
+  color: var(--ink-secondary);
+}
+
+.signal-led {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--green);
+  box-shadow: 0 0 0 4px rgba(22, 156, 70, 0.16);
+  flex: none;
+}
+
+.hero-title {
+  font-size: var(--text-display);
+  letter-spacing: -0.025em;
+  line-height: 1.08;
+}
+
+.hero-title .accent {
+  color: var(--green);
+}
+
+.hero-subtitle {
+  font-size: clamp(15px, 1.6vw, var(--text-lg));
+  color: var(--ink-secondary);
+  max-width: 44ch;
+}
+
+.hero-cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+/* 电脑访问：优先突出 Windows 客户端下载 */
+.btn-hero-download {
+  background: var(--green);
+  border-color: transparent;
+  color: #fff;
+}
+
+.btn-hero-download:hover {
+  background: var(--green-hover);
+}
+
+.btn-hero-remote {
+  border-color: var(--border-strong);
+  color: var(--ink-primary);
+}
+
+.btn-hero-remote:hover {
+  border-color: var(--ink-primary);
+  background: rgba(20, 22, 20, 0.03);
+}
+
+.hero-facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  font-size: var(--text-sm);
+  color: var(--ink-secondary);
+}
+
+.hero-fact {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.hero-fact::before {
+  content: '';
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--green);
+  flex: none;
+}
+
+/* ---------- 演示舞台 ---------- */
+
+.stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.stage-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.stage-toggle {
+  display: inline-flex;
+  padding: 3px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-pill);
+  background: var(--bg-surface);
+}
+
+.stage-toggle button {
+  min-height: 34px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  font-size: var(--text-xs);
+  color: var(--ink-secondary);
+  transition: background-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.stage-toggle button.is-active {
+  background: var(--ink-primary);
+  color: var(--bg-canvas);
+}
+
+.devices {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 176px;
+  align-items: end;
+  gap: 0;
+  padding-block: var(--space-2);
+}
+
+.vinyl-grooves {
+  position: absolute;
+  inset: -6% -8% auto auto;
+  width: 78%;
+  aspect-ratio: 1;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.sync-arc {
+  position: absolute;
+  inset: auto 0 8% 0;
+  height: 46%;
+  width: 100%;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.sync-arc-pulse {
+  opacity: 0;
+}
+
+.sync-arc-pulse.is-firing {
+  animation: arc-pulse 900ms var(--ease-out);
+}
+
+@keyframes arc-pulse {
+  0% {
+    opacity: 0.95;
+    stroke-dashoffset: 60;
+  }
+  100% {
+    opacity: 0;
+    stroke-dashoffset: -60;
+  }
+}
+
+.stage-caption {
+  font-size: var(--text-xs);
+  color: var(--ink-muted);
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  justify-content: space-between;
+}
+
+/* ---------- Windows 客户端（真实深色界面） ---------- */
+
+.win {
+  position: relative;
+  z-index: 2;
+  border-radius: var(--desk-radius-surface);
+  background: var(--desk-bg);
+  border: 1px solid rgba(0, 0, 0, 0.5);
+  box-shadow: var(--shadow-win);
+  overflow: hidden;
+  color: var(--desk-text);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.win-titlebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  height: 36px;
+  padding-inline: 12px;
+  background: var(--desk-sidebar);
+  border-bottom: 1px solid var(--desk-border);
+  font-size: 12px;
+  color: var(--desk-text-2);
+}
+
+.win-title-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.win-controls {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.win-controls span {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1px solid var(--desk-border);
+}
+
+.win-body {
+  display: grid;
+  grid-template-columns: 100px minmax(0, 1fr);
+  min-height: 380px;
+}
+
+.win-sidebar {
+  background: var(--desk-sidebar);
+  border-inline-end: 1px solid var(--desk-border);
+  padding: 12px 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.win-nav-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  white-space: nowrap;
+  border-radius: var(--desk-radius-control);
+  color: var(--desk-text-2);
+  font-size: 12.5px;
+}
+
+.win-nav-item.is-active {
+  background: var(--desk-accent-soft);
+  color: var(--desk-accent);
+}
+
+.win-nav-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+
+.win-conn {
+  margin-top: auto;
+  padding: 8px 10px;
+  border-top: 1px solid var(--desk-border);
+  font-size: 11.5px;
+  color: var(--desk-text-3);
+  display: grid;
+  gap: 4px;
+}
+
+.win-conn strong {
+  color: var(--desk-accent);
+  font-weight: 500;
+}
+
+.win-content {
+  /* 右侧被手机演示遮住一小块，内容区留出安全边距，避免数值被挡 */
+  padding: 16px 28px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.win-view[hidden] {
+  display: none;
+}
+
+.win-now {
+  display: grid;
+  grid-template-columns: 116px minmax(0, 1fr);
+  gap: 16px;
+  align-items: center;
+}
+
+.win-cover {
+  width: 116px;
+  height: 116px;
+  border-radius: var(--desk-radius-cover);
+  overflow: hidden;
+  background: var(--desk-surface);
+}
+
+.win-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.win-meta {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.win-status-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--desk-text-3);
+}
+
+.win-status-line .dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--desk-accent);
+}
+
+.win-title {
+  font-size: 19px;
+  font-weight: 600;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.win-artist {
+  color: var(--desk-text-2);
+  font-size: 13px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.win-player {
+  font-size: 12px;
+  color: var(--desk-text-3);
+}
+
+.win-rows {
+  display: grid;
+  gap: 1px;
+  background: var(--desk-border);
+  border: 1px solid var(--desk-border);
+  border-radius: var(--desk-radius-control);
+  overflow: hidden;
+}
+
+.win-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 9px 12px;
+  background: var(--desk-surface);
+  font-size: 12.5px;
+}
+
+.win-row span {
+  color: var(--desk-text-2);
+  white-space: nowrap;
+}
+
+.win-row strong {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.win-vol {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 108px;
+}
+
+.win-vol-track {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--desk-surface-hi);
+  overflow: hidden;
+}
+
+.win-vol-fill {
+  height: 100%;
+  border-radius: 2px;
+  background: var(--desk-accent);
+  transition: width var(--dur-fast) var(--ease-standard);
+}
+
+.win-row .is-muted {
+  color: var(--desk-warning);
+}
+
+/* 扫码绑定视图 */
+
+.win-pair {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 18px;
+  align-items: center;
+}
+
+.win-qr {
+  width: 104px;
+  height: 104px;
+  padding: 8px;
+  border-radius: var(--desk-radius-control);
+  background: #fff;
+  display: grid;
+  place-items: center;
+}
+
+.win-pair-meta {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.win-pair-title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.win-pair-sub {
+  font-size: 12.5px;
+  color: var(--desk-text-2);
+}
+
+.win-pair-code {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  color: var(--desk-text-3);
+}
+
+.win-pair-code b {
+  color: var(--desk-text);
+  font-weight: 500;
+  letter-spacing: 0.08em;
+}
+
+.win-pair-note {
+  font-size: 11.5px;
+  color: var(--desk-text-3);
+}
+
+/* ---------- 手机 PWA（真实深色界面） ---------- */
+
+.phone {
+  position: relative;
+  z-index: 3;
+  margin-inline-start: -24px;
+  justify-self: end;
+  width: 100%;
+  max-width: 176px;
+}
+
+.phone-frame {
+  position: relative;
+  padding: 9px;
+  border-radius: 34px;
+  background: #0b0d0c;
+  box-shadow: var(--shadow-phone);
+}
+
+.phone-screen {
+  position: relative;
+  border-radius: 26px;
+  background: var(--app-bg);
+  color: var(--app-text);
+  padding: 13px 13px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+  overflow: hidden;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.phone-screen::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 55%;
+  background: radial-gradient(90% 70% at 50% 0%, var(--ambient-primary), transparent 70%);
+  pointer-events: none;
+}
+
+.app-statusbar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--app-text-2);
+}
+
+.app-statusbar .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--app-accent);
+  flex: none;
+}
+
+.app-statusbar .device {
+  margin-inline-start: auto;
+  color: var(--app-text-3);
+}
+
+.app-cover {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  border-radius: var(--app-radius-cover);
+  overflow: hidden;
+  background: var(--app-surface);
+}
+
+.app-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.app-track {
+  position: relative;
+  display: grid;
+  gap: 2px;
+  text-align: center;
+}
+
+.app-title {
+  font-size: 17px;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-artist {
+  font-size: 12.5px;
+  color: var(--app-text-2);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.app-player {
+  font-size: 11.5px;
+  color: var(--app-text-3);
+}
+
+.app-controls {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+
+.app-ctrl {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--app-surface);
+  color: var(--app-text);
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+
+.app-ctrl:hover {
+  background: var(--app-surface-hi);
+}
+
+.app-ctrl-primary {
+  width: 52px;
+  height: 52px;
+  background: var(--app-accent);
+  color: var(--app-accent-text);
+}
+
+.app-ctrl-primary:hover {
+  background: var(--app-accent);
+  filter: brightness(1.06);
+}
+
+.app-volume {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.app-mute {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: var(--app-radius-control);
+  background: transparent;
+  color: var(--app-text-2);
+  flex: none;
+}
+
+.app-slider {
+  flex: 1;
+  min-width: 0;
+  height: 20px;
+  appearance: none;
+  -webkit-appearance: none;
+  background: transparent;
+  margin: 0;
+}
+
+.app-slider::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(
+    90deg,
+    var(--app-accent) var(--fill, 64%),
+    var(--app-surface-hi) var(--fill, 64%)
+  );
+}
+
+.app-slider::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--app-surface-hi);
+}
+
+.app-slider::-moz-range-progress {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--app-accent);
+}
+
+.app-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: var(--app-accent);
+  border: 2px solid var(--app-bg);
+}
+
+.app-slider::-moz-range-thumb {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--app-accent);
+  border: 2px solid var(--app-bg);
+}
+
+.app-vol-value {
+  width: 26px;
+  text-align: end;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--app-text-2);
+}
+
+.app-volume-note {
+  position: relative;
+  font-size: 11px;
+  color: var(--app-text-3);
+  text-align: center;
+  margin-top: -6px;
+}
+
+.app-timer {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--app-border);
+}
+
+.app-timer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--app-text-2);
+}
+
+.app-timer-remain {
+  font-variant-numeric: tabular-nums;
+  color: var(--app-accent);
+}
+
+.app-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.app-chip {
+  min-height: 30px;
+  padding: 0 10px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--radius-pill);
+  background: var(--app-surface);
+  color: var(--app-text-2);
+  font-size: 11.5px;
+  transition: border-color var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out);
+}
+
+.app-chip:hover {
+  border-color: var(--app-accent);
+  color: var(--app-text);
+}
+
+.app-chip.is-active {
+  background: var(--app-accent-soft);
+  border-color: rgba(99, 214, 157, 0.4);
+  color: var(--app-accent);
+}
+
+.app-timer-custom {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--app-text-3);
+}
+
+.app-timer-custom[hidden] {
+  display: none;
+}
+
+.app-timer-custom input {
+  width: 58px;
+  min-height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--app-border);
+  border-radius: var(--app-radius-control);
+  background: var(--app-surface);
+  color: var(--app-text);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.app-timer-error {
+  color: var(--app-error);
+}
+
+.app-footer {
+  position: relative;
+  text-align: center;
+  font-size: 11.5px;
+  color: var(--app-text-3);
+}
+
+/* ---------- 响应式：平板与手机 ---------- */
+
+@media (max-width: 1120px) {
+  .hero-grid {
+    grid-template-columns: 1fr;
+    align-items: start;
+  }
+
+  .hero-copy {
+    max-width: 620px;
+  }
+
+  .devices {
+    max-width: 620px;
+  }
+}
+
+@media (max-width: 640px) {
+  .hero {
+    padding-block: 18px 36px;
+  }
+
+  .hero-copy {
+    gap: var(--space-4);
+  }
+
+  .hero-subtitle {
+    font-size: var(--text-base);
+  }
+
+  .hero-cta-row {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+
+  .hero-cta-row .btn {
+    width: 100%;
+  }
+
+  /* 手机访问：优先突出手机遥控器入口，下载退为次要 */
+  .btn-hero-remote {
+    order: -1;
+    background: var(--green);
+    border-color: transparent;
+    color: #fff;
+  }
+
+  .btn-hero-remote:hover {
+    background: var(--green-hover);
+  }
+
+  .btn-hero-download {
+    background: transparent;
+    border-color: var(--border-strong);
+    color: var(--ink-primary);
+  }
+
+  .hero-facts {
+    gap: 6px var(--space-4);
+    font-size: var(--text-xs);
+  }
+
+  /* 手机视口：压缩双端构图 —— 电脑端只留关键状态，手机端完整呈现 */
+  .devices {
+    grid-template-columns: 1fr;
+    justify-items: center;
+    gap: 0;
+    padding-block: 0;
+  }
+
+  .win {
+    width: 100%;
+  }
+
+  .win-body {
+    grid-template-columns: 92px minmax(0, 1fr);
+    min-height: 0;
+  }
+
+  .win-sidebar {
+    padding: 8px 6px;
+  }
+
+  .win-nav-item {
+    padding: 6px 8px;
+    font-size: 11.5px;
+  }
+
+  .win-conn {
+    display: none;
+  }
+
+  .win-content {
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .win-now {
+    grid-template-columns: 64px minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .win-cover {
+    width: 64px;
+    height: 64px;
+  }
+
+  .win-title {
+    font-size: 15px;
+  }
+
+  .win-rows .win-row:nth-child(n + 2) {
+    display: none;
+  }
+
+  .win-pair {
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 12px;
+  }
+
+  .win-qr {
+    width: 76px;
+    height: 76px;
+    padding: 6px;
+  }
+
+  .phone {
+    margin-inline-start: 0;
+    margin-top: -16px;
+    max-width: 208px;
+  }
+
+  .phone-screen {
+    padding: 11px 11px 12px;
+    gap: 9px;
+  }
+
+  .phone-screen .app-footer {
+    display: none;
+  }
+
+  .app-controls {
+    gap: 12px;
+  }
+
+  .app-ctrl {
+    width: 36px;
+    height: 36px;
+  }
+
+  .app-ctrl-primary {
+    width: 46px;
+    height: 46px;
+  }
+
+  .app-cover {
+    border-radius: 16px;
+  }
+
+  .app-title {
+    font-size: 16px;
+  }
+
+  .vinyl-grooves,
+  .sync-arc {
+    display: none;
+  }
+
+  .stage-caption {
+    font-size: 11px;
+  }
+}

@@ -1,0 +1,53 @@
+---
+/**
+ * 日常使用场景：标签切换 + 一段场景描述。
+ */
+import type { Scenario } from '../data/product';
+
+interface Props {
+  items: Scenario[];
+}
+
+const { items } = Astro.props;
+---
+
+<div class="scenarios-top">
+  <div>
+    <div class="eyebrow">04 / EVERYDAY SCENARIOS</div>
+    <h2 class="section-title">适合这些日常听歌时刻</h2>
+    <p class="section-desc">围绕真实生活里的小场景设计，让电脑音箱里的音乐更容易被顺手照料。</p>
+
+    <div class="scenario-tabs" role="tablist" aria-label="使用场景切换" data-scenarios>
+      {
+        items.map((item, index) => (
+          <button
+            type="button"
+            role="tab"
+            class:list={['scenario-tab', index === 0 && 'is-active']}
+            aria-selected={index === 0 ? 'true' : 'false'}
+            aria-controls="scenarioPanel"
+            data-scenario={item.key}
+            data-title={item.title}
+            data-body={item.body}
+            data-actions={item.actions}
+          >
+            {item.tab}
+          </button>
+        ))
+      }
+    </div>
+  </div>
+
+  <div class="scenario-box" id="scenarioPanel" role="tabpanel" aria-live="polite">
+    <h3 class="scenario-quote" data-scenario-title>{items[0].title}</h3>
+    <p class="scenario-desc" data-scenario-body>{items[0].body}</p>
+    <div class="scenario-foot">
+      <span data-scenario-actions>{items[0].actions}</span>
+      <span>主屏幕图标直达</span>
+    </div>
+  </div>
+</div>
+
+<script>
+  import '../scripts/scenarios';
+</script>
