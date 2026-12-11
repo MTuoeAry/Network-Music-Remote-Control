@@ -17,6 +17,8 @@ jobs:
         with:
           dotnet-version: '10.0.405'
       - run: npm ci
+      - run: dotnet restore apps/desktop -r win-x64
+      - run: node scripts/generate-desktop-notices.mjs
       - run: dotnet run --project tests/desktop -c Release
       - run: node tools/check-cloud-transport.mjs
       - run: npm run package:desktop:update

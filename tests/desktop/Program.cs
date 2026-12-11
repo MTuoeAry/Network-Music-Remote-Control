@@ -70,8 +70,9 @@ var hash = Convert.ToHexString(SHA256.HashData(updated));
 try
 {
     var notices = Nmrc.Desktop.Licenses.Read();
-    Require(notices.Contains("Orange Remote 0.4.4") && notices.Contains("Copyright (c) 2026 MTuoeAry")
-        && notices.Contains("QRCoder/1.6.0") && notices.Contains("Microsoft.NETCore.App.Runtime.win-x64/10.0.16")
+    var appVersion = typeof(Nmrc.Desktop.Licenses).Assembly.GetName().Version!;
+    Require(notices.Contains($"Orange Remote {appVersion.Major}.{appVersion.Minor}.{appVersion.Build}") && notices.Contains("Copyright (c) 2026 MTuoeAry")
+        && notices.Contains("QRCoder/1.6.0") && notices.Contains($"Microsoft.NETCore.App.Runtime.win-x64/{Environment.Version.Major}.")
         && notices.Contains("MICROSOFT WINDOWS SOFTWARE DEVELOPMENT KIT") && notices.Length > 10000,
         "the application embeds its own MIT and the resolved runtime, QR and Windows SDK notices");
     Require(!notices.Contains("System.Data.SqlClient.sni"), "unused proprietary SNI is absent from the new distribution");
