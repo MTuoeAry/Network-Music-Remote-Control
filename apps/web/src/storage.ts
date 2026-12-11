@@ -70,6 +70,14 @@ export interface Binding {
   deviceName: string;
 }
 
+/** 迁移时独立读取所有旧来源；新标记或过期图标不能遮住仍有效的备份。 */
+export function legacyBindingTokens(): string[] {
+  let stored: string | null = null;
+  try { stored = localStorage.getItem(TOKEN_KEY); } catch {}
+  return [...new Set([launchToken(), stored, readCookie(TOKEN_COOKIE)]
+    .filter((token): token is string => !!token && /^[A-Za-z0-9_-]{20,256}$/.test(token)))];
+}
+
 // ---------------- Cookie 读写 ----------------
 
 /** 读取 Cookie；不存在或解析失败时返回 null。 */
