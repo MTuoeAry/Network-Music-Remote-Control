@@ -1,5 +1,7 @@
 # 桌面依赖许可原文（审计补录）
 
+**当前状态**：此目录保留 0.4.3 审计原文作为历史依据，另新增 Windows SDK 许可。0.4.4 实际适用的版本与原文由 `scripts/generate-desktop-notices.mjs` 收集并嵌入客户端；完整当前声明见 [THIRD-PARTY-NOTICES.txt](../../apps/desktop/Assets/THIRD-PARTY-NOTICES.txt)，在“设置 → 开源许可”可直接阅读。新包不再包含 SNI。以下“尚未补齐”描述的是原 0.4.3，不能用于判断本地 0.4.4。
+
 这些文本从本机 NuGet 缓存中与当前 `project.assets.json` 对应的包直接复制，未改动原文。按 SHA-256 去重后的文件使用摘要前缀命名，完整摘要及包名映射见 [index.json](index.json)。
 
 另外保留：
