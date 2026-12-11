@@ -559,6 +559,25 @@ test('a restricted draft reports repository access separately without widening t
   assert.ok(!JSON.stringify(result).includes('fixture-read-only-token'));
 });
 
+test('disabled maintenance is denied before any durable object lookup', async (t) => {
+  // Intentionally no RELAY binding: a closed gate must not contact an old DO.
+  const mf = new Miniflare({
+    modules: true, script, compatibilityDate: '2026-07-01', compatibilityFlags: ['nodejs_compat'],
+    bindings: { MAINTENANCE_ENABLED: 'false', MAINTENANCE_TOKEN: 'fixture-maintenance-token' },
+    serviceBindings: { ASSETS: () => new Response(null, { status: 404 }) },
+    log: new Log(LogLevel.ERROR),
+  });
+  t.after(() => mf.dispose());
+  for (const [path, method] of [['/api/admin/export', 'GET'], ['/api/admin/device', 'POST']]) {
+    const response = await mf.dispatchFetch(origin + path, {
+      method, headers: { Origin: origin, Authorization: 'Bearer fixture-maintenance-token' },
+    });
+    assert.equal(response.status, 404);
+    assert.equal((await response.json()).error, 'NOT_FOUND');
+  }
+  assert.equal((await mf.dispatchFetch(origin + '/api/health')).status, 200);
+});
+
 test('a second computer authorization cannot select the first computer or read its cover', async (t) => {
   const h = await harness(t);
   const otherPhone = secret();
