@@ -25,6 +25,7 @@
 - 新测试子域名在确认 NXDOMAIN 后通过 Custom Domain 绑定。正式域名没有加入 Wrangler 配置。
 - Cloudflare OAuth 由所有者完成；未启用收费产品或修改套餐。套餐账单读取未获权限，不能声称已完成账户账单审计。
 - `.dev.vars`、`.temp/cloud-staging-secrets.json`、测试配置和浏览器 Cookie 均被 Git 忽略，禁止提交或展示。
+- 测试环境维护入口暂已启用并由随机维护密钥保护，用于隔离身份与迁移验证；完成维护后关闭。旧令牌交换仍关闭。
 
 ## 本地开发
 
@@ -71,6 +72,7 @@ GitHub 工作流均手动触发；桌面工作流只创建 Draft Release，不�
 ## 授权迁移与回滚
 
 `scripts/cloud-admin.mjs` 支持 `export-local / import / export / merge-local`，凭证只从环境或忽略文件读取。
+`export-local` 必须明确选择 `--config FILE`（核对桌面身份与数据库凭证）、`--device ID` 或 `--all true`；不默认迁移历史设备。导出只含所选电脑及其授权，保留已撤销记录。
 `NMRC_CLOUD_ADMIN_TOKEN` 用于测试维护；云端默认关闭维护和旧令牌交换，仅维护窗口启用。
 真实导出必须使用一致性读取，导入前停止相关连接，最终切换需冻结配对/撤销/指令后再取最终快照。
 回滚先导出云端最新授权和撤销记录，再 `merge-local` 合并到停止服务的旧库副本；工具先做一致性备份。

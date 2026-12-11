@@ -2,7 +2,7 @@
  * never CLI arguments or stdout. No production changes without an explicit gate. */
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { resolve, dirname, sep } from 'node:path';
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 
 const [command, ...rest] = process.argv.slice(2);
 const flags = Object.fromEntries(
@@ -70,17 +70,50 @@ try {
   } else if (command === 'export-local') {
     if (!flags['--database'] || !flags['--out'])
       throw new Error('需要 --database 与 --out；不会更改本地数据库');
+    const selectors = ['--config', '--device', '--all'].filter((flag) => flags[flag] !== undefined);
+    if (selectors.length !== 1 || (selectors[0] === '--all' && flags['--all'] !== 'true'))
+      throw new Error('请明确选择 --config FILE、--device ID 或 --all true，避免迁移历史设备');
+    if (selectors[0] !== '--all' && !flags[selectors[0]]?.trim())
+      throw new Error('所选配置路径或电脑 ID 不能为空，未导出');
+    let config = null;
+    if (flags['--config']) {
+      const text = await readFile(resolve(flags['--config']), 'utf8');
+      try {
+        config = JSON.parse(text);
+      } catch {
+        throw new Error('桌面配置格式无效，未导出');
+      }
+    }
+    if (
+      flags['--config'] &&
+      (!config || typeof config.DeviceId !== 'string' || !config.DeviceId.trim() ||
+        typeof config.DeviceToken !== 'string' || !config.DeviceToken)
+    )
+      throw new Error('桌面配置缺少有效身份，未导出');
+    const deviceId = config?.DeviceId ?? flags['--device'];
     const { default: Database } = await import('better-sqlite3');
     const db = new Database(resolve(flags['--database']), { readonly: true, fileMustExist: true });
     try {
-      const data = db.transaction(() => ({
-        format: 1,
-        exportedAt: Date.now(),
-        devices: db
-          .prepare('SELECT id,name,token_hash,created_at,last_seen_at,NULL revoked_at FROM devices')
-          .all(),
-        bindings: db.prepare('SELECT * FROM bindings').all(),
-      }))();
+      const data = db.transaction(() => {
+        const query = 'SELECT id,name,token_hash,created_at,last_seen_at,NULL revoked_at FROM devices';
+        const devices = deviceId
+          ? db.prepare(query + ' WHERE id=?').all(deviceId)
+          : db.prepare(query).all();
+        if (deviceId && devices.length !== 1) throw new Error('所选电脑不存在，未导出');
+        if (
+          config &&
+          devices[0]?.token_hash !== createHash('sha256').update(config.DeviceToken, 'utf8').digest('hex')
+        )
+          throw new Error('桌面配置凭证与数据库不匹配，未导出');
+        return {
+          format: 1,
+          exportedAt: Date.now(),
+          devices,
+          bindings: deviceId
+            ? db.prepare('SELECT * FROM bindings WHERE device_id=?').all(deviceId)
+            : db.prepare('SELECT * FROM bindings').all(),
+        };
+      })();
       await save(flags['--out'], data);
       console.log(
         `已一致性导出 ${data.devices.length} 台电脑、${data.bindings.length} 条授权；文件不含原始令牌。`,
@@ -119,7 +152,7 @@ try {
     }
   } else
     throw new Error(
-      '用法：cloud-admin.mjs init-local | enroll --url URL --out FILE | export-local --database FILE --out FILE | import --url URL --file FILE | export --url URL --out FILE | merge-local --database COPY --file FILE',
+      '用法：cloud-admin.mjs init-local | enroll --url URL --out FILE | export-local --database FILE --config FILE --out FILE（或 --device ID / --all true） | import --url URL --file FILE | export --url URL --out FILE | merge-local --database COPY --file FILE',
     );
 } catch (error) {
   console.error(error.message);
