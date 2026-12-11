@@ -14,6 +14,10 @@
   },
   "durable_objects": { "bindings": [{ "name": "RELAY", "class_name": "RelayHub" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RelayHub"] }],
-  "vars": { "HUB_NAME": "personal", "ALLOW_LEGACY_EXCHANGE": "false" },
+  "vars": {
+    "HUB_NAME": "personal", "ALLOW_LEGACY_EXCHANGE": "false",
+    "RELEASE_REPOSITORY": "MTuoeAry/Network-Music-Remote-Control",
+    "RELEASE_TAG": "v0.4.1", "RELEASE_ID": "477829529"
+  },
   "observability": { "enabled": false }
 }

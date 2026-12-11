@@ -27,9 +27,9 @@ if (args.Length == 2 && args[0] == "--cloud-transport")
     return;
 }
 
-if (args.Length == 2 && args[0] == "--cloud-update")
+if (args.Length is 2 or 3 && args[0] == "--cloud-update")
 {
-    await CloudUpdateChecks.RunAsync(args[1]);
+    await CloudUpdateChecks.RunAsync(args[1], args.Length == 3 ? args[2] : null);
     return;
 }
 
