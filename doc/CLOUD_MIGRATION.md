@@ -67,8 +67,10 @@ node tools/check-cloud-web.mjs https://orange-remote-staging.orangestar.asia --o
 GitHub 工作流均手动触发；桌面工作流只创建 Draft Release，不会发布为最新版。
 更新代理需 `RELEASE_REPOSITORY=owner/repo` 和私有仓库只读 `GITHUB_RELEASE_TOKEN` Secret。
 测试显式指定 `RELEASE_TAG=v0.4.1`，草稿还须设置匹配的数字 `RELEASE_ID`；GitHub 按标签查询只返回已发布包。代理按 ID 读取并核对标签，客户端不会拿到 GitHub Token；正式环境不配置此测试固定项，仍读取 latest。
-`codex/cloud-relay` 已获所有者许可并推送到现有私有仓库；未合并主分支或发布 Release。真实私有 Release 上传、下载与安装仍待验证。
+`codex/cloud-relay` 已获所有者许可并推送到现有私有仓库；未合并主分支或正式发布。私有 Draft Release `v0.4.1`（ID `477829529`）已完整上传，远端安装包大小/SHA-256 与候选包一致，真实私有更新说明文件下载通过。CLI 登录在指定本机已有代理后成功；没有将本机上传凭证用于云端。
+测试 Worker 固定读取上述草稿；尚待所有者配置仓库 Contents-read 凭证 `GITHUB_RELEASE_TOKEN`，再部署固定配置和代码、验证真实云端安装包下载。
 配置真实测试 Release 后，执行 `dotnet run --project tests/desktop -- --cloud-update .temp/cloud-stage-profile`，使用现有更新器下载并核对大小、SHA-256 和文件版本；该入口绝不启动安装器。
+可追加第三个参数指定只读的旧版 exe，验证真实下载包在 `.temp` 副本上的替换及模拟启动失败后的原文件恢复；不运行正式安装辅助进程、客户端或生产 IPC。入口已构建通过，实物云端下载和副本恢复仍待凭证配置后执行。
 
 ## 授权迁移与回滚
 
