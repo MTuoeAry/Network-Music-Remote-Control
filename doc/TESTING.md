@@ -4,7 +4,7 @@
 
 - 独立工作树 `H:\Network-Music-Remote-Control-cloud` / `codex/cloud-relay`，正式 0.3.2 未替换；生产 Node/Tunnel、原授权及正式域名继续运行。
 - Cloudflare Worker + SQLite DO 已部署至 `orange-remote-staging.orangestar.asia`。`workers.dev` 本机直连超时，新测试域名直连健康检查 200（首次约 598 ms）；健康检查不能代表其他运营商可用，手机蜂窝验收见下方所有者反馈。
-- 本地 Cloudflare runtime 集成 **15** 项通过：Cookie/Origin、桌面确认配对、一次性与换码、限流、撤销多窗口、离线拒绝、白名单/期限、持久回执去重、epoch、截断封面哈希与补传、导入原子性/撤销优先、私有更新代理模拟上游及重定向凭证隔离、第二台电脑的跨设备控制与封面隔离。
+- 本地 Cloudflare runtime 集成 **16** 项通过：Cookie/Origin、桌面确认配对、一次性与换码、限流、撤销多窗口、离线拒绝、白名单/期限、持久回执去重、epoch、截断封面哈希与补传、导入原子性/撤销优先、私有更新代理模拟上游及重定向凭证隔离、数字 ID 固定草稿并拒绝标签不匹配、第二台电脑的跨设备控制与封面隔离。
 - 原协议 **41**、Node **54**（含新增回滚 Cookie 桥）、桌面原 **37** 组通过；独立 .NET WebSocket 传输 **4** 项及真实旧库结构的迁移/回滚 **4** 项通过。迁移工具实测拒绝未选择范围、空 ID、无效配置和错误凭证，仅导出指定电脑及其授权，全部导出须显式启用；未导出或导入正式授权。
 - 实际 WPF 0.4.0 独立配置主动 WSS 连测试云端，读回真实网易云《男孩 (Live)》、梁博、系统音量 0/静音。实际桌面核对框与网页配对成功，未向真实播放器发出播放/切歌/调音量指令。
 - 实际 Edge Chromium 移动视口 **7** 项通过：授权确认、真实封面、无敏感 URL、HttpOnly、清空 localStorage 恢复同一 binding、多窗口/刷新、不含凭证的 manifest、拒绝匿名封面、忽略跨源 server 参数、真实 Windows 空定时取消回执。

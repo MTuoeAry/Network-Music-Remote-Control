@@ -12,6 +12,7 @@ export interface Env {
   MAINTENANCE_TOKEN?: string;
   RELEASE_REPOSITORY?: string;
   RELEASE_TAG?: string;
+  RELEASE_ID?: string;
   GITHUB_RELEASE_TOKEN?: string;
 }
 export default {
