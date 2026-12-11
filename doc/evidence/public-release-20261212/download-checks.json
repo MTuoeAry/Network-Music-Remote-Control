@@ -1,0 +1,23 @@
+[
+  {
+    "width": 1440,
+    "linkMatches": true,
+    "keyboardDisclosure": true,
+    "noOverflow": true,
+    "minimumTouchHeight": 48
+  },
+  {
+    "width": 390,
+    "linkMatches": true,
+    "keyboardDisclosure": true,
+    "noOverflow": true,
+    "minimumTouchHeight": 48
+  },
+  {
+    "width": 320,
+    "linkMatches": true,
+    "keyboardDisclosure": true,
+    "noOverflow": true,
+    "minimumTouchHeight": 48
+  }
+]

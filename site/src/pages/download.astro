@@ -1,153 +1,47 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import Icon from '../components/Icon.astro';
-import { site } from '../data/site';
-import { artifacts, formatBytes, obtainSteps, release, specs, updateInfo } from '../data/download';
+import { formatBytes, installer, release } from '../data/download';
 ---
 
-<BaseLayout
-  title="下载中心"
-  description="Orange Remote 0.4.3 的 Windows 客户端：版本信息、文件校验值、获取方式与安装说明。"
-  current="/download"
->
+<BaseLayout title="下载" description="下载 Orange Remote Windows 客户端，查看系统要求与安装指南。" current="/download">
   <section class="page-head">
-    <div class="container">
+    <div class="container download-container">
       <div class="eyebrow">DOWNLOAD</div>
-      <h1 class="section-title">下载 Windows 客户端</h1>
-      <p class="lead">
-        当前稳定版 {release.version}，发布于 {release.releasedAt}。安装包与设备授权文件由维护者私下提供，
-        官网上不提供公开下载直链。
-      </p>
+      <h1 class="section-title">下载 Orange Remote</h1>
+      <p class="lead">装在电脑上，用手机轻松控制音乐。</p>
     </div>
   </section>
 
   <section class="page-body">
-    <div class="container download-layout">
-      <div class="stack" style="gap: var(--space-7)">
-        <div class="release-card">
-          <div class="release-head">
-            <div class="release-version">
-              <strong>{release.version}</strong>
-              <span>{release.channel} · {release.releasedAt}</span>
-            </div>
-            <span class="tag">当前稳定版</span>
-          </div>
-
-          <div class="release-body">
-            <p class="muted" style="font-size: var(--text-sm)">{release.summary}</p>
-
-            {
-              release.installerUrl ? (
-                <a class="btn btn-primary btn-lg" href={release.installerUrl} download>
-                  <Icon name="download" size={17} />
-                  下载安装包
-                </a>
-              ) : (
-                <div class="notice notice-accent">
-                  <div>
-                    <span class="notice-title">安装包不公开分发</span>
-                    发布仓库是私有的，云端下载接口也需要设备授权，匿名访问会被拒绝。所以这里没有直接下载按钮，
-                    请按下面的三步向维护者索取。
-                  </div>
-                </div>
-              )
-            }
-
-            <div class="artifact-list">
-              {
-                artifacts.map((item) => (
-                  <div class="artifact">
-                    <div>
-                      <div class="artifact-name">{item.name}</div>
-                      <div class="artifact-meta">
-                        {item.role} · {formatBytes(item.sizeBytes)}
-                      </div>
-                    </div>
-                    <span class="tag tag-neutral">{item.public ? '公开' : '维护者提供'}</span>
-                    <div class="artifact-hash">
-                      <b>SHA-256</b> {item.sha256}
-                    </div>
-                  </div>
-                ))
-              }
-            </div>
-
-            <dl class="spec-list">
-              {
-                specs.map((row) => (
-                  <div class="spec-row">
-                    <dt>{row.label}</dt>
-                    <dd>{row.value}</dd>
-                  </div>
-                ))
-              }
-            </dl>
-          </div>
-        </div>
-
-        <div>
-          <h2 class="section-title" style="font-size: clamp(21px, 2.6vw, 27px); margin-bottom: var(--space-5)">
-            怎么拿到安装包
-          </h2>
-          <ol class="steps-list">
-            {
-              obtainSteps.map((step) => (
-                <li class="step-item">
-                  <div>
-                    <h3>{step.title}</h3>
-                    <p>{step.body}</p>
-                  </div>
-                </li>
-              ))
-            }
-          </ol>
-        </div>
-
-        <div class="notice">
+    <div class="container download-container">
+      <div class="download-release">
+        <div class="download-product">
+          <img src="/brand/logo.svg" width="64" height="64" alt="" />
           <div>
-            <span class="notice-title">{updateInfo.title}</span>
-            {updateInfo.body}
-            <br />
-            {updateInfo.uninstall}
+            <h2>Orange Remote <span>{release.version}</span></h2>
+            <p>{release.channel} · {release.releasedAt}</p>
           </div>
         </div>
+        <dl class="download-facts">
+          <div><dt>系统要求</dt><dd>{installer.requirements}</dd></div>
+          <div><dt>安装包大小</dt><dd>{formatBytes(installer.sizeBytes)}</dd></div>
+        </dl>
+        <a class="btn btn-primary btn-lg download-primary" href={release.installerUrl}>
+          <Icon name="download" size={20} />下载 Windows 安装包
+        </a>
+        <p class="download-hint">自带运行所需组件，无需管理员权限。</p>
       </div>
 
-      <aside class="aside-card">
-        <div>
-          <h3>手机遥控器</h3>
-          <p style="margin-top: var(--space-2)">
-            手机端不需要下载。用浏览器打开下面的地址即可，但需要先在电脑端扫码绑定才能进入控制页。
-          </p>
-          <a
-            class="btn btn-outline btn-block"
-            style="margin-top: var(--space-4)"
-            href={site.remoteUrl}
-            target="_blank"
-            rel="noopener"
-          >
-            <Icon name="phone" size={16} />
-            打开遥控入口
-          </a>
+      <p class="download-help">新电脑首次使用需独立设备授权。<a href="/guide#install">查看安装指南 <span aria-hidden="true">→</span></a></p>
+      <details class="download-verification">
+        <summary>文件校验与安装提示</summary>
+        <div class="download-verification-body">
+          <p>{installer.name} · {installer.sizeBytes.toLocaleString('en-US')} 字节</p>
+          <p><strong>SHA-256</strong><code>{installer.sha256}</code></p>
+          <p>安装包暂未签名，Windows 可能提示未知发布者。请确认下载来源，并在需要时核对校验值。</p>
         </div>
-
-        <div>
-          <h3>校验安装包</h3>
-          <p style="margin-top: var(--space-2)">
-            拿到文件后，可以先核对大小和 SHA-256 是否与左侧一致，再运行安装。
-          </p>
-        </div>
-
-        <div>
-          <h3>还需要了解</h3>
-          <ul style="display:grid; gap: var(--space-2); margin-top: var(--space-2); font-size: var(--text-sm)">
-            <li><a href="/guide#install" style="color: var(--green-hover)">安装与首次启动</a></li>
-            <li><a href="/guide#pair" style="color: var(--green-hover)">扫码绑定手机</a></li>
-            <li><a href="/guide#limits" style="color: var(--green-hover)">目前不支持的能力</a></li>
-            <li><a href="/changelog" style="color: var(--green-hover)">版本更新日志</a></li>
-          </ul>
-        </div>
-      </aside>
+      </details>
     </div>
   </section>
 </BaseLayout>

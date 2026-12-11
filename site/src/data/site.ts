@@ -61,4 +61,4 @@ export const footerColumns: FooterColumn[] = [
 ];
 
 export const footerNote =
-  'Orange Remote 是由个人开发者制作、供自己和身边朋友日常使用的轻量工具，不面向公众发行。页面中的双端界面为产品演示，使用固定示例数据，不连接任何真实设备。';
+  'Orange Remote 是供自己和身边朋友日常使用的轻量工具。页面中的双端界面为交互演示，使用示例数据，不连接真实设备。';
