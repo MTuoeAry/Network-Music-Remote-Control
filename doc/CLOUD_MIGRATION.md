@@ -2,6 +2,7 @@
 
 当前为 **0.4.1 候选 / 独立测试环境**。生产仍是 0.3.2 + 本机 Node + Tunnel。
 工作目录 `H:\Network-Music-Remote-Control-cloud`，分支 `codex/cloud-relay`，基线 `bdbf4fd`。
+候选包构建源提交 `1b79587`，版本 `0.4.1`，192604388 字节，SHA-256 `9aaa867f9ef9725467b02ae20c33094afe6e212257203d735d8639e1da767a6b`。
 尚未迁移真实授权、替换正式客户端或变更 `music.orangestar.asia`。
 
 ## 已实现
