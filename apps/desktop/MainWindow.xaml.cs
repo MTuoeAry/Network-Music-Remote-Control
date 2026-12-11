@@ -35,13 +35,14 @@ public sealed class BindingItem
 /// 主窗口：展示服务状态、绑定二维码与设备管理。
 /// </summary>
 /// <remarks>
-/// 界面严格按 doc/DESIGN.md 实现：能力检测为 false 的项不展示，
-/// 状态以桌面端真实读取结果为准，不做任何乐观更新。
+/// 界面规范见 doc/DESKTOP_UI.md；状态以真实读取结果为准，
+/// 未读取和历史记录与当前状态分开展示，不做乐观更新。
 /// </remarks>
 public partial class MainWindow : Window
 {
     private readonly ClientConfig _config;
     private readonly AppService _service;
+    private readonly string _runningServerUrl;
     private readonly DispatcherTimer _expiryTimer;
     private readonly DispatcherTimer _bindingRefreshTimer;
     private long _pairingExpiresAt;
@@ -54,6 +55,8 @@ public partial class MainWindow : Window
     private bool _loadingSettings = true;
     private IReadOnlyList<BoundClient> _knownBindings = Array.Empty<BoundClient>();
     private bool _bindingsBusy;
+    private DateTimeOffset? _bindingsReceivedAt;
+    private bool _bindingsCurrent;
 
     public MainWindow(ClientConfig config, AppService service)
     {
@@ -61,6 +64,7 @@ public partial class MainWindow : Window
 
         _config = config;
         _service = service;
+        _runningServerUrl = config.ServerUrl;
         _updater = new ClientUpdater(config);
 
         _service.SnapshotChanged += OnSnapshotChanged;
@@ -75,6 +79,8 @@ public partial class MainWindow : Window
         _bindingRefreshTimer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
         _bindingRefreshTimer.Tick += (_, _) =>
         {
+            // The monitor updates Current even when its state stays unchanged and no event is raised.
+            ApplyEntryHealth(_service.CurrentEntryHealth);
             if (NavDevices.IsChecked == true && !_bindingsBusy && _service.ConnectionState == ConnectionState.Connected)
                 _service.RefreshBindings();
         };
@@ -140,12 +146,12 @@ public partial class MainWindow : Window
 
     private void ApplySnapshot(PlaybackSnapshot? snapshot)
     {
+        TrackTitle.Text = PlaybackPresentation.Title(snapshot);
+        TrackArtist.Text = PlaybackPresentation.Artist(snapshot);
+        PlayerName.Text = PlaybackPresentation.Player(snapshot);
+        StatusPlayback.Text = PlaybackPresentation.Status(snapshot);
         if (snapshot is null)
         {
-            TrackTitle.Text = "未在播放";
-            TrackArtist.Text = "在电脑上播放一首音乐";
-            PlayerName.Text = "未检测到播放器";
-            StatusPlayback.Text = "等待播放";
             PlaybackDot.Fill = StatusPlayback.Foreground = (Brush)FindResource("BrushTextTertiary");
             StatusVolume.Text = "—";
             TrackAlbumText.Visibility = Visibility.Collapsed;
@@ -154,27 +160,6 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (snapshot.Track is not null && !string.IsNullOrWhiteSpace(snapshot.Track.Title))
-        {
-            TrackTitle.Text = snapshot.Track.Title;
-            // 歌手缺失时回退到提示文本，不留空
-            TrackArtist.Text = string.IsNullOrWhiteSpace(snapshot.Track.Artist)
-                ? "未知歌手"
-                : snapshot.Track.Artist;
-        }
-        else
-        {
-            TrackTitle.Text = "未在播放";
-            TrackArtist.Text = "在电脑上播放一首音乐";
-        }
-
-        PlayerName.Text = snapshot.Player?.Name ?? "未检测到播放器";
-        StatusPlayback.Text = snapshot.Status switch
-        {
-            "playing" => "播放中",
-            "paused" => "已暂停",
-            _ => "未在播放",
-        };
         PlaybackDot.Fill = StatusPlayback.Foreground = (Brush)FindResource(snapshot.Status == "playing" ? "BrushAccent" : "BrushTextSecondary");
 
         // 音量始终为系统主音量，按需求明确提示
@@ -273,17 +258,19 @@ public partial class MainWindow : Window
 
         ConnText.Text = text;
         ConnDot.Fill = dot;
-        ConnText.ToolTip = _service.ConnectionIssue ?? (state == ConnectionState.Connected ? "已通过中转服务授权校验" : "正在等待中转服务连接与授权校验");
+        ConnText.ToolTip = ClientStatusPresentation.ConnectionExplanation(state, _service.ConnectionIssue);
         ConnectionHintText.Text = _service.ConnectionIssue ?? string.Empty;
         ConnectionHintText.Visibility = string.IsNullOrWhiteSpace(_service.ConnectionIssue) ? Visibility.Collapsed : Visibility.Visible;
+        if (state != ConnectionState.Connected) _bindingsCurrent = false;
+        RenderBindings();
         RefreshDiagnostic();
     }
 
     private void OnErrorOccurred(object? sender, string message)
         => Dispatcher.Invoke(() =>
         {
-            ConnectionHintText.Text = message;
-            ConnectionHintText.Visibility = Visibility.Visible;
+            // A service error can concern pairing or playback rather than the connection.
+            RecentNoticeText.Text = $"最近提示（{DateTimeOffset.Now:HH:mm:ss}）：{message}";
             RefreshDiagnostic();
         });
 
@@ -303,7 +290,8 @@ public partial class MainWindow : Window
     {
         if (EntryHealthText is null) return;
 
-        EntryHealthText.Text = health.Describe();
+        EntryHealthText.Text = ClientStatusPresentation.EntrySummary(health);
+        EntryCheckedText.Text = ClientStatusPresentation.CheckedAt(health);
         EntryHealthText.Foreground = health.State switch
         {
             EntryHealthState.Healthy => (Brush)FindResource("BrushOnline"),
@@ -311,17 +299,7 @@ public partial class MainWindow : Window
             _ => (Brush)FindResource("BrushTextSecondary"),
         };
 
-        string detail = health.State switch
-        {
-            EntryHealthState.Healthy => "手机入口可访问，扫码或主屏幕图标都能打开",
-            EntryHealthState.Unreachable => "最近一次检查未通过：" + health.DescribeDetail(),
-            _ => health.DescribeDetail(),
-        };
-        EntryHealthText.ToolTip = detail;
-        if (health.CheckedAt != default)
-        {
-            EntryHealthText.ToolTip += $"\n检查时间：{health.CheckedAt:HH:mm:ss}";
-        }
+        EntryHealthText.ToolTip = ClientStatusPresentation.EntryDetail(health) + "\n" + EntryCheckedText.Text;
     }
 
     // -------------------------------------------------------------------------
@@ -331,13 +309,14 @@ public partial class MainWindow : Window
     private async void OnGenerateQrClick(object sender, RoutedEventArgs e)
     {
         GenerateQrButton.IsEnabled = false;
+        PairingFeedbackText.Text = "正在请求新的二维码…";
         try
         {
             await _service.RequestPairingAsync();
         }
         catch (Exception ex)
         {
-            PairingExpiryText.Text = $"生成失败：{ex.Message}";
+            PairingFeedbackText.Text = $"生成请求未完成：{ex.Message} 请重试。";
         }
         finally
         {
@@ -348,6 +327,13 @@ public partial class MainWindow : Window
     private void OnPairOfferReceived(object? sender, (string Code, string Url, long ExpiresAt) offer)
         => Dispatcher.Invoke(() =>
         {
+            // A new offer invalidates the old QR. Never leave its image beside a new code on render failure.
+            _expiryTimer.Stop();
+            QrImage.Source = null;
+            CopyLinkButton.IsEnabled = false;
+            PairingExpiryText.Text = "";
+            PairingFeedbackText.Text = "";
+            QrPlaceholderText.Text = "正在绘制二维码…";
             _pairingUrl = offer.Url;
             _pairingExpiresAt = offer.ExpiresAt;
             PairingCodeText.Text = offer.Code;
@@ -377,30 +363,30 @@ public partial class MainWindow : Window
             }
             catch (Exception ex)
             {
-                PairingExpiryText.Text = $"二维码渲染失败：{ex.Message}";
+                QrPlaceholderText.Text = "二维码未能显示";
+                PairingFeedbackText.Text = $"二维码显示失败，请重新生成：{ex.Message}";
             }
         });
 
     private void OnExpiryTick(object? sender, EventArgs e)
     {
+        long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        PairingExpiryText.Text = ClientStatusPresentation.PairingValidity(_pairingExpiresAt, now);
         if (_pairingExpiresAt == 0)
         {
             _expiryTimer.Stop();
-            PairingExpiryText.Text = "不会自动过期 · 绑定一次或换码后失效";
             return;
         }
-        long remainingMs = _pairingExpiresAt - DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        long remainingMs = _pairingExpiresAt - now;
         if (remainingMs <= 0)
         {
             _expiryTimer.Stop();
-            PairingExpiryText.Text = "二维码已过期，请重新生成";
+            QrPlaceholderText.Text = "二维码已过期";
             QrImage.Source = null;
             CopyLinkButton.IsEnabled = false;
             return;
         }
 
-        var remaining = TimeSpan.FromMilliseconds(remainingMs);
-        PairingExpiryText.Text = $"有效期剩余 {remaining.Minutes} 分 {remaining.Seconds} 秒";
     }
 
     /// <summary>
@@ -408,72 +394,70 @@ public partial class MainWindow : Window
     /// 绑定码扫码一次即作废，不适合当作日常入口；
     /// 控制地址则是同一个源，已绑定的手机打开即可直接控制。
     /// </summary>
-    private void OnCopyLinkClick(object sender, RoutedEventArgs e)
+    private async void OnCopyLinkClick(object sender, RoutedEventArgs e)
     {
         if (string.IsNullOrWhiteSpace(_pairingUrl)) return;
+        CopyLinkButton.IsEnabled = false;
+        PairingFeedbackText.Text = "正在复制控制地址…";
+        PairingFeedbackText.ToolTip = null;
         try
         {
             string controlUrl = new Uri(_pairingUrl).GetLeftPart(UriPartial.Path);
-            Clipboard.SetText(controlUrl);
-            PairingExpiryText.Text = "控制地址已复制，可在手机上收藏或添加到主屏幕";
+            await ClipboardPresentation.CopyTextAsync(controlUrl);
+            PairingFeedbackText.Text = "控制地址已复制，可在已绑定的手机上收藏。";
         }
-        catch
+        catch (Exception ex)
         {
-            PairingExpiryText.Text = "复制失败，请手动输入绑定码";
+            PairingFeedbackText.Text = "控制地址复制失败，请重试。";
+            PairingFeedbackText.ToolTip = ex.Message;
         }
+        finally { CopyLinkButton.IsEnabled = QrImage.Source is not null; }
     }
 
     // -------------------------------------------------------------------------
     // 设备管理
     // -------------------------------------------------------------------------
 
-    /// <summary>绑定状态说明：在线/离线 + 时间，便于区分多台手机。</summary>
-    private static string DescribeBinding(BoundClient binding)
-    {
-        string bound = binding.BoundAt > 0
-            ? DateTimeOffset.FromUnixTimeMilliseconds(binding.BoundAt).ToLocalTime().ToString("MM-dd HH:mm")
-            : "未知";
-
-        if (binding.Connected) return $"在线 · 绑定于 {bound}";
-
-        if (binding.LastSeenAt is > 0)
-        {
-            string seen = DateTimeOffset.FromUnixTimeMilliseconds(binding.LastSeenAt.Value)
-                .ToLocalTime()
-                .ToString("MM-dd HH:mm");
-            return $"离线 · 最后活跃 {seen}";
-        }
-
-        return $"离线 · 绑定于 {bound}";
-    }
-
     private void OnBindingsChanged(object? sender, IReadOnlyList<BoundClient> bindings)
         => Dispatcher.Invoke(() =>
         {
             _knownBindings = bindings;
-            var review = BindingManagement.Analyze(bindings);
-            var items = review.OrderedBindings
-                .Select(b => new BindingItem
-                {
-                    BindingId = b.BindingId,
-                    ClientName = b.ClientName + (review.Keeper?.BindingId == b.BindingId && !b.Connected ? " · 最近使用" : ""),
-                    BoundText = DescribeBinding(b),
-                })
-                .ToList();
-            // The existing periodic refresh must not recreate unchanged rows and steal keyboard focus.
-            var displayed = BindingsList.ItemsSource as IReadOnlyList<BindingItem>;
-            bool unchanged = displayed?.Count == items.Count;
-            for (int i = 0; unchanged && i < items.Count; i++)
-            {
-                unchanged = displayed![i].BindingId == items[i].BindingId
-                    && displayed[i].ClientName == items[i].ClientName
-                    && displayed[i].BoundText == items[i].BoundText;
-            }
-            if (!unchanged) BindingsList.ItemsSource = items;
-            BindingsHeadingText.Text = $"手机授权 · {bindings.Count} 个入口";
-            BindingsEmptyText.Visibility = bindings.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
-            UpdateBindingActions();
+            _bindingsReceivedAt = DateTimeOffset.Now;
+            _bindingsCurrent = _service.ConnectionState == ConnectionState.Connected;
+            RenderBindings();
         });
+
+    private void RenderBindings()
+    {
+        var review = BindingManagement.Analyze(_knownBindings);
+        var items = review.OrderedBindings
+            .Select(b => new BindingItem
+            {
+                BindingId = b.BindingId,
+                ClientName = (string.IsNullOrWhiteSpace(b.ClientName) ? "未命名授权入口" : b.ClientName)
+                    + (review.Keeper?.BindingId == b.BindingId && !b.Connected ? " · 最近记录" : ""),
+                BoundText = ClientStatusPresentation.BindingState(b, _bindingsCurrent),
+            })
+            .ToList();
+        // The existing periodic refresh must not recreate unchanged rows and steal keyboard focus.
+        var displayed = BindingsList.ItemsSource as IReadOnlyList<BindingItem>;
+        bool unchanged = displayed?.Count == items.Count;
+        for (int i = 0; unchanged && i < items.Count; i++)
+        {
+            unchanged = displayed![i].BindingId == items[i].BindingId
+                && displayed[i].ClientName == items[i].ClientName
+                && displayed[i].BoundText == items[i].BoundText;
+        }
+        if (!unchanged) BindingsList.ItemsSource = items;
+        BindingsHeadingText.Text = _bindingsReceivedAt is null ? "手机授权"
+            : $"手机授权 · {_knownBindings.Count} 个入口";
+        BindingsSyncText.Text = _bindingsReceivedAt is { } received
+            ? $"列表更新于 {received:MM-dd HH:mm:ss}" + (_bindingsCurrent ? "" : " · 上次记录，等待重新确认") : "";
+        BindingsEmptyText.Text = ClientStatusPresentation.EmptyBindings(_bindingsReceivedAt is not null,
+            _bindingsCurrent, _service.ConnectionState == ConnectionState.Connected);
+        BindingsEmptyText.Visibility = _knownBindings.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        UpdateBindingActions();
+    }
 
     private void UpdateBindingActions()
     {
@@ -481,7 +465,7 @@ public partial class MainWindow : Window
         RefreshBindingsButton.IsEnabled = !_bindingsBusy;
         CleanupBindingsButton.Visibility = _knownBindings.Count > 1 ? Visibility.Visible : Visibility.Collapsed;
         CleanupBindingsButton.IsEnabled = !_bindingsBusy && review.CanCleanup;
-        CleanupBindingsButton.ToolTip = review.CleanupUnavailableReason ?? "保留当前在线或最近使用的入口，确认后撤销其他离线授权。";
+        CleanupBindingsButton.ToolTip = review.CleanupUnavailableReason ?? "按现有在线和时间记录保留一个入口，确认后撤销其他离线授权。";
         // ItemsSource 仍仅来自服务端确认；批量处理期间阻止重复点击撤销。
         BindingsList.IsEnabled = !_bindingsBusy;
     }
@@ -492,7 +476,12 @@ public partial class MainWindow : Window
         _bindingsBusy = true;
         UpdateBindingActions();
         try { await _service.GetBindingsAsync(); BindingsNoticeText.Text = "列表已刷新。"; }
-        catch (Exception ex) { BindingsNoticeText.Text = $"刷新未完成：{ex.Message}"; }
+        catch (Exception ex)
+        {
+            _bindingsCurrent = false;
+            RenderBindings();
+            BindingsNoticeText.Text = $"刷新未完成：{ex.Message}";
+        }
         finally { _bindingsBusy = false; UpdateBindingActions(); }
     }
 
@@ -507,9 +496,8 @@ public partial class MainWindow : Window
             var review = BindingManagement.Analyze(await _service.GetBindingsAsync());
             if (!review.CanCleanup) { BindingsNoticeText.Text = review.CleanupUnavailableReason; return; }
             var keeper = review.Keeper!;
-            string seen = DateTimeOffset.FromUnixTimeMilliseconds(BindingManagement.LastActivity(keeper)).ToLocalTime().ToString("MM-dd HH:mm");
             var answer = ClientDialog.Show(this,
-                $"保留“{keeper.ClientName}”（{(keeper.Connected ? "当前在线" : "最近使用 " + seen)}）。\n\n将撤销其余 {review.RevokeBindingIds.Count} 条离线授权。使用这些旧入口将需要重新扫码。\n\n确定清理吗？",
+                $"保留“{keeper.ClientName}”（{ClientStatusPresentation.BindingActivity(keeper)}）。\n\n将撤销其余 {review.RevokeBindingIds.Count} 条离线授权。使用这些旧入口将需要重新扫码。\n\n确定清理吗？",
                 "清理旧授权", MessageBoxButton.YesNo, MessageBoxImage.Warning);
             if (answer != MessageBoxResult.Yes) { BindingsNoticeText.Text = "已取消清理。"; return; }
             var fresh = BindingManagement.Analyze(await _service.GetBindingsAsync());
@@ -540,7 +528,7 @@ public partial class MainWindow : Window
         if (sender is not Button { Tag: string bindingId }) return;
 
         var result = ClientDialog.Show(this,
-            "撤销后该手机将无法再控制这台电脑，需要重新扫码绑定。确定撤销吗？",
+            "撤销后，这个授权入口将失效，再通过该入口控制需要重新扫码绑定。其他授权入口不受影响。\n\n确定撤销吗？",
             "撤销授权",
             MessageBoxButton.YesNo,
             MessageBoxImage.Warning);
@@ -609,12 +597,15 @@ public partial class MainWindow : Window
         var entry = _service.CurrentEntryHealth;
         DiagnosticText.Text =
             $"客户端版本：{DesktopVersion.Current}\n" +
-            $"电脑配置：{_config.RecoveryNotice ?? "正常，已具备恢复备份"}\n" +
+            $"启动时配置：{_config.RecoveryNotice ?? "已读取"}\n" +
             $"连接状态：{ConnText.Text}\n" +
-            $"最近成功连接：{_service.LastConnectedAt?.ToString("MM-dd HH:mm:ss") ?? "尚未连接"}\n" +
-            $"连接说明：{_service.ConnectionIssue ?? "未检测到连接故障"}\n" +
-            $"手机入口：{entry.Describe()}（{entry.Detail ?? "未检测到异常"}）\n" +
-            $"服务器：{new Uri(_config.ServerUrl).GetLeftPart(UriPartial.Authority)}\n" +
+            $"本次启动最近成功连接：{_service.LastConnectedAt?.ToString("MM-dd HH:mm:ss") ?? "尚未成功连接"}\n" +
+            $"连接说明：{ClientStatusPresentation.ConnectionExplanation(_service.ConnectionState, _service.ConnectionIssue)}\n" +
+            $"手机入口：{ClientStatusPresentation.EntrySummary(entry)}\n" +
+            $"入口说明：{ClientStatusPresentation.EntryDetail(entry)}\n" +
+            $"{ClientStatusPresentation.CheckedAt(entry)}\n" +
+            $"运行服务器：{new Uri(_runningServerUrl).GetLeftPart(UriPartial.Authority)}\n" +
+            (_runningServerUrl == _config.ServerUrl ? "" : $"重启后服务器：{new Uri(_config.ServerUrl).GetLeftPart(UriPartial.Authority)}\n") +
             $"系统：{Environment.OSVersion.VersionString}\n" +
             $"进程会话：{Process.GetCurrentProcess().SessionId}";
         if (!_updateBusy && _availableRelease is null)
@@ -651,7 +642,7 @@ public partial class MainWindow : Window
         {
             _availableRelease = await _updater.CheckAsync(cancellation.Token);
             if (_availableRelease is null) UpdateStatusText.Text = "更新包暂未提供，当前版本可继续使用。";
-            else if (Version.Parse(_availableRelease.Version) <= Version.Parse(DesktopVersion.Current)) UpdateStatusText.Text = "当前已是最新版本。";
+            else if (Version.Parse(_availableRelease.Version) <= Version.Parse(DesktopVersion.Current)) UpdateStatusText.Text = "未发现高于当前版本的更新。";
             else
             {
                 UpdateStatusText.Text = $"发现新版本 {_availableRelease.Version}（{_availableRelease.SizeBytes / 1024 / 1024} MB）。安装后会自动重新打开，保留已有手机授权。";
@@ -663,7 +654,7 @@ public partial class MainWindow : Window
         { UpdateStatusText.Text = "已取消检查，当前版本可继续使用。"; }
         catch (Exception ex)
         {
-            UpdateStatusText.Text = $"检查未完成：{DescribeUpdateFailure(ex)}";
+            UpdateStatusText.Text = $"检查未完成：{ClientStatusPresentation.UpdateFailure(ex)}";
             CheckUpdateButton.Content = "重试检查";
         }
         finally
@@ -707,7 +698,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            UpdateStatusText.Text = $"更新未完成，当前版本未替换：{DescribeUpdateFailure(ex)}";
+            UpdateStatusText.Text = $"更新未完成：{ClientStatusPresentation.UpdateFailure(ex)}";
             InstallUpdateButton.Content = "重试下载并安装";
         }
         finally
@@ -735,25 +726,33 @@ public partial class MainWindow : Window
         _updater.Dispose();
     }
 
-    private void OnCopyDiagnosticsClick(object sender, RoutedEventArgs e)
+    private async void OnCopyDiagnosticsClick(object sender, RoutedEventArgs e)
     {
         RefreshDiagnostic();
-        Clipboard.SetText(DiagnosticText.Text);
-        DiagnosticFeedbackText.Text = "诊断信息已复制，不包含设备令牌和绑定码。";
+        var button = (Button)sender;
+        button.IsEnabled = false;
+        DiagnosticFeedbackText.Text = "正在复制诊断信息…";
+        DiagnosticFeedbackText.ToolTip = null;
+        try
+        {
+            await ClipboardPresentation.CopyTextAsync(DiagnosticText.Text);
+            DiagnosticFeedbackText.Text = "诊断信息已复制，不包含设备令牌和绑定码。";
+        }
+        catch (Exception ex)
+        {
+            DiagnosticFeedbackText.Text = "诊断信息复制失败，请重试。";
+            DiagnosticFeedbackText.ToolTip = ex.Message;
+        }
+        finally { button.IsEnabled = true; }
+    }
+
+    private void OnDiagnosticExpanded(object sender, RoutedEventArgs e)
+    {
+        if (IsLoaded) RefreshDiagnostic();
     }
 
     private async void OnExitClientClick(object sender, RoutedEventArgs e)
         => await ((App)System.Windows.Application.Current).ExitAsync();
-
-    private static string DescribeUpdateFailure(Exception error) => error switch
-    {
-        System.Net.Http.HttpRequestException or OperationCanceledException => "更新服务长时间未响应或网络已中断，请检查网络后点击重试。",
-        JsonException => "更新服务返回信息异常，请稍后重试。",
-        UnauthorizedAccessException => "安装目录没有写入权限，请将客户端放在当前用户可写的目录后再更新。",
-        InvalidDataException => error.Message,
-        IOException => "更新文件无法写入或被占用，请检查磁盘空间并关闭其他客户端。",
-        _ => error.Message,
-    };
 
     private async void OnRepairSwitcherClick(object sender, RoutedEventArgs e)
     {

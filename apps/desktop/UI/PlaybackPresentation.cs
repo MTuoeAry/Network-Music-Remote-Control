@@ -6,6 +6,50 @@ namespace Nmrc.Desktop.UI;
 /// <summary>Describe the current snapshot without treating missing session data as incompatibility.</summary>
 public static class PlaybackPresentation
 {
+    public static string Status(PlaybackSnapshot? snapshot) => snapshot switch
+    {
+        null => "正在读取状态…",
+        { Player: null } => "暂无播放会话",
+        { Status: "playing" } => "播放中",
+        { Status: "paused" } => "已暂停",
+        { Status: "idle" } => "未在播放",
+        _ => "播放状态未提供",
+    };
+
+    public static string Title(PlaybackSnapshot? snapshot)
+    {
+        if (!string.IsNullOrWhiteSpace(snapshot?.Track?.Title)) return snapshot.Track.Title;
+        if (snapshot is null) return "正在读取播放信息";
+        if (snapshot.Player is null) return "等待播放";
+        return "歌曲信息未提供";
+    }
+
+    public static string Artist(PlaybackSnapshot? snapshot)
+    {
+        if (!string.IsNullOrWhiteSpace(snapshot?.Track?.Artist)) return snapshot.Track.Artist;
+        if (snapshot is null) return "请稍候";
+        return snapshot.Player is null ? "在电脑播放器中开始播放后自动检测" : "歌手信息未提供";
+    }
+
+    public static string Player(PlaybackSnapshot? snapshot)
+        => snapshot is null ? "正在检测播放会话…"
+            : snapshot.Player is null ? "尚未检测到播放会话"
+            : string.IsNullOrWhiteSpace(snapshot.Player.Name) ? "播放器名称未提供" : snapshot.Player.Name;
+
+    public static string TraySummary(PlaybackSnapshot? snapshot)
+    {
+        if (snapshot?.Player is null) return Status(snapshot);
+        string artist = string.IsNullOrWhiteSpace(snapshot.Track?.Artist) ? "" : $" — {snapshot.Track.Artist}";
+        return $"{Status(snapshot)} · {Title(snapshot)}{artist}";
+    }
+
+    public static string PlayPauseLabel(PlaybackSnapshot? snapshot) => snapshot?.Status switch
+    {
+        "playing" => "暂停",
+        "paused" => "播放",
+        _ => "播放 / 暂停",
+    };
+
     public static string DescribeCapabilities(PlaybackSnapshot? snapshot)
     {
         const string volumeNote = "音量调节使用 Windows 系统主音量。";
@@ -28,7 +72,9 @@ public static class PlaybackPresentation
         Add(caps.Cover, "封面");
         Add(caps.Album, "专辑信息");
         Add(caps.Seek, "播放进度");
-        Add(caps.PlayMode, "播放模式");
+        // The aggregate PlayMode flag may represent only one of these controls.
+        Add(caps.RepeatMode, "循环模式");
+        Add(caps.Shuffle, "随机播放");
 
         var lines = new List<string>();
         if (available.Count > 0) lines.Add("当前可用：" + string.Join("、", available));

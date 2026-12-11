@@ -4,6 +4,7 @@ using System.Windows.Forms;
 using System.Threading.Tasks;
 
 using Nmrc.Desktop.Players;
+using Nmrc.Desktop.UI;
 
 namespace Nmrc.Desktop;
 
@@ -38,7 +39,7 @@ public sealed class TrayIcon : IDisposable
         _menu = menu;
 
         // 当前曲目：仅作展示，不可点击
-        _nowPlayingItem = new ToolStripMenuItem("未在播放") { Enabled = false };
+        _nowPlayingItem = new ToolStripMenuItem("正在读取播放状态…") { Enabled = false };
         menu.Items.Add(_nowPlayingItem);
         menu.Items.Add(new ToolStripSeparator());
 
@@ -84,24 +85,16 @@ public sealed class TrayIcon : IDisposable
 
     private void UpdateMenu(PlaybackSnapshot? snapshot)
     {
-        if (snapshot?.Track is { } track && !string.IsNullOrWhiteSpace(track.Title))
-        {
-            string artist = string.IsNullOrWhiteSpace(track.Artist) ? "未知歌手" : track.Artist;
-            _nowPlayingItem.Text = Truncate($"{track.Title} — {artist}", 48);
-            _notifyIcon.Text = Truncate($"{track.Title} — {artist}", 63); // NotifyIcon.Text 上限 63
-        }
-        else
-        {
-            _nowPlayingItem.Text = "未在播放";
-            _notifyIcon.Text = "Orange Remote";
-        }
+        string summary = PlaybackPresentation.TraySummary(snapshot);
+        _nowPlayingItem.Text = Truncate(summary, 48);
+        _notifyIcon.Text = Truncate("Orange Remote · " + summary, 63); // NotifyIcon.Text 上限 63
 
         bool hasSession = snapshot?.Player is not null;
         _playPauseItem.Enabled = hasSession && (snapshot?.Capabilities.PlayPause ?? false);
         _previousItem.Enabled = hasSession && (snapshot?.Capabilities.Previous ?? false);
         _nextItem.Enabled = hasSession && (snapshot?.Capabilities.Next ?? false);
 
-        _playPauseItem.Text = snapshot?.Status == "playing" ? "暂停" : "播放";
+        _playPauseItem.Text = PlaybackPresentation.PlayPauseLabel(snapshot);
     }
 
     private static string Truncate(string text, int max)

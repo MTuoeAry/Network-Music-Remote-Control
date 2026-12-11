@@ -13,7 +13,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>Nmrc.Desktop</RootNamespace>
     <AssemblyName>Nmrc.Desktop</AssemblyName>
-    <Version>0.2.2</Version>
+    <Version>0.2.4</Version>
     <ApplicationIcon>Assets/OrangeRemote.ico</ApplicationIcon>
     <!-- 单文件发布，便于分发安装包 -->
     <PublishSingleFile>true</PublishSingleFile>

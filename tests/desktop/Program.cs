@@ -35,6 +35,7 @@ var hash = Convert.ToHexString(SHA256.HashData(updated));
 try
 {
     PlaybackPresentationChecks.Run();
+    ClientStatusPresentationChecks.Run();
     await ArtworkChecks.RunAsync(directory);
     ConfigChecks.Run(directory);
     BindingManagementChecks.Run();
