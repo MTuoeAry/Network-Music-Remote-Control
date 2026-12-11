@@ -20,6 +20,21 @@ jobs:
       - run: dotnet run --project tests/desktop -c Release
       - run: node tools/check-cloud-transport.mjs
       - run: npm run package:desktop:update
+      - name: Build per-user installer
+        shell: pwsh
+        run: |
+          $toolDir = Join-Path $env:RUNNER_TEMP 'orange-inno-7.1.1'
+          New-Item -ItemType Directory -Path $toolDir -Force | Out-Null
+          $toolSetup = Join-Path $toolDir 'setup.exe'
+          Invoke-WebRequest -Uri 'https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe' -OutFile $toolSetup
+          $signature = Get-AuthenticodeSignature -LiteralPath $toolSetup
+          if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'Pyrsys B\.V\.') { throw 'Installer compiler signature verification failed.' }
+          $compilerDir = Join-Path $toolDir 'compiler'
+          $install = Start-Process -FilePath $toolSetup -ArgumentList @('/CURRENTUSER','/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/NOICONS','/TASKS=',('/DIR="' + $compilerDir + '"')) -WindowStyle Hidden -Wait -PassThru
+          if ($install.ExitCode -ne 0) { throw 'Installer compiler setup failed.' }
+          $env:ISCC_PATH = Join-Path $compilerDir 'ISCC.exe'
+          npm run package:desktop:installer
+          if ($LASTEXITCODE -ne 0) { throw 'Installer packaging failed.' }
       - name: Publish immutable versioned assets
         shell: pwsh
         env:
@@ -29,5 +44,5 @@ jobs:
           $releaseTag = 'v' + $metadata.version
           gh release view $releaseTag *> $null
           if ($LASTEXITCODE -eq 0) { throw 'Release exists; never overwrite a published version.' }
-          gh release create $releaseTag "artifacts/desktop-release/$($metadata.version)/Nmrc.Desktop.exe" "artifacts/desktop-release/latest.json" --draft --target $env:GITHUB_SHA --title "Orange Remote $($metadata.version) 候选" --notes 'Windows 客户端；草稿不会成为正式最新版，须完成迁移验收后再发布。'
+          gh release create $releaseTag "artifacts/desktop-release/$($metadata.version)/Nmrc.Desktop.exe" "artifacts/desktop-release/latest.json" "artifacts/desktop-release/$($metadata.version)/OrangeRemote-Setup-$($metadata.version).exe" "artifacts/desktop-release/installer-$($metadata.version).json" --draft --target $env:GITHUB_SHA --title "Orange Remote $($metadata.version) 候选" --notes 'Windows 客户端与当前用户安装包；首次使用导入独立设备授权文件，已有配置自动沿用。草稿须验收后发布。'
           if ($LASTEXITCODE -ne 0) { throw 'Release publishing failed.' }

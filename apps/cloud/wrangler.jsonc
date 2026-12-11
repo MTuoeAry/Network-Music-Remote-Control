@@ -1,12 +1,12 @@
 {
   "$schema": "../../node_modules/wrangler/config-schema.json",
-  "name": "orange-remote-staging",
+  "name": "orange-remote-dev",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-01",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
   "preview_urls": false,
-  "routes": [{ "pattern": "orange-remote-staging.orangestar.asia", "custom_domain": true }],
+  "routes": [],
   "assets": {
     "directory": "../web/dist-cloud", "binding": "ASSETS",
     "not_found_handling": "single-page-application",

@@ -62,6 +62,11 @@ public partial class App : WpfApplication
         try
         {
             _config = ClientConfig.Load();
+            if (!_config.IsRegistered && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("NMRC_REGISTRATION_TOKEN")))
+            {
+                if (new EnrollmentWindow().ShowDialog() != true) { Shutdown(); return; }
+                _config = ClientConfig.Load();
+            }
             var adapter = new SmtcPlayerAdapter(_config.PreferredPlayerId);
             _service = new AppService(_config, adapter, ClientConfig.ProfileDirectory);
             _service.ErrorOccurred += (_, message) =>
@@ -85,6 +90,8 @@ public partial class App : WpfApplication
 
         MainWindow = window;
         window.Show();
+        // 安装路径迁移后，沿用原开机启动偏好并指向当前实际程序。
+        if (!ClientConfig.IsIsolatedProfile && _config.AutoStart) AutoStartManager.Apply(true);
         if (!ClientConfig.IsIsolatedProfile)
         {
             _localControl = new LocalControl();
