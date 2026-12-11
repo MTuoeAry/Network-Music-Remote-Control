@@ -1,0 +1,17 @@
+{
+  "checkedOn": "2026-12-11",
+  "version": "0.2.4",
+  "clientPid": 23784,
+  "productCodeChanged": false,
+  "systemSettingsChanged": false,
+  "openWindowSamples": 8,
+  "allSamplesReturnedNoWindow": true,
+  "sustainedClipboardLockerIdentified": false,
+  "isolatedWpfWriteAndReadSucceeded": true,
+  "isolatedWinFormsWriteAndReadSucceeded": true,
+  "readAfterWriterExitSucceeded": true,
+  "clientMouseCopySucceeded": true,
+  "clientElementCopySucceeded": true,
+  "clientDiagnosticReadbackMatchesObservedPage": true,
+  "originalFailureTriggerIdentified": false
+}

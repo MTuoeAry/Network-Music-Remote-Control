@@ -1385,6 +1385,18 @@ Node 直连公网的首次读取 8 秒超时，改由实际 Edge 网络路径读
 
 证据：`doc/evidence/desktop-ui/status-copy-checks.txt`、`status-copy-runtime.json`；临时打包/应用日志位于 `.temp/desktop-status-*.log`，不保存含绑定码的界面截图。
 
+### 1.36 剪贴板失败原因复查（2026-12-11）
+
+所有者追问 1.35 的复制失败原因。本次仅调查和实际复测，**未修改产品代码、版本、剪贴板系统设置或任何其他程序**。
+
+- 连续 8 次读取 `GetOpenClipboardWindow`（间隔 250ms）均返回 0，当前剪贴板所有者为运行中的 Orange Remote。所有者不等于占用者；且以 NULL 句柄打开的剪贴板不一定能由此接口识别，不能据此证明当时或当前绝无占用。
+- 独立 .NET 8 STA 探针：WPF SetText、WinForms SetText 均成功，分别读回验证一致；WinForms 探针退出后另一进程读回仍匹配。测试内容为明确的诊断标记，未输出已有私人剪贴板内容。
+- 同一个正式 0.2.4 进程（PID 23784）重新观察到历史失败提示；用普通鼠标坐标点击“复制诊断信息”立即成功，随后元素点击再次成功。独立进程读回，仅输出与已观察到的页面诊断文字归一化后是否完全匹配，结果 **true**。
+- 因此目前复制已实际恢复。没有证据判定持续由其他软件占用，也未在独立 WPF 探针复现框架失败；不能将官方 WPF 相似 issue 当成本机根因。此前错误的具体触发源尚未定位。
+
+微软资料核对：`GetOpenClipboardWindow` / `GetClipboardOwner` 的含义与 NULL 句柄边界，及 WPF 仓库的 [相似报告 #9901](https://github.com/dotnet/wpf/issues/9901)。调查结果不依赖该报告推断，以上以本机实际写入/读回为准。
+证据：`doc/evidence/desktop-ui/clipboard-followup.json`；探针源码在忽略的 `.temp/clipboard-probe/`。不重复运行与本次无改动相关的业务检查，不重启客户端、后端或隧道。
+
 ## 状态汇总
 
 | 能力 | 状态 |
