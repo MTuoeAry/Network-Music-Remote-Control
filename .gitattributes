@@ -39,3 +39,7 @@
 *.html text
 *.css text
 *.scss text
+
+# 第三方许可原文保持原始字节，索引中的 SHA-256 用于核对来源。
+# 上游声明中的空格和末尾空行不由本项目格式化。
+licenses/desktop/*.txt -text whitespace=-trailing-space,-blank-at-eof
