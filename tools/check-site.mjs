@@ -1,18 +1,25 @@
 /** Local website regression and optional axe audit. Never visits the real PWA. */
 import assert from 'node:assert/strict';
-import {mkdir, writeFile, access} from 'node:fs/promises';
+import {mkdir, readFile, writeFile, access} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import puppeteer from 'puppeteer-core';
 
 const base = new URL(process.argv[2] ?? 'http://127.0.0.1:4321');
 assert.ok(['127.0.0.1','localhost','[::1]'].includes(base.hostname), 'Use the isolated local website preview');
-const output = resolve(process.argv[3] ?? 'doc/evidence/site-20261212');
+const output = resolve(process.argv[3] ?? 'doc/evidence/homepage-20261212');
 const axePath = resolve(process.env.SITE_AXE_PATH ?? '.temp/site-audit/node_modules/axe-core/axe.min.js');
 await access(axePath); // Optional dev tool installed outside the website's dependency tree.
 await mkdir(output,{recursive:true});
 const browser = await puppeteer.launch({executablePath:process.env.NMRC_BROWSER ?? 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',headless:true});
-const audits=[], resources=[], errors=[], external=[], badResponses=[];
+const audits=[], resources=[], layouts=[], controlChecks=[], coverChecks=[], captionChecks=[], buildChecks=[], errors=[], external=[], badResponses=[];
+let fallbackChecks=null;
 const pause = ms => new Promise(r=>setTimeout(r,ms));
+async function saveResults(regressionError=null) {
+ const summary={checkedAt:new Date().toISOString(),browser:await browser.version(),audits,resources,layouts,controlChecks,coverChecks,captionChecks,buildChecks,
+  scriptErrors:errors,externalRequests:external,badResponses,regressionError,fallbackChecks,
+  interactionChecks:'four-part homepage, playback, track and cover synchronization, system volume, control hit targets, caption clearance, navigation, narrow and tablet layouts, reduced motion, blocked scripts, links'};
+ await writeFile(resolve(output,'checks.json'),JSON.stringify(summary,null,2));
+}
 try {
  const page=await browser.newPage();
  page.on('pageerror',e=>errors.push(e.message));
@@ -21,6 +28,17 @@ try {
  async function visit(path,width=1440,height=900) {
   await page.setViewport({width,height,isMobile:width<640,hasTouch:width<640,deviceScaleFactor:1});
   await page.goto(new URL(path,base).href,{waitUntil:'networkidle0'});
+  if(path==='/') {
+    const built=await readFile(resolve('site/dist/index.html'),'utf8');
+    const served=await(await fetch(new URL('/',base))).text();
+    assert.equal(served,built,'preview entry must equal the latest local build');
+    const modules=await page.evaluate(html=>{
+      const snapshot=doc=>[...doc.querySelectorAll('script[type="module"]')].map(n=>({src:n.getAttribute('src'),code:n.textContent}));
+      return {actual:snapshot(document),expected:snapshot(new DOMParser().parseFromString(html,'text/html'))};
+    },built);
+    assert.deepEqual(modules.actual,modules.expected,'headless page must contain the latest built modules, including inline JS');
+    buildChecks.push({width,height,entryBytesMatch:true,moduleCount:modules.actual.length,inlineModules:modules.actual.filter(n=>!n.src).length});
+  }
   await page.addStyleTag({content:'.reveal{opacity:1!important;transform:none!important;transition:none!important}html{scroll-behavior:auto!important}'});
  }
  async function audit(label) {
@@ -28,6 +46,61 @@ try {
   const result=await page.evaluate(()=>axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa','wcag22aa','best-practice']}}));
   const record={label,engine:result.testEngine,violations:result.violations.map(v=>({id:v.id,impact:v.impact,nodes:v.nodes.map(n=>({target:n.target,summary:n.failureSummary}))})),incomplete:result.incomplete.map(v=>({id:v.id,targets:v.nodes.map(n=>n.target)}))};
   audits.push(record);console.log(label,record.violations.map(v=>`${v.id}:${v.nodes.length}`).join(',') || 'no automatic violations');
+ }
+ async function layout(label) {
+  const result=await page.evaluate(()=>({viewportWidth:innerWidth,viewportHeight:innerHeight,pageWidth:document.documentElement.scrollWidth,pageHeight:document.documentElement.scrollHeight}));
+  layouts.push({label,...result});
+  assert.ok(result.pageWidth<=result.viewportWidth,`${label}: horizontal overflow`);
+ }
+ async function checkHomeStructure() {
+  const result=await page.evaluate(()=>{
+    const main=document.querySelector('main');
+    return {sections:[...main.children].filter(n=>n.tagName==='SECTION').map(n=>n.id),features:main.querySelectorAll('.home-feature').length,
+      steps:main.querySelectorAll('.home-step').length,removedDemos:main.querySelectorAll('[data-timer-console],[data-scenarios]').length,
+      footerOutsideMain:!!document.querySelector('footer')&&!main.querySelector('footer')};
+  });
+  assert.equal(result.sections.length,3,'only hero, features and workflow belong in the home main');
+  assert.deepEqual(result.sections.slice(1),['features','workflow']);
+  assert.equal(result.features,4);assert.equal(result.steps,3);assert.equal(result.removedDemos,0);assert.equal(result.footerOutsideMain,true);
+ }
+ async function checkCoverSync(label) {
+  await page.waitForFunction(()=>{
+    const phone=document.querySelector('[data-phone-cover]'),desktop=document.querySelector('[data-win-cover]');
+    return [phone,desktop].every(n=>n instanceof HTMLImageElement&&n.complete&&n.naturalWidth>0)&&phone.currentSrc===desktop.currentSrc;
+  });
+  const result=await page.evaluate(()=>({phoneTitle:document.querySelector('[data-phone-title]').textContent,
+    desktopTitle:document.querySelector('[data-win-title]').textContent,phoneArtist:document.querySelector('[data-phone-artist]').textContent,
+    desktopArtist:document.querySelector('[data-win-artist]').textContent,phoneCover:document.querySelector('[data-phone-cover]').currentSrc,
+    desktopCover:document.querySelector('[data-win-cover]').currentSrc,naturalWidth:document.querySelector('[data-phone-cover]').naturalWidth}));
+  assert.equal(result.phoneTitle,result.desktopTitle,`${label}: track title must match`);
+  assert.equal(result.phoneArtist,result.desktopArtist,`${label}: artist must match`);
+  assert.equal(result.phoneCover,result.desktopCover,`${label}: cover must match`);
+  coverChecks.push({label,...result});return result;
+ }
+ async function checkDemoControls(label) {
+  for(const selector of ['[data-phone-prev]','[data-phone-play]','[data-phone-next]','[data-phone-mute]','[data-phone-volume]']) {
+    await page.$eval(selector,n=>n.scrollIntoView({block:'center',inline:'nearest'}));
+    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+    const result=await page.$eval(selector,n=>{
+      const rect=n.getBoundingClientRect(),hit=document.elementFromPoint(rect.left+rect.width/2,rect.top+rect.height/2);
+      return {x:rect.x,y:rect.y,width:rect.width,height:rect.height,
+        insideViewport:rect.left>=-.5&&rect.right<=innerWidth+.5&&rect.top>=-.5&&rect.bottom<=innerHeight+.5,
+        centerHit:hit===n||n.contains(hit)};
+    });
+    assert.equal(result.insideViewport,true,`${label} ${selector}: cropped control`);
+    assert.equal(result.centerHit,true,`${label} ${selector}: covered control`);
+    assert.ok(result.width>=24&&result.height>=24,`${label} ${selector}: rendered target too small`);
+    controlChecks.push({label,selector,...result});
+  }
+ }
+ async function captureHome(width) {
+  await checkCoverSync(`cover@${width}`);await page.evaluate(()=>window.scrollTo(0,0));
+  await page.screenshot({path:resolve(output,`home-${width}.png`),fullPage:false});
+  await page.screenshot({path:resolve(output,`home-${width}-full.png`),fullPage:true});
+  const caption=await page.evaluate(()=>({captionTop:document.querySelector('[data-stage] figcaption').getBoundingClientRect().top,
+    phoneBottom:document.querySelector('.demo-phone').getBoundingClientRect().bottom}));
+  captionChecks.push({width,...caption});
+  assert.ok(caption.captionTop>=caption.phoneBottom,`caption@${width}: phone overlaps caption ${JSON.stringify(caption)}`);
  }
  for(const width of [1440,390]) for(const path of ['/','/download','/guide','/changelog','/privacy']) {
   await visit(path,width);
@@ -37,7 +110,7 @@ try {
     domNodes:document.querySelectorAll('*').length,
   }))});
   await audit(`${path}@${width}`);
-  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'horizontal overflow');
+  await layout(`${path}@${width}`);
   assert.equal(await page.$$eval('h1',nodes=>nodes.length),1);
   assert.equal(await page.$('link[rel=canonical]'),null,'unconfirmed website domain must not emit a canonical');
   assert.equal(await page.$eval('meta[name=robots]',n=>n.content),'noindex, follow');
@@ -50,35 +123,25 @@ try {
       if(url.hash){const doc=new DOMParser().parseFromString(await response.text(),'text/html');if(!doc.getElementById(decodeURIComponent(url.hash.slice(1))))broken.push(href);}
     }return broken;
   });assert.deepEqual(broken,[],'internal links and fragments must exist');
-  if(path==='/' || (width===390 && path==='/download')) await page.screenshot({path:resolve(output,`${path==='/'?'home':'download'}-${width}.png`),fullPage:path!=='/'});
+  if(path==='/') {await checkHomeStructure();await checkDemoControls(`controls@${width}`);await captureHome(width);}
+  else if(width===390&&path==='/download') await page.screenshot({path:resolve(output,'download-390.png'),fullPage:true});
  }
  await visit('/');
- // Keyboard tabs must select the same content as pointer actions.
- await page.focus('[data-stage-view=player]'); await page.keyboard.press('ArrowRight');
- assert.equal(await page.$eval('[data-stage-view=pair]',n=>n.getAttribute('aria-selected')),'true');
- assert.equal(await page.$eval('[data-win-view=pair]',n=>n.hidden),false);
- await page.keyboard.press('Home');
- assert.equal(await page.$eval('[data-win-view=player]',n=>n.hidden),false);
- const tabs=await page.$$('[data-scenario]');await tabs[0].focus();await page.keyboard.press('End');
- assert.equal(await page.$eval('[data-scenarios] button:last-child',n=>n.getAttribute('aria-selected')),'true');
- assert.equal(await page.$$eval('[data-scenarios] [tabindex="0"]',n=>n.length),1);
- const oldTitle=await page.$eval('[data-phone-title]',n=>n.textContent);
- await page.click('[data-phone-next]');await page.waitForFunction(old=>document.querySelector('[data-phone-title]').textContent!==old,{},oldTitle);
- assert.equal(await page.$eval('[data-phone-title]',n=>n.textContent),await page.$eval('[data-win-title]',n=>n.textContent));
- await page.click('[data-phone-play]');await page.waitForFunction(()=>document.querySelector('[data-win-status]').textContent==='已暂停');
+ const initial=await checkCoverSync('initial');
+ await page.click('[data-phone-next]');await page.waitForFunction(old=>document.querySelector('[data-phone-title]').textContent!==old,{},initial.phoneTitle);
+ const next=await checkCoverSync('next');assert.notEqual(next.phoneCover,initial.phoneCover,'changing track changes both covers');
+ await page.click('[data-phone-prev]');await page.waitForFunction(old=>document.querySelector('[data-phone-title]').textContent===old,{},initial.phoneTitle);
+ const previous=await checkCoverSync('previous');assert.equal(previous.phoneCover,initial.phoneCover);
+ await page.click('[data-phone-play]');await page.waitForFunction(()=>document.querySelector('[data-win-status]').textContent.includes('暂停'));
+ assert.equal(await page.$eval('[data-phone-play]',n=>n.getAttribute('aria-label')),'播放');
+ await page.click('[data-phone-play]');await page.waitForFunction(()=>document.querySelector('[data-phone-play]').getAttribute('aria-label')==='暂停');
+ assert.ok(await page.$eval('[data-win-status]',n=>n.textContent.includes('播放')));
  await page.click('[data-phone-mute]');await page.waitForFunction(()=>document.querySelector('[data-win-vol-text]').textContent==='已静音');
+ assert.equal(await page.$eval('[data-phone-mute]',n=>n.getAttribute('aria-label')),'取消静音');
  await page.$eval('[data-phone-volume]',n=>{n.value='30';n.dispatchEvent(new Event('input',{bubbles:true}));n.dispatchEvent(new Event('change',{bubbles:true}));});
- await page.waitForFunction(()=>document.querySelector('[data-win-vol-text]').textContent==='30%');
- await page.click('[data-console-min="15"]');await page.waitForFunction(()=>document.querySelector('[data-phone-timer-text]').textContent.startsWith('15:'));
- await page.click('[data-timer-extend]');await page.waitForFunction(()=>document.querySelector('[data-phone-timer-text]').textContent.startsWith('25:') || document.querySelector('[data-phone-timer-text]').textContent.startsWith('24:5'));
- await page.click('[data-timer-cancel]');await page.waitForFunction(()=>document.querySelector('[data-win-timer]').textContent==='未开启');
- await page.click('[data-console-custom]');
- await page.$eval('[data-console-input]',n=>n.value='0');await page.$eval('[data-console-form]',n=>n.requestSubmit());
- assert.ok(await page.$eval('[data-console-error]',n=>n.textContent.includes('整数')));
- await page.$eval('[data-console-input]',n=>n.value='37');await page.$eval('[data-console-form]',n=>n.requestSubmit());
- assert.equal(await page.$eval('[data-console-custom]',n=>n.getAttribute('aria-expanded')),'false');
- assert.equal(await page.evaluate(()=>document.activeElement===document.querySelector('[data-console-custom]')),true);
- await audit('interactive timer and scenario states');
+ await page.waitForFunction(()=>/^30\s*%?$/.test(document.querySelector('[data-win-vol-text]').textContent.trim()));
+ assert.equal(await page.$eval('[data-phone-volume]',n=>n.value),'30');
+ await audit('interactive playback and volume');
  await visit('/',390,844);await page.click('#menuBtn');
  assert.equal(await page.$eval('#mobileDrawer',n=>n.hidden),false);
  await audit('expanded mobile navigation');
@@ -88,29 +151,46 @@ try {
  assert.equal(await page.$eval('#mobileDrawer',n=>n.hidden),true);
  await page.click('#menuBtn');await page.focus('.mobile-drawer-actions a:last-child');await page.keyboard.press('Tab');
  assert.equal(await page.$eval('#mobileDrawer',n=>n.hidden),true,'leaving disclosure by keyboard should close it');
- await page.click('#menuBtn');await page.click('.hero-title');
+ await page.click('#menuBtn');await page.click('main h1');
  assert.equal(await page.$eval('#mobileDrawer',n=>n.hidden),true);
- await visit('/',320,568);
- assert.equal(await page.$eval('.header-inner .brand-name',n=>n.getBoundingClientRect().height<30),true,'brand must stay on one line');
- assert.equal(await page.evaluate(()=>document.querySelector('.header-inner .brand').getBoundingClientRect().right <= document.querySelector('.mobile-header-right').getBoundingClientRect().left),true,'header actions must not overlap brand');
- await page.screenshot({path:resolve(output,'home-320.png')});
+ for(const [width,height] of [[320,568],[820,1180],[1120,800]]) {
+  await visit('/',width,height);await checkHomeStructure();await layout(`home@${width}`);
+  assert.equal(await page.$eval('.header-inner .brand-name',n=>n.getBoundingClientRect().height<30),true,'brand must stay on one line');
+  assert.equal(await page.evaluate(()=>{const menu=document.querySelector('#menuBtn').getBoundingClientRect();return !menu.width||document.querySelector('.header-inner .brand').getBoundingClientRect().right<=menu.left;}),true,'header menu must not overlap brand');
+  await checkDemoControls(`controls@${width}`);await captureHome(width);
+  if(width===820) await audit('tablet homepage');
+ }
  await visit('/',844,390);await page.click('#menuBtn');
- assert.ok(await page.$eval('#mobileDrawer',n=>n.clientHeight<=innerHeight-64));
+ const landscapeMenu=await page.evaluate(()=>({headerBottom:document.querySelector('.header-inner').getBoundingClientRect().bottom,
+  drawerTop:document.querySelector('#mobileDrawer').getBoundingClientRect().top,drawerBottom:document.querySelector('#mobileDrawer').getBoundingClientRect().bottom,viewportHeight:innerHeight}));
+ layouts.push({label:'landscape menu',...landscapeMenu});
+ await page.screenshot({path:resolve(output,'landscape-menu.png')});
+ assert.ok(landscapeMenu.drawerTop>=landscapeMenu.headerBottom,'landscape menu follows actual header height');
+ assert.ok(landscapeMenu.drawerBottom<=landscapeMenu.viewportHeight,`short landscape navigation stays within viewport ${JSON.stringify(landscapeMenu)}`);
  await page.setViewport({width:1440,height:900});await pause(80);
  assert.equal(await page.$eval('#mobileDrawer',n=>n.hidden),true);
  await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);await visit('/');
  assert.equal(await page.$eval('html',n=>getComputedStyle(n).scrollBehavior),'auto');
- // A failed JS bundle must leave the static page and all content readable.
- await page.setRequestInterception(true);
- page.on('request',r=>r.resourceType()==='script'?r.abort():r.continue());
+ // Disable document JS before navigation: blocking external requests alone
+ // does not cover the inline modules emitted by this static build.
+ await page.setJavaScriptEnabled(false);
  await page.goto(base.href,{waitUntil:'networkidle0'});
  assert.equal(await page.$eval('html',n=>n.classList.contains('js-ready')),false);
  assert.equal(await page.$$eval('.reveal',nodes=>nodes.every(n=>getComputedStyle(n).opacity==='1')),true);
+ await checkHomeStructure();
+ const staticTitle=await page.$eval('[data-phone-title]',n=>n.textContent);
+ await page.click('[data-phone-next]');await pause(250);
+ assert.equal(await page.$eval('[data-phone-title]',n=>n.textContent),staticTitle,'disabled document scripts must leave the demo static');
+ fallbackChecks={javascriptDisabledBeforeNavigation:true,staticContentVisible:true,demoRemainsStatic:true};
+ await page.evaluate(()=>window.scrollTo(0,0));
+ await page.screenshot({path:resolve(output,'home-no-javascript-full.png'),fullPage:true});
  assert.equal(external.length,0,'website resources must stay local');
  assert.deepEqual(errors,[]);assert.deepEqual(badResponses,[]);
- const summary={checkedAt:new Date().toISOString(),browser:await browser.version(),audits,resources,scriptErrors:errors,externalRequests:external,badResponses,interactionChecks:'tabs, playback, volume, timer, navigation, narrow header, reduced motion, blocked scripts, links'};
- await writeFile(resolve(output,'checks.json'),JSON.stringify(summary,null,2));
  const violations=audits.reduce((n,a)=>n+a.violations.length,0);
  assert.equal(violations,0,'See checks.json for actionable automatic accessibility findings');
- console.log('PASS: local website regression and accessibility checks');
+ await saveResults();
+ console.log('PASS: simplified homepage regression and accessibility checks');
+} catch(error) {
+ await saveResults(error instanceof Error?error.message:String(error));
+ throw error;
 } finally {await browser.close();}

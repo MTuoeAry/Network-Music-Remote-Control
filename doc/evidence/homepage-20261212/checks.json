@@ -1,0 +1,2965 @@
+{
+  "checkedAt": "2026-12-11T17:50:21.663Z",
+  "browser": "Edg/158.0.4370.61",
+  "audits": [
+    {
+      "label": "/@1440",
+      "engine": {
+        "name": "axe-core",
+        "version": "4.14.1"
+      },
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "targets": [
+            [
+              ".home-intro > .home-kicker"
+            ],
+            [
+              "#hero-title"
+            ],
+            [
+              "#hero-title > span"
+            ],
+            [
+              ".home-lead"
+            ],
+            [
+              ".home-actions > .btn-primary.btn[href$=\"download\"]"
+            ],
+            [
+              ".home-actions > .btn-outline[href$=\"music.orangestar.asia/\"][target=\"_blank\"]"
+            ],
+            [
+              ".home-platform"
+            ],
+            [
+              ".home-platform > span[aria-hidden=\"true\"]"
+            ],
+            [
+              ".demo-window-bar > span"
+            ],
+            [
+              ".demo-player"
+            ],
+            [
+              "h2[data-win-title=\"\"]"
+            ],
+            [
+              "p[data-win-artist=\"\"]"
+            ],
+            [
+              "span[data-win-status=\"\"]"
+            ],
+            [
+              ".demo-desktop-volume > span:nth-child(1)"
+            ],
+            [
+              "span[data-win-vol-text=\"\"]"
+            ],
+            [
+              ".demo-phone-heading > span:nth-child(2)"
+            ],
+            [
+              "h2[data-phone-title=\"\"]"
+            ],
+            [
+              "p[data-phone-artist=\"\"]"
+            ],
+            [
+              "span[data-phone-vol-text=\"\"]"
+            ],
+            [
+              ".demo-volume-note"
+            ],
+            [
+              ".demo-label"
+            ],
+            [
+              "figcaption > span:nth-child(2)"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "label": "/download@1440",
+      "engine": {
+        "name": "axe-core",
+        "version": "4.14.1"
+      },
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "targets": [
+            [
+              "a[aria-label=\"Orange Remote 首页\"] > .brand-name"
+            ],
+            [
+              ".nav-links > li:nth-child(1) > a[href$=\"/#features\"]"
+            ],
+            [
+              "li:nth-child(2) > a[href$=\"guide\"]"
+            ],
+            [
+              "li:nth-child(3) > a[href$=\"changelog\"]"
+            ],
+            [
+              "li:nth-child(4) > a[aria-current=\"page\"][href$=\"download\"]"
+            ],
+            [
+              ".btn-ghost"
+            ],
+            [
+              ".eyebrow"
+            ],
+            [
+              "h1"
+            ],
+            [
+              ".lead"
+            ],
+            [
+              "div:nth-child(2) > .section-title"
+            ],
+            [
+              ".step-item:nth-child(1) > div > h3"
+            ],
+            [
+              ".step-item:nth-child(1) > div > p"
+            ],
+            [
+              ".step-item:nth-child(2) > div > h3"
+            ],
+            [
+              ".step-item:nth-child(2) > div > p"
+            ],
+            [
+              ".step-item:nth-child(3) > div > h3"
+            ],
+            [
+              ".step-item:nth-child(3) > div > p"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "label": "/guide@1440",
+      "engine": {
+        "name": "axe-core",
+        "version": "4.14.1"
+      },
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "targets": [
+            [
+              "a[aria-label=\"Orange Remote 首页\"] > .brand-name"
+            ],
+            [
+              ".nav-links > li:nth-child(1) > a[href$=\"/#features\"]"
+            ],
+            [
+              "li:nth-child(2) > a[aria-current=\"page\"][href$=\"guide\"]"
+            ],
+            [
+              "li:nth-child(3) > a[href$=\"changelog\"]"
+            ],
+            [
+              "li:nth-child(4) > a[href$=\"download\"]"
+            ],
+            [
+              ".btn-ghost"
+            ],
+            [
+              ".eyebrow"
+            ],
+            [
+              "h1"
+            ],
+            [
+              ".lead"
+            ],
+            [
+              ".guide-nav-title"
+            ],
+            [
+              ".is-active"
+            ],
+            [
+              "a[href$=\"#pair\"]"
+            ],
+            [
+              "a[href$=\"#pwa\"]"
+            ],
+            [
+              "a[href$=\"#control\"]"
+            ],
+            [
+              "a[href$=\"#update\"]"
+            ],
+            [
+              ".guide-nav > a[href$=\"#limits\"]"
+            ],
+            [
+              "a[href$=\"#faq\"]"
+            ],
+            [
+              "#install > h2"
+            ],
+            [
+              "#install > .muted"
+            ],
+            [
+              "#需要准备什么"
+            ],
+            [
+              "#install > .prose > p:nth-child(2)"
+            ],
+            [
+              "ul:nth-child(3) > li:nth-child(1)"
+            ],
+            [
+              "ul:nth-child(3) > li:nth-child(1) > strong"
+            ],
+            [
+              "ul:nth-child(3) > li:nth-child(2)"
+            ],
+            [
+              "ul:nth-child(3) > li:nth-child(2) > strong"
+            ],
+            [
+              "#install > .prose > p:nth-child(4)"
+            ],
+            [
+              "#install > .prose > p:nth-child(4) > strong"
+            ],
+            [
+              "#安装"
+            ],
+            [
+              "#install > .prose > ol > li:nth-child(1)"
+            ],
+            [
+              "#install > .prose > ol > li:nth-child(2)"
+            ],
+            [
+              "#install > .prose > ol > li:nth-child(2) > strong"
+            ],
+            [
+              "#install > .prose > p:nth-child(7)"
+            ],
+            [
+              "#首次启动"
+            ],
+            [
+              "#install > .prose > p:nth-child(10)"
+            ],
+            [
+              "#install > .prose > p:nth-child(11)"
+            ],
+            [
+              "ul:nth-child(12) > li:nth-child(1)"
+            ],
+            [
+              "ul:nth-child(12) > li:nth-child(2)"
+            ],
+            [
+              "ul:nth-child(12) > li:nth-child(3)"
+            ],
+            [
+              "#之后每次开机"
+            ],
+            [
+              "p:nth-child(14)"
+            ],
+            [
+              "#pair > h2"
+            ],
+            [
+              "#pair > .muted"
+            ],
+            [
+              "#绑定步骤"
+            ],
+            [
+              "#pair > .prose > ol > li:nth-child(1)"
+            ],
+            [
+              "ol > li:nth-child(1) > strong"
+            ],
+            [
+              "#pair > .prose > ol > li:nth-child(2)"
+            ],
+            [
+              "#pair > .prose > ol > li:nth-child(3)"
+            ],
+            [
+              "#pair > .prose > ol > li:nth-child(4)"
+            ],
+            [
+              "ol > li:nth-child(5)"
+            ],
+            [
+              "#关于配对码"
+            ],
+            [
+              "#pair > .prose > ul:nth-child(4) > li:nth-child(1)"
+            ],
+            [
+              "ul:nth-child(4) > li:nth-child(1) > strong"
+            ],
+            [
+              "#pair > .prose > ul:nth-child(4) > li:nth-child(2)"
+            ],
+            [
+              "ul:nth-child(4) > li:nth-child(2) > strong"
+            ],
+            [
+              "#pair > .prose > ul:nth-child(4) > li:nth-child(3)"
+            ],
+            [
+              "ul:nth-child(4) > li:nth-child(4)"
+            ],
+            [
+              "#绑定之后"
+            ],
+            [
+              "#pair > .prose > p:nth-child(6)"
+            ],
+            [
+              "ul:nth-child(7) > li:nth-child(1)"
+            ],
+            [
+              "ul:nth-child(7) > li:nth-child(2)"
+            ],
+            [
+              "ul:nth-child(7) > li:nth-child(3)"
+            ],
+            [
+              "#常见情况"
+            ],
+            [
+              "#pair > .prose > p:nth-child(9)"
+            ],
+            [
+              "p:nth-child(9) > strong"
+            ],
+            [
+              "#pair > .prose > p:nth-child(10)"
+            ],
+            [
+              "p:nth-child(10) > strong"
+            ],
+            [
+              "#pair > .prose > p:nth-child(11)"
+            ],
+            [
+              "#pair > .prose > p:nth-child(11) > strong"
+            ],
+            [
+              "#pwa > h2"
+            ],
+            [
+              "#pwa > .muted"
+            ],
+            [
+              "#iphonesafari"
+            ],
+            [
+              "#pwa > .prose > ol:nth-child(2) > li:nth-child(1)"
+            ],
+            [
+              "#pwa > .prose > ol:nth-child(2) > li:nth-child(2)"
+            ],
+            [
+              "ol:nth-child(2) > li:nth-child(2) > strong"
+            ],
+            [
+              "#pwa > .prose > ol:nth-child(2) > li:nth-child(3)"
+            ],
+            [
+              "ol:nth-child(2) > li:nth-child(3) > strong"
+            ],
+            [
+              "#pwa > .prose > ol:nth-child(2) > li:nth-child(4)"
+            ],
+            [
+              "#androidchrome--edge"
+            ],
+            [
+              "ol:nth-child(4) > li:nth-child(1)"
+            ],
+            [
+              "ol:nth-child(4) > li:nth-child(2)"
+            ],
+            [
+              "ol:nth-child(4) > li:nth-child(2) > strong:nth-child(1)"
+            ],
+            [
+              "strong:nth-child(2)"
+            ],
+            [
+              "ol:nth-child(4) > li:nth-child(3)"
+            ],
+            [
+              "#几点说明"
+            ],
+            [
+              "#pwa > .prose > ul > li:nth-child(1)"
+            ],
+            [
+              "#pwa > .prose > ul > li:nth-child(1) > strong"
+            ],
+            [
+              "#pwa > .prose > ul > li:nth-child(2)"
+            ],
+            [
+              "#pwa > .prose > ul > li:nth-child(3)"
+            ],
+            [
+              "#pwa > .prose > ul > li:nth-child(4)"
+            ],
+            [
+              "#更新界面后图标没变"
+            ],
+            [
+              "#pwa > .prose > p"
+            ],
+            [
+              "#pwa > .prose > p > strong"
+            ],
+            [
+              "#control > h2"
+            ],
+            [
+              "#control > .muted"
+            ],
+            [
+              "#播放与切歌"
+            ],
+            [
+              "#control > .prose > p:nth-child(2)"
+            ],
+            [
+              "#系统音量"
+            ],
+            [
+              "#control > .prose > p:nth-child(4)"
+            ],
+            [
+              "#control > .prose > p:nth-child(4) > strong"
+            ],
+            [
+              "#定时暂停"
+            ],
+            [
+              "#control > .prose > ul:nth-child(6) > li:nth-child(1)"
+            ],
+            [
+              "#control > .prose > ul:nth-child(6) > li:nth-child(2)"
+            ],
+            [
+              "ul:nth-child(6) > li:nth-child(2) > strong"
+            ],
+            [
+              "#control > .prose > ul:nth-child(6) > li:nth-child(3)"
+            ],
+            [
+              "ul:nth-child(6) > li:nth-child(3) > strong"
+            ],
+            [
+              "#control > .prose > ul:nth-child(6) > li:nth-child(4)"
+            ],
+            [
+              "ul:nth-child(6) > li:nth-child(5)"
+            ],
+            [
+              "#固定播放器"
+            ],
+            [
+              "#control > .prose > p:nth-child(9)"
+            ],
+            [
+              "#control > .prose > p:nth-child(10)"
+            ],
+            [
+              "ul:nth-child(11) > li:nth-child(1)"
+            ],
+            [
+              "ul:nth-child(11) > li:nth-child(2)"
+            ],
+            [
+              "#撤销授权"
+            ],
+            [
+              "#control > .prose > p:nth-child(13)"
+            ],
+            [
+              "#update > h2"
+            ],
+            [
+              "#update > .muted"
+            ],
+            [
+              "#检查更新"
+            ],
+            [
+              "#update > .prose > p:nth-child(2)"
+            ],
+            [
+              "p:nth-child(2) > strong"
+            ],
+            [
+              "#update > .prose > p:nth-child(3)"
+            ],
+            [
+              "#update > .prose > ul:nth-child(4) > li:nth-child(1)"
+            ],
+            [
+              "#update > .prose > ul:nth-child(4) > li:nth-child(2)"
+            ],
+            [
+              "#update > .prose > ul:nth-child(4) > li:nth-child(3)"
+            ],
+            [
+              "#手动安装新版本"
+            ],
+            [
+              "#update > .prose > p:nth-child(6)"
+            ],
+            [
+              "#卸载"
+            ],
+            [
+              "#update > .prose > p:nth-child(8)"
+            ],
+            [
+              "ul:nth-child(9) > li:nth-child(1)"
+            ],
+            [
+              "ul:nth-child(9) > li:nth-child(1) > strong"
+            ],
+            [
+              "ul:nth-child(9) > li:nth-child(2)"
+            ],
+            [
+              "ul:nth-child(9) > li:nth-child(3)"
+            ],
+            [
+              "#文件位置"
+            ],
+            [
+              "th:nth-child(1)"
+            ],
+            [
+              "th:nth-child(2)"
+            ],
+            [
+              "tr:nth-child(1) > td:nth-child(1)"
+            ],
+            [
+              "tr:nth-child(2) > td:nth-child(1)"
+            ],
+            [
+              "tr:nth-child(2) > td:nth-child(2)"
+            ],
+            [
+              "tr:nth-child(3) > td:nth-child(1)"
+            ],
+            [
+              "tr:nth-child(4) > td:nth-child(1)"
+            ],
+            [
+              "#limits > h2"
+            ],
+            [
+              "#limits > .muted"
+            ],
+            [
+              ".prose > p:nth-child(1)"
+            ],
+            [
+              "#播放进度与拖动"
+            ],
+            [
+              "#limits > .prose > p:nth-child(3)"
+            ],
+            [
+              "p:nth-child(3) > strong"
+            ],
+            [
+              "#循环与随机"
+            ],
+            [
+              "p:nth-child(5)"
+            ],
+            [
+              "#播放器内部音量"
+            ],
+            [
+              "#limits > .prose > p:nth-child(7)"
+            ],
+            [
+              "#专辑信息"
+            ],
+            [
+              "#limits > .prose > p:nth-child(9)"
+            ],
+            [
+              "#播放器兼容性"
+            ],
+            [
+              "#limits > .prose > p:nth-child(11)"
+            ],
+            [
+              "#limits > .prose > p:nth-child(11) > strong"
+            ],
+            [
+              "#手机系统"
+            ],
+            [
+              "#limits > .prose > p:nth-child(13)"
+            ],
+            [
+              "#电脑睡眠与关机"
+            ],
+            [
+              "p:nth-child(15)"
+            ],
+            [
+              "#安装包签名"
+            ],
+            [
+              "p:nth-child(17)"
+            ],
+            [
+              "#账号与多设备"
+            ],
+            [
+              "p:nth-child(19)"
+            ],
+            [
+              "#faq > h2"
+            ],
+            [
+              "details:nth-child(1) > summary"
+            ],
+            [
+              "details:nth-child(2) > summary"
+            ],
+            [
+              "details:nth-child(3) > summary"
+            ],
+            [
+              "details:nth-child(4) > summary"
+            ],
+            [
+              "details:nth-child(5) > summary"
+            ],
+            [
+              "details:nth-child(6) > summary"
+            ],
+            [
+              "details:nth-child(7) > summary"
+            ],
+            [
+              "details:nth-child(8) > summary"
+            ],
+            [
+              "details:nth-child(9) > summary"
+            ],
+            [
+              "details:nth-child(10) > summary"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "label": "/changelog@1440",
+      "engine": {
+        "name": "axe-core",
+        "version": "4.14.1"
+      },
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "targets": [
+            [
+              "a[aria-label=\"Orange Remote 首页\"] > .brand-name"
+            ],
+            [
+              ".nav-links > li:nth-child(1) > a[href$=\"/#features\"]"
+            ],
+            [
+              "li:nth-child(2) > a[href$=\"guide\"]"
+            ],
+            [
+              "li:nth-child(3) > a[aria-current=\"page\"][href$=\"changelog\"]"
+            ],
+            [
+              "li:nth-child(4) > a[href$=\"download\"]"
+            ],
+            [
+              ".btn-ghost"
+            ],
+            [
+              ".eyebrow"
+            ],
+            [
+              "h1"
+            ],
+            [
+              ".lead"
+            ],
+            [
+              "#v0-4-3 > .release-meta > strong"
+            ],
+            [
+              "#v0-4-3 > .release-meta > time[datetime=\"2026-12-11\"]"
+            ],
+            [
+              "#v0-4-3 > .release-body > h2"
+            ],
+            [
+              "#v0-4-3 > .release-body > .release-group:nth-child(2) > h3"
+            ],
+            [
+              "#v0-4-3 > .release-body > .release-group:nth-child(2) > .release-notes > li:nth-child(1)"
+            ],
+            [
+              "#v0-4-3 > .release-body > .release-group:nth-child(2) > .release-notes > li:nth-child(2)"
+            ],
+            [
+              "#v0-4-3 > .release-body > .release-group:nth-child(2) > .release-notes > li:nth-child(3)"
+            ],
+            [
+              ".release-notes > li:nth-child(4)"
+            ],
+            [
+              "li:nth-child(5)"
+            ],
+            [
+              "#v0-4-3 > .release-body > .release-group:nth-child(3) > h3"
+            ],
+            [
+              "#v0-4-3 > .release-body > .release-group:nth-child(3) > .release-notes > .is-limit:nth-child(1)"
+            ],
+            [
+              ".is-limit:nth-child(2)"
+            ],
+            [
+              "#v0-4-1 > .release-meta > strong"
+            ],
+            [
+              "#v0-4-1 > .release-meta > time[datetime=\"2026-12-11\"]"
+            ],
+            [
+              "#v0-4-1 > .release-body > h2"
+            ],
+            [
+              "#v0-4-1 > .release-body > .release-group > h3"
+            ],
+            [
+              "#v0-4-1 > .release-body > .release-group > .release-notes > li:nth-child(1)"
+            ],
+            [
+              "#v0-4-1 > .release-body > .release-group > .release-notes > li:nth-child(2)"
+            ],
+            [
+              "#v0-3-2 > .release-meta > strong"
+            ],
+            [
+              "#v0-3-2 > .release-meta > time[datetime=\"2026-12-11\"]"
+            ],
+            [
+              "#v0-3-2 > .release-body > h2"
+            ],
+            [
+              "#v0-3-2 > .release-body > .release-group:nth-child(2) > h3"
+            ],
+            [
+              "#v0-3-2 > .release-body > .release-group:nth-child(2) > .release-notes > li:nth-child(1)"
+            ],
+            [
+              "#v0-3-2 > .release-body > .release-group:nth-child(2) > .release-notes > li:nth-child(2)"
+            ],
+            [
+              "#v0-3-2 > .release-body > .release-group:nth-child(2) > .release-notes > li:nth-child(3)"
+            ],
+            [
+              "#v0-3-2 > .release-body > .release-group:nth-child(3) > h3"
+            ],
+            [
+              "#v0-3-2 > .release-body > .release-group:nth-child(3) > .release-notes > .is-limit"
+            ],
+            [
+              "#v0-2-4 > .release-meta > strong"
+            ],
+            [
+              "#v0-2-4 > .release-meta > time[datetime=\"2026-12-11\"]"
+            ],
+            [
+              "#v0-2-4 > .release-body > h2"
+            ],
+            [
+              "#v0-2-4 > .release-body > .release-group > h3"
+            ],
+            [
+              "#v0-2-4 > .release-body > .release-group > .release-notes > li:nth-child(1)"
+            ],
+            [
+              "#v0-2-4 > .release-body > .release-group > .release-notes > li:nth-child(2)"
+            ],
+            [
+              "#v0-2-1 > .release-meta > strong"
+            ],
+            [
+              "#v0-2-1 > .release-meta > time[datetime=\"2026-12-11\"]"
+            ],
+            [
+              "#v0-2-1 > .release-body > h2"
+            ],
+            [
+              "#v0-2-1 > .release-body > .release-group > h3"
+            ],
+            [
+              "#v0-2-1 > .release-body > .release-group > .release-notes > li:nth-child(1)"
+            ],
+            [
+              "#v0-2-1 > .release-body > .release-group > .release-notes > li:nth-child(2)"
+            ],
+            [
+              "#v0-1-9 > .release-meta > strong"
+            ],
+            [
+              "#v0-1-9 > .release-meta > time[datetime=\"2026-12-10\"]"
+            ],
+            [
+              "#v0-1-9 > .release-body > h2"
+            ],
+            [
+              "#v0-1-9 > .release-body > .release-group > h3"
+            ],
+            [
+              "#v0-1-9 > .release-body > .release-group > .release-notes > li"
+            ],
+            [
+              "#v0-1-6 > .release-meta > strong"
+            ],
+            [
+              "#v0-1-6 > .release-meta > time[datetime=\"2026-12-10\"]"
+            ],
+            [
+              "#v0-1-6 > .release-body > h2"
+            ],
+            [
+              "#v0-1-6 > .release-body > .release-group > h3"
+            ],
+            [
+              "#v0-1-6 > .release-body > .release-group > .release-notes > li:nth-child(1)"
+            ],
+            [
+              "#v0-1-6 > .release-body > .release-group > .release-notes > li:nth-child(2)"
+            ],
+            [
+              "#v0-1-6 > .release-body > .release-group > .release-notes > li:nth-child(3)"
+            ],
+            [
+              "#v0-1-3 > .release-meta > strong"
+            ],
+            [
+              "time[datetime=\"2026-12-08\"]"
+            ],
+            [
+              "#v0-1-3 > .release-body > h2"
+            ],
+            [
+              "#v0-1-3 > .release-body > .release-group > h3"
+            ],
+            [
+              "#v0-1-3 > .release-body > .release-group > .release-notes > li:nth-child(1)"
+            ],
+            [
+              "#v0-1-3 > .release-body > .release-group > .release-notes > li:nth-child(2)"
+            ],
+            [
+              ".muted"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "label": "/privacy@1440",
+      "engine": {
+        "name": "axe-core",
+        "version": "4.14.1"
+      },
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "targets": [
+            [
+              "a[aria-label=\"Orange Remote 首页\"] > .brand-name"
+            ],
+            [
+              ".nav-links > li:nth-child(1) > a[href$=\"/#features\"]"
+            ],
+            [
+              "li:nth-child(2) > a[href$=\"guide\"]"
+            ],
+            [
+              "li:nth-child(3) > a[href$=\"changelog\"]"
+            ],
+            [
+              "li:nth-child(4) > a[href$=\"download\"]"
+            ],
+            [
+              ".btn-ghost"
+            ],
+            [
+              ".eyebrow"
+            ],
+            [
+              "h1"
+            ],
+            [
+              ".lead"
+            ],
+            [
+              ".privacy-item:nth-child(1) > h2"
+            ],
+            [
+              ".privacy-item:nth-child(1) > p"
+            ],
+            [
+              ".privacy-item:nth-child(2) > h2"
+            ],
+            [
+              ".privacy-item:nth-child(2) > p"
+            ],
+            [
+              ".privacy-item:nth-child(2) > ul > li:nth-child(1)"
+            ],
+            [
+              ".privacy-item:nth-child(2) > ul > li:nth-child(2)"
+            ],
+            [
+              ".privacy-item:nth-child(2) > ul > li:nth-child(3)"
+            ],
+            [
+              ".privacy-item:nth-child(2) > ul > li:nth-child(4)"
+            ],
+            [
+              ".privacy-item:nth-child(2) > ul > li:nth-child(5)"
+            ],
+            [
+              ".privacy-item:nth-child(3) > h2"
+            ],
+            [
+              ".privacy-item:nth-child(3) > p"
+            ],
+            [
+              ".privacy-item:nth-child(3) > ul > li:nth-child(1)"
+            ],
+            [
+              ".privacy-item:nth-child(3) > ul > li:nth-child(2)"
+            ],
+            [
+              ".privacy-item:nth-child(3) > ul > li:nth-child(3)"
+            ],
+            [
+              ".privacy-item:nth-child(3) > ul > li:nth-child(4)"
+            ],
+            [
+              ".privacy-item:nth-child(3) > ul > li:nth-child(5)"
+            ],
+            [
+              ".privacy-item:nth-child(4) > h2"
+            ],
+            [
+              ".privacy-item:nth-child(4) > p"
+            ],
+            [
+              ".privacy-item:nth-child(5) > h2"
+            ],
+            [
+              ".privacy-item:nth-child(5) > p"
+            ],
+            [
+              ".privacy-item:nth-child(5) > ul > li:nth-child(1)"
+            ],
+            [
+              ".privacy-item:nth-child(5) > ul > li:nth-child(2)"
+            ],
+            [
+              ".privacy-item:nth-child(5) > ul > li:nth-child(3)"
+            ],
+            [
+              ".privacy-item:nth-child(5) > ul > li:nth-child(4)"
+            ],
+            [
+              ".privacy-item:nth-child(6) > h2"
+            ],
+            [
+              ".privacy-item:nth-child(6) > p"
+            ],
+            [
+              ".prose > h2"
+            ],
+            [
+              ".prose > ul > li:nth-child(1)"
+            ],
+            [
+              ".prose > ul > li:nth-child(2)"
+            ],
+            [
+              ".prose > ul > li:nth-child(3)"
+            ],
+            [
+              ".muted"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "label": "/@390",
+      "engine": {
+        "name": "axe-core",
+        "version": "4.14.1"
+      },
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "targets": [
+            [
+              ".home-intro > .home-kicker"
+            ],
+            [
+              "#hero-title"
+            ],
+            [
+              "#hero-title > span"
+            ],
+            [
+              ".home-lead"
+            ],
+            [
+              ".home-actions > .btn-primary.btn[href$=\"download\"]"
+            ],
+            [
+              ".home-actions > .btn-outline[href$=\"music.orangestar.asia/\"][target=\"_blank\"]"
+            ],
+            [
+              ".home-platform"
+            ],
+            [
+              ".home-platform > span[aria-hidden=\"true\"]"
+            ],
+            [
+              ".demo-window-bar > span"
+            ],
+            [
+              ".demo-player"
+            ],
+            [
+              "h2[data-win-title=\"\"]"
+            ],
+            [
+              "p[data-win-artist=\"\"]"
+            ],
+            [
+              "span[data-win-status=\"\"]"
+            ],
+            [
+              ".demo-desktop-volume > span:nth-child(1)"
+            ],
+            [
+              "span[data-win-vol-text=\"\"]"
+            ],
+            [
+              ".demo-phone-heading > span:nth-child(2)"
+            ],
+            [
+              "h2[data-phone-title=\"\"]"
+            ],
+            [
+              "p[data-phone-artist=\"\"]"
+            ],
+            [
+              "span[data-phone-vol-text=\"\"]"
+            ],
+            [
+              ".demo-volume-note"
+            ],
+            [
+              ".demo-label"
+            ],
+            [
+              "figcaption > span:nth-child(2)"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "label": "/download@390",
+      "engine": {
+        "name": "axe-core",
+        "version": "4.14.1"
+      },
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "targets": [
+            [
+              "a[aria-label=\"Orange Remote 首页\"] > .brand-name"
+            ],
+            [
+              ".eyebrow"
+            ],
+            [
+              "h1"
+            ],
+            [
+              ".lead"
+            ],
+            [
+              "div:nth-child(2) > .section-title"
+            ],
+            [
+              ".step-item:nth-child(1) > div > h3"
+            ],
+            [
+              ".step-item:nth-child(1) > div > p"
+            ],
+            [
+              ".step-item:nth-child(2) > div > h3"
+            ],
+            [
+              ".step-item:nth-child(2) > div > p"
+            ],
+            [
+              ".step-item:nth-child(3) > div > h3"
+            ],
+            [
+              ".step-item:nth-child(3) > div > p"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "label": "/guide@390",
+      "engine": {
+        "name": "axe-core",
+        "version": "4.14.1"
+      },
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "targets": [
+            [
+              "a[aria-label=\"Orange Remote 首页\"] > .brand-name"
+            ],
+            [
+              ".eyebrow"
+            ],
+            [
+              "h1"
+            ],
+            [
+              ".lead"
+            ],
+            [
+              ".guide-nav-title"
+            ],
+            [
+              ".is-active"
+            ],
+            [
+              "a[href$=\"#pair\"]"
+            ],
+            [
+              "a[href$=\"#pwa\"]"
+            ],
+            [
+              "a[href$=\"#control\"]"
+            ],
+            [
+              "a[href$=\"#update\"]"
+            ],
+            [
+              ".guide-nav > a[href$=\"#limits\"]"
+            ],
+            [
+              "a[href$=\"#faq\"]"
+            ],
+            [
+              "#install > h2"
+            ],
+            [
+              "#install > .muted"
+            ],
+            [
+              "#需要准备什么"
+            ],
+            [
+              "#install > .prose > p:nth-child(2)"
+            ],
+            [
+              "ul:nth-child(3) > li:nth-child(1)"
+            ],
+            [
+              "ul:nth-child(3) > li:nth-child(1) > strong"
+            ],
+            [
+              "ul:nth-child(3) > li:nth-child(2)"
+            ],
+            [
+              "ul:nth-child(3) > li:nth-child(2) > strong"
+            ],
+            [
+              "#install > .prose > p:nth-child(4)"
+            ],
+            [
+              "#install > .prose > p:nth-child(4) > strong"
+            ],
+            [
+              "#安装"
+            ],
+            [
+              "#install > .prose > ol > li:nth-child(1)"
+            ],
+            [
+              "#install > .prose > ol > li:nth-child(2)"
+            ],
+            [
+              "#install > .prose > ol > li:nth-child(2) > strong"
+            ],
+            [
+              "#install > .prose > p:nth-child(7)"
+            ],
+            [
+              "#首次启动"
+            ],
+            [
+              "#install > .prose > p:nth-child(10)"
+            ],
+            [
+              "#install > .prose > p:nth-child(11)"
+            ],
+            [
+              "ul:nth-child(12) > li:nth-child(1)"
+            ],
+            [
+              "ul:nth-child(12) > li:nth-child(2)"
+            ],
+            [
+              "ul:nth-child(12) > li:nth-child(3)"
+            ],
+            [
+              "#之后每次开机"
+            ],
+            [
+              "p:nth-child(14)"
+            ],
+            [
+              "#pair > h2"
+            ],
+            [
+              "#pair > .muted"
+            ],
+            [
+              "#绑定步骤"
+            ],
+            [
+              "#pair > .prose > ol > li:nth-child(1)"
+            ],
+            [
+              "ol > li:nth-child(1) > strong"
+            ],
+            [
+              "#pair > .prose > ol > li:nth-child(2)"
+            ],
+            [
+              "#pair > .prose > ol > li:nth-child(3)"
+            ],
+            [
+              "#pair > .prose > ol > li:nth-child(4)"
+            ],
+            [
+              "ol > li:nth-child(5)"
+            ],
+            [
+              "#关于配对码"
+            ],
+            [
+              "#pair > .prose > ul:nth-child(4) > li:nth-child(1)"
+            ],
+            [
+              "ul:nth-child(4) > li:nth-child(1) > strong"
+            ],
+            [
+              "#pair > .prose > ul:nth-child(4) > li:nth-child(2)"
+            ],
+            [
+              "ul:nth-child(4) > li:nth-child(2) > strong"
+            ],
+            [
+              "#pair > .prose > ul:nth-child(4) > li:nth-child(3)"
+            ],
+            [
+              "ul:nth-child(4) > li:nth-child(4)"
+            ],
+            [
+              "#绑定之后"
+            ],
+            [
+              "#pair > .prose > p:nth-child(6)"
+            ],
+            [
+              "ul:nth-child(7) > li:nth-child(1)"
+            ],
+            [
+              "ul:nth-child(7) > li:nth-child(2)"
+            ],
+            [
+              "ul:nth-child(7) > li:nth-child(3)"
+            ],
+            [
+              "#常见情况"
+            ],
+            [
+              "#pair > .prose > p:nth-child(9)"
+            ],
+            [
+              "p:nth-child(9) > strong"
+            ],
+            [
+              "#pair > .prose > p:nth-child(10)"
+            ],
+            [
+              "p:nth-child(10) > strong"
+            ],
+            [
+              "#pair > .prose > p:nth-child(11)"
+            ],
+            [
+              "#pair > .prose > p:nth-child(11) > strong"
+            ],
+            [
+              "#pwa > h2"
+            ],
+            [
+              "#pwa > .muted"
+            ],
+            [
+              "#iphonesafari"
+            ],
+            [
+              "#pwa > .prose > ol:nth-child(2) > li:nth-child(1)"
+            ],
+            [
+              "#pwa > .prose > ol:nth-child(2) > li:nth-child(2)"
+            ],
+            [
+              "ol:nth-child(2) > li:nth-child(2) > strong"
+            ],
+            [
+              "#pwa > .prose > ol:nth-child(2) > li:nth-child(3)"
+            ],
+            [
+              "ol:nth-child(2) > li:nth-child(3) > strong"
+            ],
+            [
+              "#pwa > .prose > ol:nth-child(2) > li:nth-child(4)"
+            ],
+            [
+              "#androidchrome--edge"
+            ],
+            [
+              "ol:nth-child(4) > li:nth-child(1)"
+            ],
+            [
+              "ol:nth-child(4) > li:nth-child(2)"
+            ],
+            [
+              "ol:nth-child(4) > li:nth-child(2) > strong:nth-child(1)"
+            ],
+            [
+              "strong:nth-child(2)"
+            ],
+            [
+              "ol:nth-child(4) > li:nth-child(3)"
+            ],
+            [
+              "#几点说明"
+            ],
+            [
+              "#pwa > .prose > ul > li:nth-child(1)"
+            ],
+            [
+              "#pwa > .prose > ul > li:nth-child(1) > strong"
+            ],
+            [
+              "#pwa > .prose > ul > li:nth-child(2)"
+            ],
+            [
+              "#pwa > .prose > ul > li:nth-child(3)"
+            ],
+            [
+              "#pwa > .prose > ul > li:nth-child(4)"
+            ],
+            [
+              "#更新界面后图标没变"
+            ],
+            [
+              "#pwa > .prose > p"
+            ],
+            [
+              "#pwa > .prose > p > strong"
+            ],
+            [
+              "#control > h2"
+            ],
+            [
+              "#control > .muted"
+            ],
+            [
+              "#播放与切歌"
+            ],
+            [
+              "#control > .prose > p:nth-child(2)"
+            ],
+            [
+              "#系统音量"
+            ],
+            [
+              "#control > .prose > p:nth-child(4)"
+            ],
+            [
+              "#control > .prose > p:nth-child(4) > strong"
+            ],
+            [
+              "#定时暂停"
+            ],
+            [
+              "#control > .prose > ul:nth-child(6) > li:nth-child(1)"
+            ],
+            [
+              "#control > .prose > ul:nth-child(6) > li:nth-child(2)"
+            ],
+            [
+              "ul:nth-child(6) > li:nth-child(2) > strong"
+            ],
+            [
+              "#control > .prose > ul:nth-child(6) > li:nth-child(3)"
+            ],
+            [
+              "ul:nth-child(6) > li:nth-child(3) > strong"
+            ],
+            [
+              "#control > .prose > ul:nth-child(6) > li:nth-child(4)"
+            ],
+            [
+              "ul:nth-child(6) > li:nth-child(5)"
+            ],
+            [
+              "#固定播放器"
+            ],
+            [
+              "#control > .prose > p:nth-child(9)"
+            ],
+            [
+              "#control > .prose > p:nth-child(10)"
+            ],
+            [
+              "ul:nth-child(11) > li:nth-child(1)"
+            ],
+            [
+              "ul:nth-child(11) > li:nth-child(2)"
+            ],
+            [
+              "#撤销授权"
+            ],
+            [
+              "#control > .prose > p:nth-child(13)"
+            ],
+            [
+              "#update > h2"
+            ],
+            [
+              "#update > .muted"
+            ],
+            [
+              "#检查更新"
+            ],
+            [
+              "#update > .prose > p:nth-child(2)"
+            ],
+            [
+              "p:nth-child(2) > strong"
+            ],
+            [
+              "#update > .prose > p:nth-child(3)"
+            ],
+            [
+              "#update > .prose > ul:nth-child(4) > li:nth-child(1)"
+            ],
+            [
+              "#update > .prose > ul:nth-child(4) > li:nth-child(2)"
+            ],
+            [
+              "#update > .prose > ul:nth-child(4) > li:nth-child(3)"
+            ],
+            [
+              "#手动安装新版本"
+            ],
+            [
+              "#update > .prose > p:nth-child(6)"
+            ],
+            [
+              "#卸载"
+            ],
+            [
+              "#update > .prose > p:nth-child(8)"
+            ],
+            [
+              "ul:nth-child(9) > li:nth-child(1)"
+            ],
+            [
+              "ul:nth-child(9) > li:nth-child(1) > strong"
+            ],
+            [
+              "ul:nth-child(9) > li:nth-child(2)"
+            ],
+            [
+              "ul:nth-child(9) > li:nth-child(3)"
+            ],
+            [
+              "#文件位置"
+            ],
+            [
+              "th:nth-child(1)"
+            ],
+            [
+              "th:nth-child(2)"
+            ],
+            [
+              "tr:nth-child(1) > td:nth-child(1)"
+            ],
+            [
+              "tr:nth-child(2) > td:nth-child(1)"
+            ],
+            [
+              "tr:nth-child(2) > td:nth-child(2)"
+            ],
+            [
+              "tr:nth-child(3) > td:nth-child(1)"
+            ],
+            [
+              "tr:nth-child(4) > td:nth-child(1)"
+            ],
+            [
+              "#limits > h2"
+            ],
+            [
+              "#limits > .muted"
+            ],
+            [
+              ".prose > p:nth-child(1)"
+            ],
+            [
+              "#播放进度与拖动"
+            ],
+            [
+              "#limits > .prose > p:nth-child(3)"
+            ],
+            [
+              "p:nth-child(3) > strong"
+            ],
+            [
+              "#循环与随机"
+            ],
+            [
+              "p:nth-child(5)"
+            ],
+            [
+              "#播放器内部音量"
+            ],
+            [
+              "#limits > .prose > p:nth-child(7)"
+            ],
+            [
+              "#专辑信息"
+            ],
+            [
+              "#limits > .prose > p:nth-child(9)"
+            ],
+            [
+              "#播放器兼容性"
+            ],
+            [
+              "#limits > .prose > p:nth-child(11)"
+            ],
+            [
+              "#limits > .prose > p:nth-child(11) > strong"
+            ],
+            [
+              "#手机系统"
+            ],
+            [
+              "#limits > .prose > p:nth-child(13)"
+            ],
+            [
+              "#电脑睡眠与关机"
+            ],
+            [
+              "p:nth-child(15)"
+            ],
+            [
+              "#安装包签名"
+            ],
+            [
+              "p:nth-child(17)"
+            ],
+            [
+              "#账号与多设备"
+            ],
+            [
+              "p:nth-child(19)"
+            ],
+            [
+              "#faq > h2"
+            ],
+            [
+              "details:nth-child(1) > summary"
+            ],
+            [
+              "details:nth-child(2) > summary"
+            ],
+            [
+              "details:nth-child(3) > summary"
+            ],
+            [
+              "details:nth-child(4) > summary"
+            ],
+            [
+              "details:nth-child(5) > summary"
+            ],
+            [
+              "details:nth-child(6) > summary"
+            ],
+            [
+              "details:nth-child(7) > summary"
+            ],
+            [
+              "details:nth-child(8) > summary"
+            ],
+            [
+              "details:nth-child(9) > summary"
+            ],
+            [
+              "details:nth-child(10) > summary"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "label": "/changelog@390",
+      "engine": {
+        "name": "axe-core",
+        "version": "4.14.1"
+      },
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "targets": [
+            [
+              "a[aria-label=\"Orange Remote 首页\"] > .brand-name"
+            ],
+            [
+              ".eyebrow"
+            ],
+            [
+              "h1"
+            ],
+            [
+              ".lead"
+            ],
+            [
+              "#v0-4-3 > .release-meta > strong"
+            ],
+            [
+              "#v0-4-3 > .release-meta > time[datetime=\"2026-12-11\"]"
+            ],
+            [
+              "#v0-4-3 > .release-body > h2"
+            ],
+            [
+              "#v0-4-3 > .release-body > .release-group:nth-child(2) > h3"
+            ],
+            [
+              "#v0-4-3 > .release-body > .release-group:nth-child(2) > .release-notes > li:nth-child(1)"
+            ],
+            [
+              "#v0-4-3 > .release-body > .release-group:nth-child(2) > .release-notes > li:nth-child(2)"
+            ],
+            [
+              "#v0-4-3 > .release-body > .release-group:nth-child(2) > .release-notes > li:nth-child(3)"
+            ],
+            [
+              ".release-notes > li:nth-child(4)"
+            ],
+            [
+              "li:nth-child(5)"
+            ],
+            [
+              "#v0-4-3 > .release-body > .release-group:nth-child(3) > h3"
+            ],
+            [
+              "#v0-4-3 > .release-body > .release-group:nth-child(3) > .release-notes > .is-limit:nth-child(1)"
+            ],
+            [
+              ".is-limit:nth-child(2)"
+            ],
+            [
+              "#v0-4-1 > .release-meta > strong"
+            ],
+            [
+              "#v0-4-1 > .release-meta > time[datetime=\"2026-12-11\"]"
+            ],
+            [
+              "#v0-4-1 > .release-body > h2"
+            ],
+            [
+              "#v0-4-1 > .release-body > .release-group > h3"
+            ],
+            [
+              "#v0-4-1 > .release-body > .release-group > .release-notes > li:nth-child(1)"
+            ],
+            [
+              "#v0-4-1 > .release-body > .release-group > .release-notes > li:nth-child(2)"
+            ],
+            [
+              "#v0-3-2 > .release-meta > strong"
+            ],
+            [
+              "#v0-3-2 > .release-meta > time[datetime=\"2026-12-11\"]"
+            ],
+            [
+              "#v0-3-2 > .release-body > h2"
+            ],
+            [
+              "#v0-3-2 > .release-body > .release-group:nth-child(2) > h3"
+            ],
+            [
+              "#v0-3-2 > .release-body > .release-group:nth-child(2) > .release-notes > li:nth-child(1)"
+            ],
+            [
+              "#v0-3-2 > .release-body > .release-group:nth-child(2) > .release-notes > li:nth-child(2)"
+            ],
+            [
+              "#v0-3-2 > .release-body > .release-group:nth-child(2) > .release-notes > li:nth-child(3)"
+            ],
+            [
+              "#v0-3-2 > .release-body > .release-group:nth-child(3) > h3"
+            ],
+            [
+              "#v0-3-2 > .release-body > .release-group:nth-child(3) > .release-notes > .is-limit"
+            ],
+            [
+              "#v0-2-4 > .release-meta > strong"
+            ],
+            [
+              "#v0-2-4 > .release-meta > time[datetime=\"2026-12-11\"]"
+            ],
+            [
+              "#v0-2-4 > .release-body > h2"
+            ],
+            [
+              "#v0-2-4 > .release-body > .release-group > h3"
+            ],
+            [
+              "#v0-2-4 > .release-body > .release-group > .release-notes > li:nth-child(1)"
+            ],
+            [
+              "#v0-2-4 > .release-body > .release-group > .release-notes > li:nth-child(2)"
+            ],
+            [
+              "#v0-2-1 > .release-meta > strong"
+            ],
+            [
+              "#v0-2-1 > .release-meta > time[datetime=\"2026-12-11\"]"
+            ],
+            [
+              "#v0-2-1 > .release-body > h2"
+            ],
+            [
+              "#v0-2-1 > .release-body > .release-group > h3"
+            ],
+            [
+              "#v0-2-1 > .release-body > .release-group > .release-notes > li:nth-child(1)"
+            ],
+            [
+              "#v0-2-1 > .release-body > .release-group > .release-notes > li:nth-child(2)"
+            ],
+            [
+              "#v0-1-9 > .release-meta > strong"
+            ],
+            [
+              "#v0-1-9 > .release-meta > time[datetime=\"2026-12-10\"]"
+            ],
+            [
+              "#v0-1-9 > .release-body > h2"
+            ],
+            [
+              "#v0-1-9 > .release-body > .release-group > h3"
+            ],
+            [
+              "#v0-1-9 > .release-body > .release-group > .release-notes > li"
+            ],
+            [
+              "#v0-1-6 > .release-meta > strong"
+            ],
+            [
+              "#v0-1-6 > .release-meta > time[datetime=\"2026-12-10\"]"
+            ],
+            [
+              "#v0-1-6 > .release-body > h2"
+            ],
+            [
+              "#v0-1-6 > .release-body > .release-group > h3"
+            ],
+            [
+              "#v0-1-6 > .release-body > .release-group > .release-notes > li:nth-child(1)"
+            ],
+            [
+              "#v0-1-6 > .release-body > .release-group > .release-notes > li:nth-child(2)"
+            ],
+            [
+              "#v0-1-6 > .release-body > .release-group > .release-notes > li:nth-child(3)"
+            ],
+            [
+              "#v0-1-3 > .release-meta > strong"
+            ],
+            [
+              "time[datetime=\"2026-12-08\"]"
+            ],
+            [
+              "#v0-1-3 > .release-body > h2"
+            ],
+            [
+              "#v0-1-3 > .release-body > .release-group > h3"
+            ],
+            [
+              "#v0-1-3 > .release-body > .release-group > .release-notes > li:nth-child(1)"
+            ],
+            [
+              "#v0-1-3 > .release-body > .release-group > .release-notes > li:nth-child(2)"
+            ],
+            [
+              ".muted"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "label": "/privacy@390",
+      "engine": {
+        "name": "axe-core",
+        "version": "4.14.1"
+      },
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "targets": [
+            [
+              "a[aria-label=\"Orange Remote 首页\"] > .brand-name"
+            ],
+            [
+              ".eyebrow"
+            ],
+            [
+              "h1"
+            ],
+            [
+              ".lead"
+            ],
+            [
+              ".privacy-item:nth-child(1) > h2"
+            ],
+            [
+              ".privacy-item:nth-child(1) > p"
+            ],
+            [
+              ".privacy-item:nth-child(2) > h2"
+            ],
+            [
+              ".privacy-item:nth-child(2) > p"
+            ],
+            [
+              ".privacy-item:nth-child(2) > ul > li:nth-child(1)"
+            ],
+            [
+              ".privacy-item:nth-child(2) > ul > li:nth-child(2)"
+            ],
+            [
+              ".privacy-item:nth-child(2) > ul > li:nth-child(3)"
+            ],
+            [
+              ".privacy-item:nth-child(2) > ul > li:nth-child(4)"
+            ],
+            [
+              ".privacy-item:nth-child(2) > ul > li:nth-child(5)"
+            ],
+            [
+              ".privacy-item:nth-child(3) > h2"
+            ],
+            [
+              ".privacy-item:nth-child(3) > p"
+            ],
+            [
+              ".privacy-item:nth-child(3) > ul > li:nth-child(1)"
+            ],
+            [
+              ".privacy-item:nth-child(3) > ul > li:nth-child(2)"
+            ],
+            [
+              ".privacy-item:nth-child(3) > ul > li:nth-child(3)"
+            ],
+            [
+              ".privacy-item:nth-child(3) > ul > li:nth-child(4)"
+            ],
+            [
+              ".privacy-item:nth-child(3) > ul > li:nth-child(5)"
+            ],
+            [
+              ".privacy-item:nth-child(4) > h2"
+            ],
+            [
+              ".privacy-item:nth-child(4) > p"
+            ],
+            [
+              ".privacy-item:nth-child(5) > h2"
+            ],
+            [
+              ".privacy-item:nth-child(5) > p"
+            ],
+            [
+              ".privacy-item:nth-child(5) > ul > li:nth-child(1)"
+            ],
+            [
+              ".privacy-item:nth-child(5) > ul > li:nth-child(2)"
+            ],
+            [
+              ".privacy-item:nth-child(5) > ul > li:nth-child(3)"
+            ],
+            [
+              ".privacy-item:nth-child(5) > ul > li:nth-child(4)"
+            ],
+            [
+              ".privacy-item:nth-child(6) > h2"
+            ],
+            [
+              ".privacy-item:nth-child(6) > p"
+            ],
+            [
+              ".prose > h2"
+            ],
+            [
+              ".prose > ul > li:nth-child(1)"
+            ],
+            [
+              ".prose > ul > li:nth-child(2)"
+            ],
+            [
+              ".prose > ul > li:nth-child(3)"
+            ],
+            [
+              ".muted"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "label": "interactive playback and volume",
+      "engine": {
+        "name": "axe-core",
+        "version": "4.14.1"
+      },
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "targets": [
+            [
+              ".home-intro > .home-kicker"
+            ],
+            [
+              "#hero-title"
+            ],
+            [
+              "#hero-title > span"
+            ],
+            [
+              ".home-lead"
+            ],
+            [
+              ".home-actions > .btn-primary.btn[href$=\"download\"]"
+            ],
+            [
+              ".home-actions > .btn-outline[href$=\"music.orangestar.asia/\"][target=\"_blank\"]"
+            ],
+            [
+              ".home-platform"
+            ],
+            [
+              ".home-platform > span[aria-hidden=\"true\"]"
+            ],
+            [
+              ".demo-window-bar > span"
+            ],
+            [
+              ".demo-player"
+            ],
+            [
+              "h2[data-win-title=\"\"]"
+            ],
+            [
+              "p[data-win-artist=\"\"]"
+            ],
+            [
+              "span[data-win-status=\"\"]"
+            ],
+            [
+              ".demo-desktop-volume > span:nth-child(1)"
+            ],
+            [
+              "span[data-win-vol-text=\"\"]"
+            ],
+            [
+              ".demo-phone-heading > span:nth-child(2)"
+            ],
+            [
+              "h2[data-phone-title=\"\"]"
+            ],
+            [
+              "p[data-phone-artist=\"\"]"
+            ],
+            [
+              "span[data-phone-vol-text=\"\"]"
+            ],
+            [
+              ".demo-volume-note"
+            ],
+            [
+              ".demo-label"
+            ],
+            [
+              "figcaption > span:nth-child(2)"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "label": "expanded mobile navigation",
+      "engine": {
+        "name": "axe-core",
+        "version": "4.14.1"
+      },
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "targets": [
+            [
+              ".home-intro > .home-kicker"
+            ],
+            [
+              "#hero-title"
+            ],
+            [
+              "#hero-title > span"
+            ],
+            [
+              ".home-lead"
+            ],
+            [
+              ".home-actions > .btn-primary.btn[href$=\"download\"]"
+            ],
+            [
+              ".home-actions > .btn-outline[href$=\"music.orangestar.asia/\"][target=\"_blank\"]"
+            ],
+            [
+              ".home-platform"
+            ],
+            [
+              ".home-platform > span[aria-hidden=\"true\"]"
+            ],
+            [
+              ".demo-window-bar > span"
+            ],
+            [
+              ".demo-player"
+            ],
+            [
+              "h2[data-win-title=\"\"]"
+            ],
+            [
+              "p[data-win-artist=\"\"]"
+            ],
+            [
+              "span[data-win-status=\"\"]"
+            ],
+            [
+              ".demo-desktop-volume > span:nth-child(1)"
+            ],
+            [
+              "span[data-win-vol-text=\"\"]"
+            ],
+            [
+              ".demo-phone-heading > span:nth-child(2)"
+            ],
+            [
+              "h2[data-phone-title=\"\"]"
+            ],
+            [
+              "p[data-phone-artist=\"\"]"
+            ],
+            [
+              "span[data-phone-vol-text=\"\"]"
+            ],
+            [
+              ".demo-volume-note"
+            ],
+            [
+              ".demo-label"
+            ],
+            [
+              "figcaption > span:nth-child(2)"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "label": "tablet homepage",
+      "engine": {
+        "name": "axe-core",
+        "version": "4.14.1"
+      },
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "targets": [
+            [
+              ".home-intro > .home-kicker"
+            ],
+            [
+              "#hero-title"
+            ],
+            [
+              "#hero-title > span"
+            ],
+            [
+              ".home-lead"
+            ],
+            [
+              ".home-actions > .btn-primary.btn[href$=\"download\"]"
+            ],
+            [
+              ".home-actions > .btn-outline[href$=\"music.orangestar.asia/\"][target=\"_blank\"]"
+            ],
+            [
+              ".home-platform"
+            ],
+            [
+              ".home-platform > span[aria-hidden=\"true\"]"
+            ],
+            [
+              ".demo-window-bar > span"
+            ],
+            [
+              ".demo-player"
+            ],
+            [
+              "h2[data-win-title=\"\"]"
+            ],
+            [
+              "p[data-win-artist=\"\"]"
+            ],
+            [
+              "span[data-win-status=\"\"]"
+            ],
+            [
+              ".demo-desktop-volume > span:nth-child(1)"
+            ],
+            [
+              "span[data-win-vol-text=\"\"]"
+            ],
+            [
+              ".demo-phone-heading > span:nth-child(2)"
+            ],
+            [
+              "h2[data-phone-title=\"\"]"
+            ],
+            [
+              "p[data-phone-artist=\"\"]"
+            ],
+            [
+              "span[data-phone-vol-text=\"\"]"
+            ],
+            [
+              ".demo-volume-note"
+            ],
+            [
+              ".demo-label"
+            ],
+            [
+              "figcaption > span:nth-child(2)"
+            ]
+          ]
+        }
+      ]
+    }
+  ],
+  "resources": [
+    {
+      "path": "/",
+      "width": 1440,
+      "transferredBytes": 85871,
+      "requests": [
+        {
+          "path": "/_astro/BaseLayout.zw5ijymY.css",
+          "bytes": 8401
+        },
+        {
+          "path": "/_astro/index.CUwC5PRM.css",
+          "bytes": 1451
+        },
+        {
+          "path": "/brand/logo.svg",
+          "bytes": 299
+        },
+        {
+          "path": "/covers/woodland-v2.webp",
+          "bytes": 73990
+        },
+        {
+          "path": "/favicon.svg",
+          "bytes": 230
+        }
+      ],
+      "domNodes": 211
+    },
+    {
+      "path": "/download",
+      "width": 1440,
+      "transferredBytes": 600,
+      "requests": [
+        {
+          "path": "/_astro/BaseLayout.zw5ijymY.css",
+          "bytes": 0
+        },
+        {
+          "path": "/brand/logo.svg",
+          "bytes": 0
+        }
+      ],
+      "domNodes": 188
+    },
+    {
+      "path": "/guide",
+      "width": 1440,
+      "transferredBytes": 600,
+      "requests": [
+        {
+          "path": "/_astro/BaseLayout.zw5ijymY.css",
+          "bytes": 0
+        },
+        {
+          "path": "/brand/logo.svg",
+          "bytes": 0
+        }
+      ],
+      "domNodes": 340
+    },
+    {
+      "path": "/changelog",
+      "width": 1440,
+      "transferredBytes": 600,
+      "requests": [
+        {
+          "path": "/_astro/BaseLayout.zw5ijymY.css",
+          "bytes": 0
+        },
+        {
+          "path": "/brand/logo.svg",
+          "bytes": 0
+        }
+      ],
+      "domNodes": 212
+    },
+    {
+      "path": "/privacy",
+      "width": 1440,
+      "transferredBytes": 600,
+      "requests": [
+        {
+          "path": "/_astro/BaseLayout.zw5ijymY.css",
+          "bytes": 0
+        },
+        {
+          "path": "/brand/logo.svg",
+          "bytes": 0
+        }
+      ],
+      "domNodes": 144
+    },
+    {
+      "path": "/",
+      "width": 390,
+      "transferredBytes": 1200,
+      "requests": [
+        {
+          "path": "/_astro/BaseLayout.zw5ijymY.css",
+          "bytes": 0
+        },
+        {
+          "path": "/_astro/index.CUwC5PRM.css",
+          "bytes": 1451
+        },
+        {
+          "path": "/covers/woodland-v2.webp",
+          "bytes": 0
+        },
+        {
+          "path": "/brand/logo.svg",
+          "bytes": 0
+        }
+      ],
+      "domNodes": 211
+    },
+    {
+      "path": "/download",
+      "width": 390,
+      "transferredBytes": 600,
+      "requests": [
+        {
+          "path": "/_astro/BaseLayout.zw5ijymY.css",
+          "bytes": 0
+        },
+        {
+          "path": "/brand/logo.svg",
+          "bytes": 0
+        }
+      ],
+      "domNodes": 188
+    },
+    {
+      "path": "/guide",
+      "width": 390,
+      "transferredBytes": 600,
+      "requests": [
+        {
+          "path": "/_astro/BaseLayout.zw5ijymY.css",
+          "bytes": 0
+        },
+        {
+          "path": "/brand/logo.svg",
+          "bytes": 0
+        }
+      ],
+      "domNodes": 340
+    },
+    {
+      "path": "/changelog",
+      "width": 390,
+      "transferredBytes": 600,
+      "requests": [
+        {
+          "path": "/_astro/BaseLayout.zw5ijymY.css",
+          "bytes": 0
+        },
+        {
+          "path": "/brand/logo.svg",
+          "bytes": 0
+        }
+      ],
+      "domNodes": 212
+    },
+    {
+      "path": "/privacy",
+      "width": 390,
+      "transferredBytes": 600,
+      "requests": [
+        {
+          "path": "/_astro/BaseLayout.zw5ijymY.css",
+          "bytes": 0
+        },
+        {
+          "path": "/brand/logo.svg",
+          "bytes": 0
+        }
+      ],
+      "domNodes": 144
+    }
+  ],
+  "layouts": [
+    {
+      "label": "/@1440",
+      "viewportWidth": 1440,
+      "viewportHeight": 900,
+      "pageWidth": 1440,
+      "pageHeight": 1667
+    },
+    {
+      "label": "/download@1440",
+      "viewportWidth": 1440,
+      "viewportHeight": 900,
+      "pageWidth": 1440,
+      "pageHeight": 2351
+    },
+    {
+      "label": "/guide@1440",
+      "viewportWidth": 1440,
+      "viewportHeight": 900,
+      "pageWidth": 1440,
+      "pageHeight": 7945
+    },
+    {
+      "label": "/changelog@1440",
+      "viewportWidth": 1440,
+      "viewportHeight": 900,
+      "pageWidth": 1440,
+      "pageHeight": 3359
+    },
+    {
+      "label": "/privacy@1440",
+      "viewportWidth": 1440,
+      "viewportHeight": 900,
+      "pageWidth": 1440,
+      "pageHeight": 1804
+    },
+    {
+      "label": "/@390",
+      "viewportWidth": 390,
+      "viewportHeight": 900,
+      "pageWidth": 390,
+      "pageHeight": 2269
+    },
+    {
+      "label": "/download@390",
+      "viewportWidth": 390,
+      "viewportHeight": 900,
+      "pageWidth": 390,
+      "pageHeight": 3355
+    },
+    {
+      "label": "/guide@390",
+      "viewportWidth": 390,
+      "viewportHeight": 900,
+      "pageWidth": 390,
+      "pageHeight": 9502
+    },
+    {
+      "label": "/changelog@390",
+      "viewportWidth": 390,
+      "viewportHeight": 900,
+      "pageWidth": 390,
+      "pageHeight": 4494
+    },
+    {
+      "label": "/privacy@390",
+      "viewportWidth": 390,
+      "viewportHeight": 900,
+      "pageWidth": 390,
+      "pageHeight": 2434
+    },
+    {
+      "label": "home@320",
+      "viewportWidth": 320,
+      "viewportHeight": 568,
+      "pageWidth": 320,
+      "pageHeight": 2322
+    },
+    {
+      "label": "home@820",
+      "viewportWidth": 820,
+      "viewportHeight": 1180,
+      "pageWidth": 820,
+      "pageHeight": 2128
+    },
+    {
+      "label": "home@1120",
+      "viewportWidth": 1120,
+      "viewportHeight": 800,
+      "pageWidth": 1120,
+      "pageHeight": 1722
+    },
+    {
+      "label": "landscape menu",
+      "headerBottom": 68,
+      "drawerTop": 68,
+      "drawerBottom": 390,
+      "viewportHeight": 390
+    }
+  ],
+  "controlChecks": [
+    {
+      "label": "controls@1440",
+      "selector": "[data-phone-prev]",
+      "x": 1093.5,
+      "y": 428.328125,
+      "width": 44,
+      "height": 44,
+      "insideViewport": true,
+      "centerHit": true
+    },
+    {
+      "label": "controls@1440",
+      "selector": "[data-phone-play]",
+      "x": 1155.5,
+      "y": 424.828125,
+      "width": 51,
+      "height": 51,
+      "insideViewport": true,
+      "centerHit": true
+    },
+    {
+      "label": "controls@1440",
+      "selector": "[data-phone-next]",
+      "x": 1224.5,
+      "y": 428.328125,
+      "width": 44,
+      "height": 44,
+      "insideViewport": true,
+      "centerHit": true
+    },
+    {
+      "label": "controls@1440",
+      "selector": "[data-phone-mute]",
+      "x": 1085,
+      "y": 427.828125,
+      "width": 44,
+      "height": 44,
+      "insideViewport": true,
+      "centerHit": true
+    },
+    {
+      "label": "controls@1440",
+      "selector": "[data-phone-volume]",
+      "x": 1134,
+      "y": 427.828125,
+      "width": 118,
+      "height": 44,
+      "insideViewport": true,
+      "centerHit": true
+    },
+    {
+      "label": "controls@390",
+      "selector": "[data-phone-prev]",
+      "x": 169.5,
+      "y": 428.34375,
+      "width": 44,
+      "height": 44,
+      "insideViewport": true,
+      "centerHit": true
+    },
+    {
+      "label": "controls@390",
+      "selector": "[data-phone-play]",
+      "x": 231.5,
+      "y": 424.84375,
+      "width": 51,
+      "height": 51,
+      "insideViewport": true,
+      "centerHit": true
+    },
+    {
+      "label": "controls@390",
+      "selector": "[data-phone-next]",
+      "x": 300.5,
+      "y": 428.34375,
+      "width": 44,
+      "height": 44,
+      "insideViewport": true,
+      "centerHit": true
+    },
+    {
+      "label": "controls@390",
+      "selector": "[data-phone-mute]",
+      "x": 167,
+      "y": 427.84375,
+      "width": 44,
+      "height": 44,
+      "insideViewport": true,
+      "centerHit": true
+    },
+    {
+      "label": "controls@390",
+      "selector": "[data-phone-volume]",
+      "x": 216,
+      "y": 427.84375,
+      "width": 106,
+      "height": 44,
+      "insideViewport": true,
+      "centerHit": true
+    },
+    {
+      "label": "controls@320",
+      "selector": "[data-phone-prev]",
+      "x": 99.5,
+      "y": 261.9375,
+      "width": 44,
+      "height": 44,
+      "insideViewport": true,
+      "centerHit": true
+    },
+    {
+      "label": "controls@320",
+      "selector": "[data-phone-play]",
+      "x": 161.5,
+      "y": 258.4375,
+      "width": 51,
+      "height": 51,
+      "insideViewport": true,
+      "centerHit": true
+    },
+    {
+      "label": "controls@320",
+      "selector": "[data-phone-next]",
+      "x": 230.5,
+      "y": 261.9375,
+      "width": 44,
+      "height": 44,
+      "insideViewport": true,
+      "centerHit": true
+    },
+    {
+      "label": "controls@320",
+      "selector": "[data-phone-mute]",
+      "x": 97,
+      "y": 262.4375,
+      "width": 44,
+      "height": 44,
+      "insideViewport": true,
+      "centerHit": true
+    },
+    {
+      "label": "controls@320",
+      "selector": "[data-phone-volume]",
+      "x": 146,
+      "y": 262.4375,
+      "width": 106,
+      "height": 44,
+      "insideViewport": true,
+      "centerHit": true
+    },
+    {
+      "label": "controls@820",
+      "selector": "[data-phone-prev]",
+      "x": 503.5,
+      "y": 567.875,
+      "width": 44,
+      "height": 44,
+      "insideViewport": true,
+      "centerHit": true
+    },
+    {
+      "label": "controls@820",
+      "selector": "[data-phone-play]",
+      "x": 565.5,
+      "y": 564.375,
+      "width": 51,
+      "height": 51,
+      "insideViewport": true,
+      "centerHit": true
+    },
+    {
+      "label": "controls@820",
+      "selector": "[data-phone-next]",
+      "x": 634.5,
+      "y": 567.875,
+      "width": 44,
+      "height": 44,
+      "insideViewport": true,
+      "centerHit": true
+    },
+    {
+      "label": "controls@820",
+      "selector": "[data-phone-mute]",
+      "x": 495,
+      "y": 568.375,
+      "width": 44,
+      "height": 44,
+      "insideViewport": true,
+      "centerHit": true
+    },
+    {
+      "label": "controls@820",
+      "selector": "[data-phone-volume]",
+      "x": 544,
+      "y": 568.375,
+      "width": 118,
+      "height": 44,
+      "insideViewport": true,
+      "centerHit": true
+    },
+    {
+      "label": "controls@1120",
+      "selector": "[data-phone-prev]",
+      "x": 889,
+      "y": 378.328125,
+      "width": 41.78125,
+      "height": 44,
+      "insideViewport": true,
+      "centerHit": true
+    },
+    {
+      "label": "controls@1120",
+      "selector": "[data-phone-play]",
+      "x": 948.78125,
+      "y": 374.828125,
+      "width": 48.4375,
+      "height": 51,
+      "insideViewport": true,
+      "centerHit": true
+    },
+    {
+      "label": "controls@1120",
+      "selector": "[data-phone-next]",
+      "x": 1015.21875,
+      "y": 378.328125,
+      "width": 41.78125,
+      "height": 44,
+      "insideViewport": true,
+      "centerHit": true
+    },
+    {
+      "label": "controls@1120",
+      "selector": "[data-phone-mute]",
+      "x": 889,
+      "y": 377.828125,
+      "width": 44,
+      "height": 44,
+      "insideViewport": true,
+      "centerHit": true
+    },
+    {
+      "label": "controls@1120",
+      "selector": "[data-phone-volume]",
+      "x": 938,
+      "y": 377.828125,
+      "width": 94,
+      "height": 44,
+      "insideViewport": true,
+      "centerHit": true
+    }
+  ],
+  "coverChecks": [
+    {
+      "label": "cover@1440",
+      "phoneTitle": "林间慢调",
+      "desktopTitle": "林间慢调",
+      "phoneArtist": "Quiet Hours",
+      "desktopArtist": "Quiet Hours",
+      "phoneCover": "http://127.0.0.1:4321/covers/woodland-v2.webp",
+      "desktopCover": "http://127.0.0.1:4321/covers/woodland-v2.webp",
+      "naturalWidth": 640
+    },
+    {
+      "label": "cover@390",
+      "phoneTitle": "林间慢调",
+      "desktopTitle": "林间慢调",
+      "phoneArtist": "Quiet Hours",
+      "desktopArtist": "Quiet Hours",
+      "phoneCover": "http://127.0.0.1:4321/covers/woodland-v2.webp",
+      "desktopCover": "http://127.0.0.1:4321/covers/woodland-v2.webp",
+      "naturalWidth": 640
+    },
+    {
+      "label": "initial",
+      "phoneTitle": "林间慢调",
+      "desktopTitle": "林间慢调",
+      "phoneArtist": "Quiet Hours",
+      "desktopArtist": "Quiet Hours",
+      "phoneCover": "http://127.0.0.1:4321/covers/woodland-v2.webp",
+      "desktopCover": "http://127.0.0.1:4321/covers/woodland-v2.webp",
+      "naturalWidth": 640
+    },
+    {
+      "label": "next",
+      "phoneTitle": "海岸来信",
+      "desktopTitle": "海岸来信",
+      "phoneArtist": "North of Blue",
+      "desktopArtist": "North of Blue",
+      "phoneCover": "http://127.0.0.1:4321/covers/coast-v2.webp",
+      "desktopCover": "http://127.0.0.1:4321/covers/coast-v2.webp",
+      "naturalWidth": 640
+    },
+    {
+      "label": "previous",
+      "phoneTitle": "林间慢调",
+      "desktopTitle": "林间慢调",
+      "phoneArtist": "Quiet Hours",
+      "desktopArtist": "Quiet Hours",
+      "phoneCover": "http://127.0.0.1:4321/covers/woodland-v2.webp",
+      "desktopCover": "http://127.0.0.1:4321/covers/woodland-v2.webp",
+      "naturalWidth": 640
+    },
+    {
+      "label": "cover@320",
+      "phoneTitle": "林间慢调",
+      "desktopTitle": "林间慢调",
+      "phoneArtist": "Quiet Hours",
+      "desktopArtist": "Quiet Hours",
+      "phoneCover": "http://127.0.0.1:4321/covers/woodland-v2.webp",
+      "desktopCover": "http://127.0.0.1:4321/covers/woodland-v2.webp",
+      "naturalWidth": 640
+    },
+    {
+      "label": "cover@820",
+      "phoneTitle": "林间慢调",
+      "desktopTitle": "林间慢调",
+      "phoneArtist": "Quiet Hours",
+      "desktopArtist": "Quiet Hours",
+      "phoneCover": "http://127.0.0.1:4321/covers/woodland-v2.webp",
+      "desktopCover": "http://127.0.0.1:4321/covers/woodland-v2.webp",
+      "naturalWidth": 640
+    },
+    {
+      "label": "cover@1120",
+      "phoneTitle": "林间慢调",
+      "desktopTitle": "林间慢调",
+      "phoneArtist": "Quiet Hours",
+      "desktopArtist": "Quiet Hours",
+      "phoneCover": "http://127.0.0.1:4321/covers/woodland-v2.webp",
+      "desktopCover": "http://127.0.0.1:4321/covers/woodland-v2.webp",
+      "naturalWidth": 640
+    }
+  ],
+  "captionChecks": [
+    {
+      "width": 1440,
+      "captionTop": 702.671875,
+      "phoneBottom": 690.671875
+    },
+    {
+      "width": 390,
+      "captionTop": 1131.6875,
+      "phoneBottom": 1106.6875
+    },
+    {
+      "width": 320,
+      "captionTop": 1185.28125,
+      "phoneBottom": 1160.28125
+    },
+    {
+      "width": 820,
+      "captionTop": 1086.21875,
+      "phoneBottom": 1074.21875
+    },
+    {
+      "width": 1120,
+      "captionTop": 762.671875,
+      "phoneBottom": 750.671875
+    }
+  ],
+  "buildChecks": [
+    {
+      "width": 1440,
+      "height": 900,
+      "entryBytesMatch": true,
+      "moduleCount": 2,
+      "inlineModules": 2
+    },
+    {
+      "width": 390,
+      "height": 900,
+      "entryBytesMatch": true,
+      "moduleCount": 2,
+      "inlineModules": 2
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "entryBytesMatch": true,
+      "moduleCount": 2,
+      "inlineModules": 2
+    },
+    {
+      "width": 390,
+      "height": 844,
+      "entryBytesMatch": true,
+      "moduleCount": 2,
+      "inlineModules": 2
+    },
+    {
+      "width": 320,
+      "height": 568,
+      "entryBytesMatch": true,
+      "moduleCount": 2,
+      "inlineModules": 2
+    },
+    {
+      "width": 820,
+      "height": 1180,
+      "entryBytesMatch": true,
+      "moduleCount": 2,
+      "inlineModules": 2
+    },
+    {
+      "width": 1120,
+      "height": 800,
+      "entryBytesMatch": true,
+      "moduleCount": 2,
+      "inlineModules": 2
+    },
+    {
+      "width": 844,
+      "height": 390,
+      "entryBytesMatch": true,
+      "moduleCount": 2,
+      "inlineModules": 2
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "entryBytesMatch": true,
+      "moduleCount": 2,
+      "inlineModules": 2
+    }
+  ],
+  "scriptErrors": [],
+  "externalRequests": [],
+  "badResponses": [],
+  "regressionError": null,
+  "fallbackChecks": {
+    "javascriptDisabledBeforeNavigation": true,
+    "staticContentVisible": true,
+    "demoRemainsStatic": true
+  },
+  "interactionChecks": "four-part homepage, playback, track and cover synchronization, system volume, control hit targets, caption clearance, navigation, narrow and tablet layouts, reduced motion, blocked scripts, links"
+}

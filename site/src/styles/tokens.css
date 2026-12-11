@@ -148,3 +148,54 @@
   --bp-md: 900px   平板 / 导航折叠阈值
   --bp-lg: 1120px  桌面完整布局
 */
+
+/* Homepage-only palette and product illustration; inner pages are unchanged. */
+.homepage {
+  --home-paper: #f8f9f5;
+  --home-ink: #24392d;
+  --home-muted: #637168;
+  --home-line: #dfe5dc;
+  --home-accent: #24774b;
+  --home-tint: #f0f3ed;
+  --home-display: clamp(38px, 4.2vw, 58px);
+  --home-heading: clamp(25px, 2.6vw, 34px);
+  --home-feature-title: 17px;
+  --home-shadow-window: 0 26px 60px -28px #233e2d38, 0 3px 10px #233e2d06;
+  --home-shadow-phone: 0 38px 64px -28px #14241a70, 0 5px 12px #14241a1a;
+  --home-button-surface: #ffffff80;
+
+  /* Illustrated desktop and phone surfaces, text and controls. */
+  --demo-window-border: #dce3d9;
+  --demo-window-surface: #fffefa;
+  --demo-window-feedback: #659a73;
+  --demo-window-bar-border: #e9ece5;
+  --demo-window-bar-surface: #f6f7f2;
+  --demo-window-brand-text: #344a3a;
+  --demo-window-mark: #cbd3c7;
+  --demo-player-label: #748171;
+  --demo-track-title: #2b3d30;
+  --demo-track-artist: #6a786d;
+  --demo-playback-label: #397749;
+  --demo-volume-divider: #e7ebe2;
+  --demo-volume-label: #637160;
+  --demo-desktop-volume-track: #e4e9df;
+  --demo-desktop-volume-fill: #5a8865;
+  --demo-phone-frame: #101a14;
+  --demo-phone-frame-border: #354137;
+  --demo-phone-text: #eff3e9;
+  --demo-phone-speaker: #495048;
+  --demo-phone-screen: #18251c;
+  --demo-phone-heading: #bac5b8;
+  --demo-phone-status: #77cf96;
+  --demo-phone-artist: #b0bcab;
+  --demo-transport-text: #e6ede1;
+  --demo-transport-hover: #ffffff0a;
+  --demo-action: #91cda3;
+  --demo-action-text: #12271a;
+  --demo-action-hover: #a7dbb6;
+  --demo-mute-text: #b9c6b5;
+  --demo-volume-track: #3e4b3c;
+  --demo-volume-thumb: #b1dfbd;
+  --demo-volume-value: #bdc9b7;
+  --demo-volume-note: #a5b49f;
+}

@@ -4,9 +4,11 @@ import { nav, site } from '../data/site';
 interface Props {
   current?: string;
   transparent?: boolean;
+  compact?: boolean;
 }
 
-const { current = '' } = Astro.props;
+const { current = '', compact = false } = Astro.props;
+const visibleNav = compact ? nav.filter(item => item.href !== '/download') : nav;
 ---
 
 <header class="site-header" id="siteHeader">
@@ -19,7 +21,7 @@ const { current = '' } = Astro.props;
     <nav class="site-nav" aria-label="主导航">
       <ul class="nav-links">
         {
-          nav.map((item) => (
+          visibleNav.map((item) => (
             <li>
               <a href={item.href} aria-current={current === item.href ? 'page' : undefined}>
                 {item.label}
@@ -30,7 +32,7 @@ const { current = '' } = Astro.props;
       </ul>
     </nav>
 
-    <div class="header-actions">
+    {!compact && <div class="header-actions">
       <a
         class="btn btn-ghost"
         href={site.remoteUrl}
@@ -41,10 +43,10 @@ const { current = '' } = Astro.props;
         手机遥控器
       </a>
       <a class="btn btn-primary" href="/download">下载 Windows 版</a>
-    </div>
+    </div>}
 
     <div class="mobile-header-right">
-      <a
+      {!compact && <a
         class="btn btn-primary btn-sm"
         href={site.remoteUrl}
         target="_blank"
@@ -52,7 +54,7 @@ const { current = '' } = Astro.props;
         title="打开手机遥控器（需先在电脑端扫码绑定）"
       >
         遥控器
-      </a>
+      </a>}
       <button
         type="button"
         class="menu-btn"
@@ -71,7 +73,7 @@ const { current = '' } = Astro.props;
   <div class="mobile-drawer" id="mobileDrawer" hidden>
     <nav class="mobile-drawer-nav" aria-label="移动端导航">
       {
-        nav.map((item) => (
+        visibleNav.map((item) => (
           <a href={item.href} data-drawer-link aria-current={current === item.href ? 'page' : undefined}>
             {item.label}
           </a>

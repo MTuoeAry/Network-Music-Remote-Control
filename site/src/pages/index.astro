@@ -2,150 +2,41 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import Icon from '../components/Icon.astro';
 import DeviceStage from '../components/DeviceStage.astro';
-import FeatureIndex from '../components/FeatureIndex.astro';
-import TimerConsole from '../components/TimerConsole.astro';
-import WorkflowRail from '../components/WorkflowRail.astro';
-import ScenarioTabs from '../components/ScenarioTabs.astro';
-import CompatGrid from '../components/CompatGrid.astro';
-import ClosingSection from '../components/ClosingSection.astro';
-
 import { site } from '../data/site';
-import { compatibility, features, scenarios, workflow } from '../data/product';
+import { homeFeatures, homeSteps } from '../data/home';
+import '../styles/home.css';
 ---
-
-<BaseLayout title={site.name} description={site.description} current="/">
-  <!-- ================= 首屏 ================= -->
-  <section class="hero">
-    <div class="hero-ambient" aria-hidden="true"></div>
-    <div class="container hero-grid">
-      <div class="hero-copy">
-        <span class="hero-kicker">
-          <span class="signal-led" aria-hidden="true"></span>
-          轻量级 Windows 音乐遥控器
-        </span>
-
-        <h1 class="hero-title">
-          离开书桌，<br />音乐仍在<span class="accent">掌心</span>。
-        </h1>
-
-        <p class="hero-subtitle">
-          用手机控制电脑上的音乐。切歌、调音量、定时暂停，不用装手机 App，也不用连同一个 Wi-Fi。
-        </p>
-
-        <div class="hero-cta-row">
-          <a class="btn btn-lg btn-hero-download" href="/download">
-            <Icon name="download" size={17} />
-            下载 Windows 客户端
-          </a>
-          <a
-            class="btn btn-lg btn-hero-remote"
-            href={site.remoteUrl}
-            target="_blank"
-            rel="noopener"
-            title="打开手机遥控器（需先在电脑端扫码绑定）"
-          >
-            <Icon name="phone" size={16} />
-            手机遥控器
-          </a>
+<BaseLayout title={site.name} description={site.description} current="/" home>
+  <section class="home-hero" aria-labelledby="hero-title">
+    <div class="container home-hero-grid">
+      <div class="home-intro">
+        <p class="home-kicker">电脑上的音乐，手机里的遥控器</p>
+        <h1 id="hero-title">离开书桌，<br />音乐仍在<span>掌心</span>。</h1>
+        <p class="home-lead">切歌、调音量，手机随手就能做。<br />不必安装手机 App，也不必连同一个 Wi-Fi。</p>
+        <div class="home-actions">
+          <a class="btn btn-primary" href="/download"><Icon name="download" size={18} />下载 Windows 版</a>
+          <a class="btn btn-outline" href={site.remoteUrl} target="_blank" rel="noopener"><Icon name="phone" size={18} />手机遥控器</a>
         </div>
-
-        <ul class="hero-facts">
-          <li class="hero-fact">浏览器打开即用</li>
-          <li class="hero-fact">扫码绑定，跨网络控制</li>
-          <li class="hero-fact">已在网易云音乐上实测</li>
-        </ul>
+        <p class="home-platform">Windows 10 / 11 <span aria-hidden="true">·</span> iPhone Safari / PWA 已实测</p>
       </div>
-
       <DeviceStage />
     </div>
   </section>
-
-  <!-- ================= 01 功能 ================= -->
-  <section class="section" id="features">
-    <div class="container features-layout">
-      <div class="features-sticky reveal">
-        <div class="eyebrow">01 / FEATURES</div>
-        <h2 class="section-title">轻量克制，<br />只留听歌时顺手的能力。</h2>
-        <p class="section-desc">
-          首次导入电脑授权、扫码绑定后，它安静地待在 Windows 托盘里，把常用的音乐控制延伸到手机上。
-        </p>
-        <p class="features-note">
-          一款由个人开发者制作、供自己和朋友日常使用的工具。打开即用，用完即走。
-        </p>
-      </div>
-
-      <div class="reveal">
-        <FeatureIndex items={features} />
-      </div>
-    </div>
-  </section>
-
-  <!-- ================= 02 睡前定时 ================= -->
-  <section class="night-band" id="bedtime">
-    <div class="container night-grid">
-      <div class="reveal">
-        <div class="eyebrow">02 / BEDTIME LISTENING</div>
-        <h2 class="section-title">关灯后，把停歌交给倒计时。</h2>
-        <p class="section-desc">
-          准备入睡前把音量调轻一点，选好时长。剩下的时间只管安心听，倒计时结束，电脑会自己安静下来。
-        </p>
-
-        <div class="night-points">
-          <div class="night-point">
-            <strong>计时在电脑上进行</strong>
-            <span>手机关掉页面、断开网络，都不影响电脑到点暂停。</span>
-          </div>
-          <div class="night-point">
-            <strong>只暂停音乐</strong>
-            <span>不会关机，也不会打断电脑上的其他任务。</span>
-          </div>
-          <div class="night-point">
-            <strong>时长自己定</strong>
-            <span>常用 15 / 30 / 60 分钟，也可以自定义 1–180 分钟；计时中能再加 10 分钟。</span>
-          </div>
-        </div>
-      </div>
-
-      <div class="reveal">
-        <TimerConsole />
-      </div>
-    </div>
-  </section>
-
-  <!-- ================= 03 三步上手 ================= -->
-  <section class="section" id="workflow">
+  <section class="home-features" id="features" aria-labelledby="features-title">
     <div class="container">
-      <div class="workflow-header reveal">
-        <div class="section-head" style="margin-bottom:0">
-          <div class="eyebrow">03 / QUICK SETUP</div>
-          <h2 class="section-title">三步配对，立刻开始遥控。</h2>
-          <p class="section-desc">不用查 IP，也不用改路由器设置。</p>
-        </div>
-        <a class="btn btn-outline" href="/guide">查看使用指南</a>
-      </div>
-
-      <div class="reveal">
-        <WorkflowRail steps={workflow} />
+      <div class="home-section-head"><p class="home-kicker">少一点折腾，多一点音乐</p><h2 id="features-title">刚刚好，够日常。</h2></div>
+      <div class="home-feature-grid">
+        {homeFeatures.map(item => (<article class="home-feature"><Icon name={item.icon} size={25} /><h3>{item.title}</h3><p>{item.body}</p></article>))}
       </div>
     </div>
   </section>
-
-  <!-- ================= 04 场景与兼容性 ================= -->
-  <section class="section" id="scenarios">
+  <section class="home-setup" id="workflow" aria-labelledby="setup-title">
     <div class="container">
-      <div class="reveal">
-        <ScenarioTabs items={scenarios} />
-      </div>
-      <div class="reveal">
-        <CompatGrid items={compatibility} />
-      </div>
+      <div class="home-setup-head"><h2 id="setup-title">三步，让音乐离你更近。</h2><a class="home-guide-link" href="/guide">查看使用指南 <Icon name="arrow" size={17} /></a></div>
+      <ol class="home-steps">
+        {homeSteps.map((item,index) => (<li class="home-step"><span class="home-step-number">0{index+1}</span><div><h3>{item.title}</h3><p>{item.body}</p></div></li>))}
+      </ol>
     </div>
   </section>
-
-  <ClosingSection />
-
-  <script>
-    import '../scripts/stage';
-    import '../scripts/timer-console';
-  </script>
+  <script>import '../scripts/stage';</script>
 </BaseLayout>

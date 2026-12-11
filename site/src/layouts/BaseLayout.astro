@@ -16,6 +16,7 @@ interface Props {
   current?: string;
   /** 是否在首屏使用透明导航（首页） */
   transparentHeader?: boolean;
+  home?: boolean;
 }
 
 const {
@@ -23,6 +24,7 @@ const {
   description = site.description,
   current = '',
   transparentHeader = false,
+  home = false,
 } = Astro.props;
 
 const pageTitle = title === site.name ? title : `${title} · ${site.name}`;
@@ -53,13 +55,13 @@ const canonical = Astro.site ? new URL(Astro.url.pathname, Astro.site).href : un
 
   </head>
 
-  <body>
+  <body class:list={{ homepage: home }}>
     <a class="skip-link" href="#main">跳到主要内容</a>
-    <Header current={current} transparent={transparentHeader} />
+    <Header current={current} transparent={transparentHeader} compact={home} />
     <main id="main">
       <slot />
     </main>
-    <Footer />
+    <Footer compact={home} />
 
     <script>
       import '../scripts/nav';

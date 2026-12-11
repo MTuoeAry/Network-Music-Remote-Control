@@ -1,8 +1,17 @@
 ---
 import { footerColumns, footerNote, site } from '../data/site';
+interface Props { compact?: boolean; }
+const { compact = false } = Astro.props;
 ---
 
-<footer class="site-footer">
+<footer class:list={['site-footer', compact && 'home-footer']}>
+  {compact ? (
+    <div class="container home-footer-inner">
+      <div class="home-footer-brand"><a href="/" class="brand"><img src="/brand/logo.svg" width="26" height="26" alt="" /><span>Orange Remote</span></a><p>给日常听歌，多一点自在。</p></div>
+      <nav class="home-footer-links" aria-label="页脚导航"><a href="/guide">使用指南</a><a href="/changelog">更新日志</a><a href="/privacy">隐私说明</a></nav>
+      <p class="home-copyright">© 2026 Orange Remote <span>个人与朋友的小工具</span></p>
+    </div>
+  ) : (
   <div class="container">
     <div class="footer-grid">
       <div>
@@ -42,4 +51,5 @@ import { footerColumns, footerNote, site } from '../data/site';
       <span class="mono">内容更新于 {site.updatedAt}</span>
     </div>
   </div>
+  )}
 </footer>

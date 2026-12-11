@@ -38,8 +38,8 @@ export const footerColumns: FooterColumn[] = [
     title: '产品',
     links: [
       { label: '核心功能', href: '/#features' },
-      { label: '使用场景', href: '/#scenarios' },
-      { label: '兼容性', href: '/#compatibility' },
+      { label: '使用流程', href: '/#workflow' },
+      { label: '兼容性', href: '/guide#limits' },
     ],
   },
   {

@@ -1,267 +1,41 @@
 ---
-/**
- * 首屏双端演示。
- *
- * 界面结构按真实产品还原：
- * - 电脑端：左侧导航（运行概览 / 设备管理 / 设置）+ 内容区，深色配色
- * - 手机端：状态条、封面、曲目、主控、系统音量、定时暂停、解除绑定
- * 不展示软件不具备的能力（进度条、循环/随机、播放器内部音量）。
- * 所有数据为固定示例，交互只在本页内联动，不连接任何真实设备。
- */
+/** A distilled, local-only demo, rather than a literal client screenshot. */
 import Icon from './Icon.astro';
-import { demoDeviceName, demoInitialVolume, demoTracks, timerPresets } from '../data/demo';
-
+import { demoInitialVolume, demoTracks } from '../data/demo';
 const first = demoTracks[0];
 ---
-
-<div class="stage" data-stage>
-  <div class="stage-bar">
-    <span class="pill pill-demo">
-      <span class="pill-dot" aria-hidden="true"></span>
-      产品演示 · 未连接真实设备
-    </span>
-
-    <div class="stage-toggle" role="tablist" aria-label="切换电脑端视图">
-      <button type="button" role="tab" class="is-active" id="demo-player-tab" aria-controls="desktopDemoPanel" aria-selected="true" tabindex="0" data-stage-view="player">
-        播放状态
-      </button>
-      <button type="button" role="tab" id="demo-pair-tab" aria-controls="desktopDemoPanel" aria-selected="false" tabindex="-1" data-stage-view="pair">
-        扫码绑定
-      </button>
-    </div>
-  </div>
-
-  <div class="devices">
-    <svg class="vinyl-grooves" viewBox="0 0 520 520" fill="none" aria-hidden="true">
-      <circle cx="260" cy="260" r="244" stroke="#141614" stroke-opacity="0.06" stroke-dasharray="4 6"></circle>
-      <circle cx="260" cy="260" r="204" stroke="#141614" stroke-opacity="0.05"></circle>
-      <circle cx="260" cy="260" r="162" stroke="#169C46" stroke-opacity="0.08"></circle>
-      <circle cx="260" cy="260" r="118" stroke="#141614" stroke-opacity="0.04"></circle>
-    </svg>
-
-    <svg class="sync-arc" viewBox="0 0 600 300" preserveAspectRatio="none" fill="none" aria-hidden="true">
-      <path
-        d="M 470 40 C 400 150, 250 170, 130 250"
-        stroke="rgba(22, 156, 70, 0.22)"
-        stroke-width="1.5"
-        stroke-dasharray="4 5"></path>
-      <path
-        class="sync-arc-pulse"
-        data-sync-arc
-        d="M 470 40 C 400 150, 250 170, 130 250"
-        stroke="#169C46"
-        stroke-width="2.5"
-        stroke-linecap="round"
-        stroke-dasharray="60 240"></path>
-    </svg>
-
-    <!-- ================= Windows 客户端 ================= -->
-    <div class="win" role="group" aria-label="Windows 客户端演示界面（示例数据）">
-      <div class="win-titlebar">
-        <span class="win-title-left">
-          <img src="/brand/logo.svg" width="15" height="15" alt="" aria-hidden="true" />
-          Orange Remote
-        </span>
-        <span class="win-controls" aria-hidden="true"><span></span><span></span></span>
-      </div>
-
-      <div class="win-body">
-        <div class="win-sidebar">
-          <button type="button" class="win-nav-item is-active" data-win-nav="player" aria-pressed="true">
-            <span class="win-nav-dot" aria-hidden="true"></span>运行概览
-          </button>
-          <button type="button" class="win-nav-item" data-win-nav="pair" aria-pressed="false">
-            <span class="win-nav-dot" aria-hidden="true"></span>设备管理
-          </button>
-          <div class="win-nav-item">
-            <span class="win-nav-dot" aria-hidden="true"></span>设置
-          </div>
-          <div class="win-conn">
-            <span>中转连接</span>
-            <strong>已连接</strong>
-          </div>
+<figure class="showcase" data-stage aria-label="手机与电脑联动演示">
+  <div class="showcase-devices">
+    <div class="demo-desktop" role="group" aria-label="电脑端演示">
+      <div class="demo-window-bar"><span><img src="/brand/logo.svg" width="19" height="19" alt="" />Orange Remote</span><div class="demo-window-marks" aria-hidden="true"><i></i><i></i><i></i></div></div>
+      <div class="demo-desktop-body">
+        <div class="demo-desktop-track">
+          <img class="demo-desktop-cover" src={first.cover} alt="演示专辑封面" data-win-cover width="640" height="640" />
+          <div class="demo-desktop-meta"><p class="demo-player">网易云音乐</p><h2 data-win-title>{first.title}</h2><p data-win-artist>{first.artist}</p><span class="demo-playback"><i aria-hidden="true"></i><span data-win-status>正在播放</span></span></div>
         </div>
-
-        <div class="win-content" id="desktopDemoPanel" role="tabpanel" aria-labelledby="demo-player-tab" tabindex="0">
-          <!-- 运行概览 -->
-          <div class="win-view" data-win-view="player">
-            <div class="win-now">
-              <div class="win-cover">
-                <img src={first.cover} alt="" data-win-cover width="96" height="96" />
-              </div>
-              <div class="win-meta">
-                <span class="win-status-line">
-                  <span class="dot" aria-hidden="true"></span>
-                  <span data-win-status>正在播放</span>
-                </span>
-                <div class="win-title" data-win-title>{first.title}</div>
-                <div class="win-artist" data-win-artist>{first.artist}</div>
-                <div class="win-player" data-win-player>{first.player}</div>
-              </div>
-            </div>
-
-            <div class="win-rows">
-              <div class="win-row">
-                <span>系统音量</span>
-                <span class="win-vol">
-                  <span class="win-vol-track"><span class="win-vol-fill" data-win-vol style="width: 64%"></span></span>
-                  <strong data-win-vol-text>64%</strong>
-                </span>
-              </div>
-              <div class="win-row">
-                <span>定时暂停</span>
-                <strong data-win-timer>未开启</strong>
-              </div>
-              <div class="win-row">
-                <span>手机控制入口</span>
-                <strong>正常</strong>
-              </div>
-              <div class="win-row">
-                <span>播放器支持能力</span>
-                <strong>播放 · 切歌 · 音量</strong>
-              </div>
-            </div>
-          </div>
-
-          <!-- 设备管理 / 扫码绑定 -->
-          <div class="win-view" data-win-view="pair" hidden>
-            <div class="win-pair">
-              <div class="win-qr" aria-hidden="true">
-                <svg viewBox="0 0 88 88" width="100%" height="100%" fill="none">
-                  <rect x="4" y="4" width="22" height="22" rx="3" stroke="#141614" stroke-width="5"></rect>
-                  <rect x="11" y="11" width="8" height="8" rx="1.5" fill="#169C46"></rect>
-                  <rect x="62" y="4" width="22" height="22" rx="3" stroke="#141614" stroke-width="5"></rect>
-                  <rect x="69" y="11" width="8" height="8" rx="1.5" fill="#141614"></rect>
-                  <rect x="4" y="62" width="22" height="22" rx="3" stroke="#141614" stroke-width="5"></rect>
-                  <rect x="11" y="69" width="8" height="8" rx="1.5" fill="#141614"></rect>
-                  <rect x="36" y="8" width="6" height="6" fill="#141614"></rect>
-                  <rect x="46" y="8" width="6" height="14" fill="#141614"></rect>
-                  <rect x="36" y="20" width="6" height="14" fill="#141614"></rect>
-                  <rect x="8" y="36" width="14" height="6" fill="#141614"></rect>
-                  <rect x="28" y="36" width="12" height="6" fill="#169C46"></rect>
-                  <rect x="44" y="34" width="16" height="16" rx="4" fill="#E85D1A"></rect>
-                  <rect x="66" y="36" width="8" height="12" fill="#141614"></rect>
-                  <rect x="36" y="56" width="8" height="14" fill="#141614"></rect>
-                  <rect x="50" y="56" width="12" height="6" fill="#141614"></rect>
-                  <rect x="68" y="56" width="16" height="6" fill="#141614"></rect>
-                  <rect x="50" y="68" width="8" height="16" fill="#141614"></rect>
-                  <rect x="64" y="68" width="10" height="8" fill="#169C46"></rect>
-                </svg>
-              </div>
-              <div class="win-pair-meta">
-                <div class="win-pair-title">手机扫码绑定</div>
-                <div class="win-pair-sub">用手机相机或浏览器扫描，然后在电脑上确认</div>
-                <div class="win-pair-code">绑定码 <b>DEMO-0000</b></div>
-                <div class="win-pair-note">演示二维码不可扫描 · 真实配对码 5 分钟内一次有效</div>
-              </div>
-            </div>
-
-            <div class="win-rows">
-              <div class="win-row">
-                <span>手机授权</span>
-                <strong>演示 · 1 台</strong>
-              </div>
-            </div>
-          </div>
-        </div>
+        <div class="demo-desktop-volume"><span>系统音量</span><span class="demo-volume-track" aria-hidden="true"><i data-win-vol style={`width:${demoInitialVolume}%`}></i></span><span data-win-vol-text>{demoInitialVolume}%</span></div>
       </div>
     </div>
-
-    <!-- ================= 手机 PWA ================= -->
-    <div class="phone" role="group" aria-label="手机遥控器演示界面（示例数据）">
-      <div class="phone-frame">
-        <div class="phone-screen">
-          <div class="app-statusbar">
-            <span class="dot" aria-hidden="true"></span>
-            <span data-phone-status>已连接</span>
-            <span class="device">{demoDeviceName}</span>
-          </div>
-
-          <div class="app-cover">
-            <img src={first.cover} alt="" data-phone-cover width="240" height="240" />
-          </div>
-
-          <div class="app-track">
-            <div class="app-title" data-phone-title>{first.title}</div>
-            <div class="app-artist" data-phone-artist>{first.artist}</div>
-            <div class="app-player" data-phone-player>{first.player}</div>
-          </div>
-
-          <div class="app-controls">
-            <button type="button" class="app-ctrl" data-phone-prev aria-label="上一首">
-              <Icon name="prev" size={16} solid />
-            </button>
-            <button type="button" class="app-ctrl app-ctrl-primary" data-phone-play aria-label="暂停">
-              <Icon name="pause" size={20} solid />
-            </button>
-            <button type="button" class="app-ctrl" data-phone-next aria-label="下一首">
-              <Icon name="next" size={16} solid />
-            </button>
-          </div>
-
-          <div class="app-volume">
-            <button type="button" class="app-mute" data-phone-mute aria-label="静音">
-              <Icon name="volume" size={16} />
-            </button>
-            <input
-              type="range"
-              class="app-slider"
-              min="0"
-              max="100"
-              step="1"
-              value={String(demoInitialVolume)}
-              data-phone-volume
-              aria-label="Windows 系统音量（演示）"
-              style="--fill: 64%"
-            />
-            <span class="app-vol-value" data-phone-vol-text>{demoInitialVolume}</span>
-          </div>
-          <div class="app-volume-note">Windows 系统音量</div>
-
-          <div class="app-timer">
-            <div class="app-timer-head">
-              <span>定时暂停</span>
-              <span class="app-timer-remain" data-phone-timer-text hidden></span>
-            </div>
-            <div class="app-chips" data-phone-timer-chips>
-              {
-                timerPresets.map((minutes) => (
-                  <button type="button" class="app-chip" data-timer-min={minutes}>
-                    {minutes} 分
-                  </button>
-                ))
-              }
-              <button type="button" class="app-chip" data-timer-custom aria-expanded="false" aria-controls="phoneTimerForm">自定义</button>
-            </div>
-            <div class="app-chips" data-phone-timer-active hidden>
-              <button type="button" class="app-chip" data-timer-extend>再加 10 分钟</button>
-              <button type="button" class="app-chip" data-timer-cancel>取消</button>
-            </div>
-            <form class="app-timer-custom" id="phoneTimerForm" data-timer-form hidden novalidate>
-              <input
-                type="number"
-                inputmode="numeric"
-                min="1"
-                max="180"
-                step="1"
-                value="45"
-                data-timer-input
-                aria-label="自定义定时分钟数"
-              />
-              <span>分钟</span>
-              <button type="submit" class="app-chip">设定</button>
-              <span class="app-timer-error" data-timer-error role="alert"></span>
-            </form>
-          </div>
-
-          <div class="app-footer">解除绑定</div>
+    <div class="demo-phone" role="group" aria-label="可操作的手机遥控演示">
+      <div class="demo-phone-speaker" aria-hidden="true"></div>
+      <div class="demo-phone-screen">
+        <div class="demo-phone-heading"><Icon name="monitor" size={13} /><span>我的电脑</span><span class="demo-phone-online" aria-hidden="true"></span></div>
+        <img class="demo-phone-cover" src={first.cover} alt="演示专辑封面" data-phone-cover width="640" height="640" />
+        <div class="demo-phone-track"><h2 data-phone-title>{first.title}</h2><p data-phone-artist>{first.artist}</p></div>
+        <div class="demo-transport">
+          <button type="button" data-phone-prev aria-label="上一首"><Icon name="prev" size={19} solid /></button>
+          <button type="button" class="demo-play" data-phone-play aria-label="暂停"><span data-icon-pause><Icon name="pause" size={23} solid /></span><span data-icon-play hidden><Icon name="play" size={23} solid /></span></button>
+          <button type="button" data-phone-next aria-label="下一首"><Icon name="next" size={19} solid /></button>
         </div>
+        <div class="demo-phone-volume">
+          <button type="button" data-phone-mute aria-label="静音"><span data-icon-volume><Icon name="volume" size={18} /></span><span data-icon-muted hidden><Icon name="muted" size={18} /></span></button>
+          <input type="range" min="0" max="100" step="1" value={String(demoInitialVolume)} data-phone-volume aria-label="Windows 系统音量（演示）" style={`--fill:${demoInitialVolume}%`} />
+          <span data-phone-vol-text>{demoInitialVolume}</span>
+        </div>
+        <p class="demo-volume-note">Windows 系统音量</p>
       </div>
     </div>
   </div>
-
-  <p class="stage-caption">
-    <span data-stage-log role="status">点一点切歌、音量或定时，看两端一起变化。</span>
-    <span class="mono">示例数据 · 不连接真实设备</span>
-  </p>
-</div>
+  <figcaption><span class="demo-label">互动演示</span><span>试试手机上的按钮，不连接真实设备。</span></figcaption>
+  <span class="sr-only" data-stage-log role="status"></span>
+</figure>
