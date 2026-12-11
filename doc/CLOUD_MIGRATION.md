@@ -26,7 +26,8 @@
 - 新测试子域名在确认 NXDOMAIN 后通过 Custom Domain 绑定。正式域名没有加入 Wrangler 配置。
 - Cloudflare OAuth 由所有者完成；未启用收费产品或修改套餐。套餐账单读取未获权限，不能声称已完成账户账单审计。
 - `.dev.vars`、`.temp/cloud-staging-secrets.json`、测试配置和浏览器 Cookie 均被 Git 忽略，禁止提交或展示。
-- 测试环境维护入口暂已启用并由随机维护密钥保护，用于隔离身份与迁移验证；完成维护后关闭。旧令牌交换仍关闭。
+- 测试环境维护入口已关闭，使用原维护密钥请求仍返回 404；旧令牌交换也关闭。Worker 入口检查当前开关，避免活动 DO 延后应用旧环境变量造成关闭延迟。
+- 当前云端代码 `5e2a7cc`，部署版本 `a47a1ae1-b8cf-4f87-951c-4958e2ba3800`；维护关闭后更新元数据仍为 200。
 
 ## 本地开发
 
@@ -52,6 +53,8 @@ npm test
 dotnet run --project tests/desktop
 node tools/check-cloud-transport.mjs
 node tools/check-cloud-migration.mjs
+# 可选：真实运行库只读备份 → 本地 workerd → 副本回滚；真实授权不会上传云端
+node tools/rehearse-cloud-migration.mjs <只读源库路径> <原桌面配置路径>
 # 实际 Windows 测试客户端在线，首次执行在桌面确认测试浏览器
 node tools/check-cloud-web.mjs https://orange-remote-staging.orangestar.asia <公开配对会话码>
 # 停止独立测试客户端后检查网页仍可访问和授权保留
@@ -66,11 +69,11 @@ node tools/check-cloud-web.mjs https://orange-remote-staging.orangestar.asia --o
 `npx wrangler deploy --config apps/cloud/wrangler.jsonc` 只部署测试服务；`--dry-run` 仅打包。
 GitHub 工作流均手动触发；桌面工作流只创建 Draft Release，不会发布为最新版。
 更新代理需 `RELEASE_REPOSITORY=owner/repo` 和私有仓库只读 `GITHUB_RELEASE_TOKEN` Secret。
-测试显式指定 `RELEASE_TAG=v0.4.1`，草稿还须设置匹配的数字 `RELEASE_ID`；GitHub 按标签查询只返回已发布包。代理按 ID 读取并核对标签，客户端不会拿到 GitHub Token；正式环境不配置此测试固定项，仍读取 latest。
-`codex/cloud-relay` 已获所有者许可并推送到现有私有仓库；未合并主分支或正式发布。私有 Draft Release `v0.4.1`（ID `477829529`）已完整上传，远端安装包大小/SHA-256 与候选包一致，真实私有更新说明文件下载通过。CLI 登录在指定本机已有代理后成功；没有将本机上传凭证用于云端。
-测试 Worker 固定读取上述草稿；尚待所有者配置仓库 Contents-read 凭证 `GITHUB_RELEASE_TOKEN`，再部署固定配置和代码、验证真实云端安装包下载。
-配置真实测试 Release 后，执行 `dotnet run --project tests/desktop -- --cloud-update .temp/cloud-stage-profile`，使用现有更新器下载并核对大小、SHA-256 和文件版本；该入口绝不启动安装器。
-可追加第三个参数指定只读的旧版 exe，验证真实下载包在 `.temp` 副本上的替换及模拟启动失败后的原文件恢复；不运行正式安装辅助进程、客户端或生产 IPC。入口已构建通过，实物云端下载和副本恢复仍待凭证配置后执行。
+测试固定 `RELEASE_TAG=v0.4.1` / `RELEASE_ID=477829529`；代理按 ID 读取并核对标签，客户端不会拿到 GitHub Token。正式环境不配置此测试固定项，仍读取 latest。
+`codex/cloud-relay` 已获所有者许可并推送至私有仓库，未合并主分支。`v0.4.1` 已标记为 **Pre-release / 非 Latest**；GitHub latest API 仍为 404（仓库尚无稳定版）。由于真实 Contents-read 凭证可读仓库但读取草稿返回 403，测试交付改用预发布，没有扩大凭证权限。正式桌面/域名/更新源均未切换。
+所有者已将 `GITHUB_RELEASE_TOKEN` 配置到测试 Worker。CLI 登录使用本机已有代理，上传凭证只留在本机，未用于 Worker。
+已执行 `dotnet run --project tests/desktop -c Release --no-build -- --cloud-update .temp/cloud-stage-profile <只读的正式 0.3.2 exe>`：真实 GitHub → Worker → 原生更新器下载 192604388 字节，版本/大小/SHA-256 全部一致；下载包在 `.temp` 副本上替换成功，模拟启动失败后精确恢复原文件。
+该入口不运行正式安装辅助进程、客户端或生产 IPC；本轮未做正式安装全流程。验证产生的包与替换副本已由入口清理，仅保留忽略目录中的验证元数据。
 
 ## 授权迁移与回滚
 
@@ -82,9 +85,11 @@ GitHub 工作流均手动触发；桌面工作流只创建 Draft Release，不�
 默认只允许写 `.temp` 演练副本；正式地址或数据库需要显式 `NMRC_ALLOW_PRODUCTION=CONFIRMED`，这不是所有者批准的替代品。
 合并不会覆盖不同身份，也不会从旧快照恢复已撤销授权。旧库无电脑撤销字段，因此回滚时禁用其凭证并撤销其手机授权。
 回滚使用本分支中带 Cookie 桥的 Node 服务，不能把旧数据库直接覆盖回去；保留原 0.3.2 程序、库和 Tunnel 作为恢复材料。
+真实数据副本演练已通过：原库 6 台历史电脑，仅选当前 1 台及其 71 条授权记录（1 条有效）；经过本地 workerd 导入/导出，原电脑凭证可认证、手机凭证摘要不变。副本撤销后合并旧快照不能恢复授权，未选电脑及全部历史记录保留，正式库授权核对不变。真实授权仅进入本地演练运行时，未导入 Cloudflare。
+演练快照含授权摘要，只保存在忽略目录 `.temp/migration-rehearsal`，不得提交或分享。Windows workerd 最高支持 2026-08-06，因此本地测试沿用 2026-07-01，线上仍是 2026-12-01；真实线上手机与下载验收另有记录。
 
 ## 正式切换前仍需完成
 
-1. 私有 GitHub Release 的真实包下载、校验和安装失败恢复；完成前不切更新源。
-2. 云端观察、真实账户用量确认及正式授权迁移/回滚演练。iPhone 本轮人工验收不等于 72 小时稳定性验收。
+1. 云端持续观察与真实账户用量确认；本轮功能及真机验证不等于 72 小时稳定性验收。
+2. 获准正式切换后，在维护窗口执行最终授权快照/迁移、安装器全流程与版本握手验证；现阶段只完成副本演练，不提前改生产。
 3. 所有者批准正式切换后，才调整 `music.orangestar.asia` 和正式桌面连接；不运行双活控制。
