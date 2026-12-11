@@ -57,6 +57,10 @@ artifacts/
 *.pfx
 *.p12
 secrets/
+.dev.vars
+.dev.vars.*
+.wrangler/
+dist-cloud/
 
 # ---------- 实测产物 ----------
 # 实测产生的截图、音频、日志原始数据保留在 doc/evidence 下，需显式纳入版本管理

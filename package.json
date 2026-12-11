@@ -7,12 +7,15 @@
   "workspaces": [
     "packages/*",
     "apps/server",
-    "apps/web"
+    "apps/web",
+    "apps/cloud"
   ],
   "engines": {
     "node": ">=20"
   },
   "scripts": {
+    "build:cloud": "npm run build --workspace=@nmrc/protocol && npm run build:cloud --workspace=@nmrc/web && npm run build --workspace=@nmrc/cloud",
+    "dev:cloud": "npm run dev --workspace=@nmrc/cloud",
     "build": "npm run build --workspace=@nmrc/protocol && npm run build --workspace=@nmrc/server && npm run build --workspace=@nmrc/web",
     "dev:server": "npm run dev --workspace=@nmrc/server",
     "start:server": "node scripts/dev-server.mjs",
@@ -24,6 +27,7 @@
     "clean": "rimraf packages/*/dist apps/*/dist apps/*/tsconfig.tsbuildinfo"
   },
   "devDependencies": {
+    "puppeteer-core": "^26.1.0",
     "rimraf": "^6.0.1",
     "typescript": "^5.7.2"
   }
