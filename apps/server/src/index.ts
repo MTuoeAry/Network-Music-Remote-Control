@@ -30,6 +30,7 @@ import { Hub } from './hub.js';
 import { Store } from './store.js';
 import { hashToken } from './security/tokens.js';
 import { serveDesktopUpdate } from './desktop-updates.js';
+import { cloudCookie, cloudSession } from './cloud-compat.js';
 
 export interface ServerConfig {
   port: number;
@@ -184,6 +185,7 @@ export async function startServer(config: ServerConfig): Promise<StartedServer> 
   async function handleHttp(req: IncomingMessage, res: ServerResponse): Promise<void> {
     const url = new URL(req.url ?? '/', `http://${req.headers.host ?? 'localhost'}`);
     const path = url.pathname;
+    if (path === '/api/session') { await cloudSession(req, res, store, hub, config.publicBaseUrl, readBody); return; }
     if (serveDesktopUpdate(req, res, url, store, config.desktopReleaseRoot ?? null)) return;
 
     // 将已授权手机的恢复入口写入安装信息，使主屏幕首次打开、存储丢失时
@@ -338,7 +340,7 @@ export async function startServer(config: ServerConfig): Promise<StartedServer> 
       return;
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
-      hub.attach(ws);
+      hub.attach(ws, cloudCookie(req, config.publicBaseUrl));
     });
   });
 

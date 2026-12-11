@@ -58,6 +58,8 @@ interface CommandTrace {
 }
 
 interface Connection {
+  /** Only populated by the same-origin rollback bridge, never from a URL. */
+  mobileCookieToken?: string;
   ws: WebSocket;
   /** 未鉴权时为 null。 */
   identity: Identity | null;
@@ -119,12 +121,13 @@ export class Hub {
   // -------------------------------------------------------------------------
 
   /** 接管一条新连接。 */
-  attach(ws: WebSocket): void {
+  attach(ws: WebSocket, mobileCookieToken?: string): void {
     const conn: Connection = {
       ws,
       identity: null,
       lastMessageAt: this.now(),
       awaitingPongSince: null,
+      mobileCookieToken,
     };
     this.connections.add(conn);
 
@@ -169,6 +172,16 @@ export class Hub {
   // -------------------------------------------------------------------------
 
   private handleMessage(conn: Connection, text: string): void {
+    if(conn.mobileCookieToken && conn.identity?.kind==='mobile') {
+      let compat: {type?:string};
+      try { compat=JSON.parse(text); } catch { compat={}; }
+      if(compat && ['cloud.ping','cloud.presence'].includes(compat.type??'')) {
+        if(!this.isBindingActive(conn.identity.bindingId)){this.sendError(conn,'BINDING_REVOKED','授权已被撤销',true);return;}
+        if(compat.type==='cloud.ping')conn.ws.send('{"type":"cloud.pong"}');
+        else this.broadcastPresence(conn.identity.deviceId,this.desktops.has(conn.identity.deviceId));
+        return;
+      }
+    }
     const parsed = parseClientMessage(text);
     if (!parsed.ok) {
       this.sendError(conn, 'INVALID_COMMAND', parsed.reason, false);
@@ -503,7 +516,8 @@ export class Hub {
       return;
     }
 
-    const binding = this.store.getBindingByTokenHash(hashToken(msg.bindingToken));
+    const credential = msg.bindingToken === '@cookie' ? conn.mobileCookieToken : msg.bindingToken;
+    const binding = credential ? this.store.getBindingByTokenHash(hashToken(credential)) : null;
     if (!binding) {
       this.sendError(conn, 'INVALID_TOKEN', '绑定凭证无效', true);
       return;
@@ -704,6 +718,12 @@ export class Hub {
   }
 
   /** 终止某个绑定的连接并通知。 */
+  public revokeMobileBinding(bindingId: string,deviceId: string): void {
+    if(this.store.getBinding(bindingId)?.deviceId!==deviceId)return;
+    this.store.revokeBinding(bindingId,deviceId,this.now());
+    this.terminateBinding(bindingId,'已解除绑定');
+  }
+
   private terminateBinding(bindingId: string, reason: string): void {
     this.rateBuckets.delete(bindingId);
     const sessions = this.mobiles.get(bindingId);

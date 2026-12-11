@@ -1,0 +1,84 @@
+# 云端迁移开发与交接
+
+当前为 **0.4.0 候选 / 独立测试环境**。生产仍是 0.3.2 + 本机 Node + Tunnel。
+工作目录 `H:\Network-Music-Remote-Control-cloud`，分支 `codex/cloud-relay`，基线 `bdbf4fd`。
+尚未迁移真实授权、替换正式客户端或变更 `music.orangestar.asia`。
+
+## 已实现
+
+- `apps/cloud`：Worker + 单个 SQLite RelayHub DO，Hibernation WebSocket、自动心跳响应。
+- 复用协议 v1 业务消息及校验、Node 凭证哈希格式；额外以 `cloudVersion:1` 协商云端传输。
+- 桌面主动 WSS，25 秒心跳、75 秒存活期限；连接/握手/发送有界，退避加抖动。
+- 桌面会话 epoch 隔离、5 秒指令期限、SQLite 回执去重；离线不排队、不重放。
+- 配对公开会话 5 分钟一次性有效、首次桌面核对确认、失败尝试及待确认数量限制。
+- 手机长期凭证仅存 HttpOnly/Secure/SameSite Cookie；脚本存储只有 `@cookie` 标识。
+- 原手机令牌可通过正文交换 Cookie，默认关闭迁移入口；不把凭证放 URL/manifest。
+- 封面兼容原桌面 32 位十六进制 ID，鉴权读取、缓存淘汰后的按需重传。
+- GitHub Release 更新代理保留原版本/大小/SHA-256 下载接口，服务端处理重定向并流式返回。
+- 本地回滚桥支持云端 Cookie 和缓存的云端网页；回滚合并保留手机与电脑撤销状态。
+
+## 测试环境
+
+- 可用：`https://orange-remote-staging.orangestar.asia`，Worker `orange-remote-staging`。
+- `workers.dev` 已部署，但本机直连超时；不可据此声称国内可用。
+- 新测试子域名在确认 NXDOMAIN 后通过 Custom Domain 绑定。正式域名没有加入 Wrangler 配置。
+- Cloudflare OAuth 由所有者完成；未启用收费产品或修改套餐。套餐账单读取未获权限，不能声称已完成账户账单审计。
+- `.dev.vars`、`.temp/cloud-staging-secrets.json`、测试配置和浏览器 Cookie 均被 Git 忽略，禁止提交或展示。
+
+## 本地开发
+
+```powershell
+npm ci
+npm run build:cloud
+node scripts/cloud-admin.mjs init-local
+npm run dev:cloud
+# 另开终端，为独立本地环境生成身份；不修改 %APPDATA%\Nmrc
+node scripts/cloud-admin.mjs enroll --url http://localhost:8790 --out .temp/cloud-profile/config.json
+dotnet run --project apps/desktop -- --profile H:\Network-Music-Remote-Control-cloud\.temp\cloud-profile
+```
+
+显式 `--profile` 隔离配置、Mutex、定时文件及更新目录，不开放正式本地控制管道，并禁用自启/安装更新。
+常规启动仍加载原配置。不要用测试程序的 `--exit` 操作正式实例。
+
+## 回归命令
+
+```powershell
+npm run build
+npm run typecheck
+npm test
+dotnet run --project tests/desktop
+node tools/check-cloud-transport.mjs
+node tools/check-cloud-migration.mjs
+# 实际 Windows 测试客户端在线，首次执行在桌面确认测试浏览器
+node tools/check-cloud-web.mjs https://orange-remote-staging.orangestar.asia <公开配对会话码>
+# 停止独立测试客户端后检查网页仍可访问和授权保留
+node tools/check-cloud-web.mjs https://orange-remote-staging.orangestar.asia --offline
+```
+
+测试使用的 fixture 仅存在于自动化测试，不能当成真实播放器能力或性能证据。
+实际浏览器检查只取消独立配置内的空定时器，不改变音乐播放或系统音量。
+
+## 部署与更新
+
+`npx wrangler deploy --config apps/cloud/wrangler.jsonc` 只部署测试服务；`--dry-run` 仅打包。
+GitHub 工作流均手动触发；桌面工作流只创建 Draft Release，不会发布为最新版。
+更新代理需 `RELEASE_REPOSITORY=owner/repo` 和私有仓库只读 `GITHUB_RELEASE_TOKEN` Secret。
+测试可显式指定 `RELEASE_TAG=v0.4.0`，避免读取正式 latest；客户端不会拿到 GitHub Token。
+真实私有 Release 上传、下载与安装尚需 GitHub 授权后验证；本轮未推送分支或发布 Release。
+
+## 授权迁移与回滚
+
+`scripts/cloud-admin.mjs` 支持 `export-local / import / export / merge-local`，凭证只从环境或忽略文件读取。
+`NMRC_CLOUD_ADMIN_TOKEN` 用于测试维护；云端默认关闭维护和旧令牌交换，仅维护窗口启用。
+真实导出必须使用一致性读取，导入前停止相关连接，最终切换需冻结配对/撤销/指令后再取最终快照。
+回滚先导出云端最新授权和撤销记录，再 `merge-local` 合并到停止服务的旧库副本；工具先做一致性备份。
+默认只允许写 `.temp` 演练副本；正式地址或数据库需要显式 `NMRC_ALLOW_PRODUCTION=CONFIRMED`，这不是所有者批准的替代品。
+合并不会覆盖不同身份，也不会从旧快照恢复已撤销授权。旧库无电脑撤销字段，因此回滚时禁用其凭证并撤销其手机授权。
+回滚使用本分支中带 Cookie 桥的 Node 服务，不能把旧数据库直接覆盖回去；保留原 0.3.2 程序、库和 Tunnel 作为恢复材料。
+
+## 正式切换前仍需完成
+
+1. iPhone Safari → 新测试主屏幕图标 → 关闭重开，以及手机蜂窝网实测。
+2. 私有 GitHub Release 的真实包下载、校验和安装失败恢复；完成前不切更新源。
+3. 云端观察、真实账户用量确认及正式授权迁移/回滚演练。浏览器测试不等于 iOS 验收，也不等于 72 小时稳定性验收。
+4. 所有者批准正式切换后，才调整 `music.orangestar.asia` 和正式桌面连接；不运行双活控制。
