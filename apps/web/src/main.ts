@@ -149,7 +149,9 @@ function render(): void {
         scanner = null;
         screen = 'bind';
         void submitBind(code);
-      }, () => { scanner = null; goBind(); });
+      }, () => { scanner = null; goBind(); }, () => {
+        scanner = null; screen = 'onboarding'; render();
+      });
       app.append(scanner.element);
       void scanner.start();
       return;
@@ -293,9 +295,7 @@ async function start(): Promise<void> {
     try { await client.restoreSession(); }
     catch {
       // A temporary cloud/network failure must not erase a working authorization.
-      app!.replaceChildren(renderLoading());
-      const notice = document.createElement('p');
-      notice.className = 'hint'; notice.textContent = '暂时无法恢复云端会话，正在重试，已有授权会保留。'; app!.append(notice);
+      app!.replaceChildren(renderLoading('正在恢复连接…', '暂时无法连接云端，正在重试。已有授权会保留。'));
       window.setTimeout(() => void start(), 5000); return;
     }
   }

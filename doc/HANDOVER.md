@@ -1,5 +1,7 @@
 # 项目交接文档
 
+> **2026-12-11 手机 UI 本地优化**：`codex/pwa-ui`，尚未部署。改动限 `apps/web` 的呈现、样式、品牌资源及错误外壳；扫码信任校验/解码/相机生命周期、授权与协议不变。见 [UI 截图与验证边界](evidence/pwa-ui-20261211/README.md)、[设计规范](DESIGN.md)、TESTING 1.40。正式 0.4.3、Worker/DNS 与现有授权未动；不要误认为手机当前已收到新 UI。
+
 > **当前目标与规划（2026-12-11）**：供个人及少量朋友使用，以够用、稳定、美观、易安装、低维护为目标。执行[短期开发路线](SHORT_TERM_PLAN.md)，竞品仅作参考，增强暂不开展。
 > **正式云端已收尾，0.4.3**：先读 [CLOUD_MIGRATION.md](CLOUD_MIGRATION.md) 当前状态与 [INSTALLATION.md](INSTALLATION.md)。正式程序在 `%LOCALAPPDATA%\Programs\Orange Remote`，原身份/授权保留，维护入口关闭，所有者确认正式 iPhone 主屏幕打开即用。下方本地 Node/Tunnel、旧版本与迁移中断记录属于历史；不要按其重启旧服务或重新注册身份。
 

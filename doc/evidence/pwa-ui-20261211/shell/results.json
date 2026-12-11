@@ -1,0 +1,24 @@
+{
+  "checksPassed": 11,
+  "observations": [
+    {
+      "check": "cached shell, hung headers",
+      "elapsedMs": 2072
+    },
+    {
+      "check": "background fresh response",
+      "shellElapsedMs": 2050,
+      "cacheUpdated": true
+    },
+    {
+      "check": "cached shell, hung body",
+      "elapsedMs": 2052
+    },
+    {
+      "check": "no cached shell",
+      "elapsedMs": 8046,
+      "status": 503
+    }
+  ],
+  "browserErrors": []
+}

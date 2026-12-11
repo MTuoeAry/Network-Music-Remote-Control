@@ -213,6 +213,10 @@ try {
   assert.equal(page.url(), launch);
   assert.equal(await page.evaluate(() => localStorage.getItem('nmrc.bindingToken')), 'ABCDEFGHIJKLMNOPQRSTUVWX');
   await page.screenshot({ path: join(output, 'uncached-timeout.png') });
+  for (const scheme of ['dark', 'light']) {
+    await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: scheme }]);
+    await page.screenshot({ path: join(output, `uncached-timeout-${scheme}.png`), fullPage: true });
+  }
   console.log(`PASS: no cached shell gives a clear retry page after ${elapsed}ms without clearing saved authorization`);
   observations.push({ check: 'no cached shell', elapsedMs: elapsed, status: response.status() });
 

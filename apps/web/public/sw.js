@@ -8,7 +8,7 @@
  */
 
 const CACHE = 'nmrc-shell-v4';
-const SHELL = ['/', '/icon.svg', '/icon-180.png'];
+const SHELL = ['/', '/icon.svg', '/icon-180.png', '/brand.svg'];
 const SHELL_WAIT_MS = 2000;
 const NAVIGATION_TIMEOUT_MS = 8000;
 
@@ -20,10 +20,10 @@ async function cachedShell() {
 function unavailablePage() {
   // 不包含凭证、播放器信息或虚构在线状态；重试保留当前地址的 query 和 fragment。
   return new Response(`<!doctype html><html lang="zh-CN"><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="dark light"><title>音乐遥控器</title>
-<style>body{font:16px/1.6 system-ui,sans-serif;background:#fbfbfc;color:#1a1a1f;max-width:32rem;margin:18vh auto;padding:24px}h1{font-size:24px;line-height:1.4}p{color:#686873;margin:16px 0 24px}button{font:600 16px/1.5 system-ui,sans-serif;border:0;border-radius:999px;background:#1a1a1f;color:white;padding:12px 22px;cursor:pointer}button:focus-visible{outline:2px solid #6666dd;outline-offset:4px}@media(prefers-color-scheme:dark){body{background:#0c0c0e;color:#f5f5f7}p{color:#a6a6b0}button{background:#f5f5f7;color:#17171b}}</style>
-<main data-offline-shell><h1>暂时无法打开音乐遥控</h1><p>当前连接暂时不可用。请检查网络后重试，已有绑定会保留。</p><button id="retry" type="button">重试连接</button></main>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark light"><title>Orange Remote · 音乐遥控</title>
+<style>*{box-sizing:border-box}body{font:15px/1.7 -apple-system,system-ui,sans-serif;background:#f6f8f6;color:#17241c;max-width:460px;margin:0 auto;padding:calc(env(safe-area-inset-top,0px) + 24px) max(24px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 24px) max(24px,env(safe-area-inset-left,0px))}header{font-weight:600}main{margin-top:14vh;margin-top:14dvh}svg{display:block;width:40px;height:40px;margin-bottom:24px;color:#20794b}h1{font-size:26px;line-height:1.4;letter-spacing:-.03em}p{color:#57665c;margin:12px 0 28px}button{line-height:1.4;font-family:inherit;font-size:15px;font-weight:600;width:100%;min-height:52px;border:0;border-radius:16px;background:#20794b;color:white;padding:12px 18px;cursor:pointer}button:focus-visible{outline:2px solid #20794b;outline-offset:4px}@media(prefers-color-scheme:dark){body{background:#101411;color:#f2f5f3}p{color:#a4b0a8}svg{color:#63d69d}button{background:#63d69d;color:#10251a}}</style>
+<header>Orange Remote</header><main data-offline-shell><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v6m0 4h.01"/></svg><h1>暂时无法打开音乐遥控</h1><p>当前连接暂时不可用。请检查网络后重试，已有绑定会保留。</p><button id="retry" type="button">重试连接</button></main>
 <script>document.getElementById('retry').addEventListener('click',function(){location.reload()})</script></html>`, {
     status: 503,
     headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' },

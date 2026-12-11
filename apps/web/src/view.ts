@@ -17,24 +17,16 @@ import {
   ICON_PLAY,
   ICON_PREV,
   ICON_VOLUME,
+  ICON_SCAN,
+  ICON_CODE,
+  ICON_LOCK,
+  ICON_MONITOR,
+  ICON_CLOSE,
+  CONNECTION_VISUAL,
 } from './icons';
 import type { RemoteState } from './remote';
 import { loadTimerMinutes, validTimerMinutes } from './timer-preferences';
-
-const h = <K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  attrs: Record<string, string> = {},
-  ...children: (Node | string)[]
-): HTMLElementTagNameMap[K] => {
-  const el = document.createElement(tag);
-  for (const [key, value] of Object.entries(attrs)) {
-    if (key === 'class') el.className = value;
-    else if (key === 'html') el.innerHTML = value;
-    else el.setAttribute(key, value);
-  }
-  for (const child of children) el.append(child);
-  return el;
-};
+import { h, brand, navigation, iconButton } from './ui';
 
 /** 剩余时间展示：只做格式化，不做本地倒计时（真实值来自桌面端状态）。 */
 function formatRemaining(sec: number): string {
@@ -94,13 +86,14 @@ export interface MainView {
 }
 
 export function createMainView(handlers: RenderHandlers): MainView {
-  const root = h('div', { class: 'screen' });
+  const root = h('div', { class: 'screen player-screen' });
   const statusText = h('span');
   const deviceText = h('span', { class: 'device' });
-  const statusbar = h('div', { class: 'statusbar' }, h('span', { class: 'dot' }), statusText, deviceText);
+  const statusbar = h('div', { class: 'statusbar', role: 'status' }, h('span', { class: 'dot' }), statusText, deviceText);
   const hint = h('div', { class: 'a2hs' }, h('span', { class: 'a2hs-text' },
     '点「分享」→「添加到主屏幕」，保存此手机专用入口，以后点开即用'));
-  const dismiss = h('button', { class: 'a2hs-close', type: 'button', 'aria-label': '关闭提示' }, '×');
+  const dismiss = h('button', { class: 'a2hs-close', type: 'button', 'aria-label': '关闭提示' },
+    h('span', { class: 'ui-icon', html: ICON_CLOSE }));
   dismiss.addEventListener('click', handlers.onDismissA2hs);
   hint.append(dismiss);
   const cover = h('div', { class: 'cover-wrap' });
@@ -278,8 +271,11 @@ export function createMainView(handlers: RenderHandlers): MainView {
         } else placeholder();
       }
       const hasTrack = Boolean(playback?.track?.title);
-      text(title, hasTrack ? playback!.track!.title : '未在播放');
-      text(artist, hasTrack ? playback!.track!.artist || '未知歌手' : '在电脑上开始播放音乐');
+      text(title, hasTrack ? playback!.track!.title : !playback
+        ? controllable() ? '正在读取播放状态…' : '等待电脑连接'
+        : playback.status === 'playing' || playback.status === 'paused' ? '歌曲信息暂不可用' : '还没有播放音乐');
+      text(artist, hasTrack ? playback!.track!.artist || '未知歌手' : !playback && !controllable()
+        ? '连接恢复后自动同步' : '在电脑上打开播放器');
       if (hasTrack && caps?.album && playback?.track?.album) {
         text(album, playback.track.album);
         if (!album.parentNode) track.insertBefore(album, player.parentNode ? player : null);
@@ -375,40 +371,18 @@ export function renderOnboarding(handlers: {
   onStart: () => void;
   onManual: () => void;
 }): HTMLElement {
-  const root = h('div', { class: 'screen' });
-  const center = h('div', { class: 'center' });
-
-  center.append(
-    h('h1', {}, '音乐遥控器'),
-    h('p', {}, '用手机控制电脑上的音乐播放，无需安装 App。'),
-  );
-
-  const steps = h('ol', { class: 'steps' });
-  const items = [
-    '在电脑上打开客户端，生成绑定二维码',
-    '用手机扫描二维码',
-    '绑定完成后即可控制播放',
-  ];
-  items.forEach((text, index) => {
-    steps.append(
-      h(
-        'li',
-        {},
-        h('span', { class: 'num' }, `${index + 1}.`),
-        h('span', {}, text),
-      ),
-    );
-  });
-  center.append(steps);
-
-  const btn = h('button', { class: 'btn' }, '扫码绑定');
+  const root = h('div', { class: 'screen flow-screen onboarding-screen' });
+  const hero = h('div', { class: 'onboarding-hero' },
+    h('div', { class: 'connection-art', html: CONNECTION_VISUAL }),
+    h('h1', {}, '电脑上的音乐，', h('br'), '在手边掌控。'),
+    h('p', { class: 'flow-description' }, '连接你的电脑，随时切歌、调音量。'));
+  const btn = iconButton('扫码绑定', ICON_SCAN);
   btn.addEventListener('click', handlers.onStart);
-  center.append(btn);
-  const manual = h('button', { class: 'btn btn-secondary' }, '输入绑定码');
+  const manual = iconButton('输入绑定码', ICON_CODE, true);
   manual.addEventListener('click', handlers.onManual);
-  center.append(manual);
-
-  root.append(center);
+  root.append(brand(), hero,
+    h('div', { class: 'flow-actions' }, btn, manual),
+    h('p', { class: 'flow-footnote' }, '在电脑客户端「设备管理」中生成二维码'));
   return root;
 }
 
@@ -424,21 +398,33 @@ export function renderBindInput(handlers: {
   /** 是否运行在「添加到主屏幕」的独立窗口里。 */
   standalone?: boolean;
 }): HTMLElement {
-  const root = h('div', { class: 'screen' });
-  const center = h('div', { class: 'center' });
+  const root = h('div', { class: 'screen flow-screen bind-screen' });
+  root.append(navigation(handlers.onCancel, '返回', handlers.busy));
+  const center = h('div', { class: 'flow-content' });
+  const awaitingConfirmation = handlers.busy && handlers.cloud && Boolean(handlers.notice);
+  const heading = h('div', { class: 'flow-heading' },
+    h('span', { class: 'flow-symbol ui-icon', html: handlers.busy ? ICON_MONITOR : ICON_CODE }),
+    h('h1', {}, awaitingConfirmation ? '在电脑上确认' : handlers.busy ? '正在绑定…' : '输入绑定码'),
+    h('p', { class: 'flow-description' }, awaitingConfirmation
+      ? '请核对两端显示的确认信息，完成此次绑定。'
+      : handlers.busy ? '正在连接电脑，请稍候。' : '打开电脑客户端「设备管理」，查看二维码旁的绑定码。'));
+  center.append(heading);
 
-  center.append(
-    h('h1', {}, '输入绑定码'),
-    h('p', {}, '在电脑客户端的「设备管理」中可以看到绑定码。'),
-  );
+  if (handlers.busy) {
+    center.append(h('div', { class: 'pair-pending', role: 'status', 'aria-live': 'polite' },
+      h('div', { class: 'spinner' }),
+      h('p', { class: 'pair-notice' }, handlers.notice || '正在提交绑定请求…')),
+    h('p', { class: 'flow-footnote' }, '绑定完成后，会自动进入遥控器。'));
+    root.append(center);
+    return root;
+  }
 
   if (handlers.standalone) {
-    // iOS 上独立窗口与 Safari 的存储互不相通，必须在这里单独绑定一次，
-    // 否则用户会以为「明明在 Safari 绑过了」。
+    // 自动恢复在入口层先执行；仅未恢复时才展示这里的一次性绑定提示。
     center.append(
       h(
         'p',
-        { class: 'notice' },
+        { class: 'flow-tip' },
           handlers.cloud ? '若主屏幕首次打开尚未恢复授权，请在这里完成一次绑定确认。后续打开将自动恢复。' : '旧图标没有保存授权时，先用 Safari 扫码，再从已连接的页面重新添加到主屏幕。',
       ),
     );
@@ -458,8 +444,6 @@ export function renderBindInput(handlers: {
   if (handlers.notice) center.append(h('p', { class: 'notice', role: 'status' }, handlers.notice));
   const submit = h('button', { class: 'btn' }, handlers.busy ? '绑定中…' : '绑定');
   submit.disabled = handlers.busy;
-  const cancel = h('button', { class: 'btn btn-secondary' }, '返回');
-  cancel.disabled = handlers.busy;
 
   const doSubmit = () => {
     const code = input.value.trim().toUpperCase().replace(/\s+/g, '');
@@ -469,7 +453,7 @@ export function renderBindInput(handlers: {
 
   // 绑定码有 18 位，手动敲很容易错。iOS 独立窗口同样支持剪贴板读取，
   // 失败时退回「长按输入框粘贴」，不阻塞主流程。
-  const paste = h('button', { class: 'btn btn-secondary', type: 'button' }, '从剪贴板粘贴');
+  const paste = h('button', { class: 'link-btn paste-btn', type: 'button' }, '从剪贴板粘贴');
   paste.addEventListener('click', () => {
     void (async () => {
       try {
@@ -486,19 +470,23 @@ export function renderBindInput(handlers: {
   });
 
   submit.addEventListener('click', doSubmit);
-  cancel.addEventListener('click', handlers.onCancel);
   input.addEventListener('keydown', (event) => {
     if (event.key === 'Enter') doSubmit();
   });
 
-  center.append(input, paste);
+  const field = h('div', { class: 'code-field' },
+    h('label', { for: 'pairing-code', class: 'field-label' }, '绑定码'), input, paste);
+  input.id = 'pairing-code';
+  input.setAttribute('enterkeyhint', 'go');
+  if (handlers.error) { input.setAttribute('aria-invalid', 'true'); input.setAttribute('aria-describedby', 'bind-error'); }
+  center.append(field);
   if (handlers.error) {
-    center.append(h('div', { class: 'notice' }, handlers.error));
+    center.append(h('div', { class: 'notice', id: 'bind-error', role: 'alert' }, handlers.error));
   }
-  const scan = h('button', { class: 'btn btn-secondary', type: 'button' }, '扫描电脑二维码');
+  const scan = iconButton('扫描电脑二维码', ICON_SCAN, true);
   scan.disabled = handlers.busy;
   scan.addEventListener('click', handlers.onScan);
-  center.append(submit, scan, cancel);
+  center.append(h('div', { class: 'flow-actions' }, submit, scan));
 
   root.append(center);
   return root;
@@ -506,28 +494,30 @@ export function renderBindInput(handlers: {
 
 /** 渲染授权失效提示。 */
 export function renderRevoked(handlers: { onRebind: () => void }): HTMLElement {
-  const root = h('div', { class: 'screen' });
-  const center = h('div', { class: 'center' });
+  const root = h('div', { class: 'screen flow-screen' });
+  const center = h('div', { class: 'flow-content state-content' });
 
   center.append(
+    h('span', { class: 'flow-symbol ui-icon', html: ICON_LOCK }),
     h('h1', {}, '授权已失效'),
-    h('p', {}, '这台电脑的授权已被撤销，需要重新扫码绑定。'),
+    h('p', { class: 'flow-description' }, '此入口已无法控制电脑，请重新扫码绑定。'),
   );
 
-  const btn = h('button', { class: 'btn' }, '重新绑定');
+  const btn = iconButton('重新绑定', ICON_SCAN);
   btn.addEventListener('click', handlers.onRebind);
   center.append(btn);
 
-  root.append(center);
+  root.append(brand(), center);
   return root;
 }
 
 /** 渲染加载状态。 */
-export function renderLoading(text = '正在连接…'): HTMLElement {
-  const root = h('div', { class: 'screen' });
-  const center = h('div', { class: 'center' });
-  center.append(h('div', { class: 'spinner' }), h('p', {}, text));
-  root.append(center);
+export function renderLoading(text = '正在连接…', detail?: string): HTMLElement {
+  const root = h('div', { class: 'screen flow-screen' });
+  const center = h('div', { class: 'flow-content state-content', role: 'status' });
+  center.append(h('div', { class: 'spinner' }), h('h1', {}, text));
+  if (detail) center.append(h('p', { class: 'flow-description' }, detail));
+  root.append(brand(), center);
   return root;
 }
 

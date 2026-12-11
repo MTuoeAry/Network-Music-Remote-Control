@@ -1,0 +1,1016 @@
+{
+  "fixtureOnly": true,
+  "browser": "Edg/158.0.4370.61",
+  "checks": 126,
+  "results": [
+    {
+      "scene": "onboarding",
+      "theme": "dark",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "manual",
+      "theme": "dark",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "manual-error",
+      "theme": "dark",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "pending",
+      "theme": "dark",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "submitting",
+      "theme": "dark",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "loading",
+      "theme": "dark",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "recovery",
+      "theme": "dark",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "revoked",
+      "theme": "dark",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "scanner-starting",
+      "theme": "dark",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "scanner-active",
+      "theme": "dark",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "scanner-paused",
+      "theme": "dark",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "scanner-denied",
+      "theme": "dark",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "scanner-unavailable",
+      "theme": "dark",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "scanner-error",
+      "theme": "dark",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "scanner-image-error",
+      "theme": "dark",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "player",
+      "theme": "dark",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "offline",
+      "theme": "dark",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "reconnecting",
+      "theme": "dark",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "empty",
+      "theme": "dark",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "no-state",
+      "theme": "dark",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "no-session",
+      "theme": "dark",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "timer-custom",
+      "theme": "dark",
+      "width": 390,
+      "height": 893,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "timer-invalid",
+      "theme": "dark",
+      "width": 390,
+      "height": 919,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "timer-active",
+      "theme": "dark",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "modes",
+      "theme": "dark",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "command-pending",
+      "theme": "dark",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "command-error",
+      "theme": "dark",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "install-hint",
+      "theme": "dark",
+      "width": 390,
+      "height": 859,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "unbind",
+      "theme": "dark",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "long-text",
+      "theme": "dark",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "onboarding",
+      "theme": "light",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "manual",
+      "theme": "light",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "manual-error",
+      "theme": "light",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "pending",
+      "theme": "light",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "submitting",
+      "theme": "light",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "loading",
+      "theme": "light",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "recovery",
+      "theme": "light",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "revoked",
+      "theme": "light",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "scanner-starting",
+      "theme": "light",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "scanner-active",
+      "theme": "light",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "scanner-paused",
+      "theme": "light",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "scanner-denied",
+      "theme": "light",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "scanner-unavailable",
+      "theme": "light",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "scanner-error",
+      "theme": "light",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "scanner-image-error",
+      "theme": "light",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "player",
+      "theme": "light",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "offline",
+      "theme": "light",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "reconnecting",
+      "theme": "light",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "empty",
+      "theme": "light",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "no-state",
+      "theme": "light",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "no-session",
+      "theme": "light",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "timer-custom",
+      "theme": "light",
+      "width": 390,
+      "height": 893,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "timer-invalid",
+      "theme": "light",
+      "width": 390,
+      "height": 919,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "timer-active",
+      "theme": "light",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "modes",
+      "theme": "light",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "command-pending",
+      "theme": "light",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "command-error",
+      "theme": "light",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "install-hint",
+      "theme": "light",
+      "width": 390,
+      "height": 859,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "unbind",
+      "theme": "light",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "long-text",
+      "theme": "light",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "onboarding",
+      "theme": "dark",
+      "width": 320,
+      "height": 568,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "manual-error",
+      "theme": "dark",
+      "width": 320,
+      "height": 671,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "scanner-paused",
+      "theme": "dark",
+      "width": 320,
+      "height": 660,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "player",
+      "theme": "dark",
+      "width": 320,
+      "height": 653,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "timer-custom",
+      "theme": "dark",
+      "width": 320,
+      "height": 757,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "timer-active",
+      "theme": "dark",
+      "width": 320,
+      "height": 703,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "unbind",
+      "theme": "dark",
+      "width": 320,
+      "height": 677,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "long-text",
+      "theme": "dark",
+      "width": 320,
+      "height": 653,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "onboarding",
+      "theme": "light",
+      "width": 320,
+      "height": 568,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "manual-error",
+      "theme": "light",
+      "width": 320,
+      "height": 671,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "scanner-paused",
+      "theme": "light",
+      "width": 320,
+      "height": 660,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "player",
+      "theme": "light",
+      "width": 320,
+      "height": 653,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "timer-custom",
+      "theme": "light",
+      "width": 320,
+      "height": 757,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "timer-active",
+      "theme": "light",
+      "width": 320,
+      "height": 703,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "unbind",
+      "theme": "light",
+      "width": 320,
+      "height": 677,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "long-text",
+      "theme": "light",
+      "width": 320,
+      "height": 653,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "onboarding",
+      "theme": "dark",
+      "width": 360,
+      "height": 640,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "manual-error",
+      "theme": "dark",
+      "width": 360,
+      "height": 671,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "scanner-paused",
+      "theme": "dark",
+      "width": 360,
+      "height": 669,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "player",
+      "theme": "dark",
+      "width": 360,
+      "height": 649,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "timer-custom",
+      "theme": "dark",
+      "width": 360,
+      "height": 753,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "timer-active",
+      "theme": "dark",
+      "width": 360,
+      "height": 699,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "unbind",
+      "theme": "dark",
+      "width": 360,
+      "height": 672,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "long-text",
+      "theme": "dark",
+      "width": 360,
+      "height": 649,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "onboarding",
+      "theme": "light",
+      "width": 360,
+      "height": 640,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "manual-error",
+      "theme": "light",
+      "width": 360,
+      "height": 671,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "scanner-paused",
+      "theme": "light",
+      "width": 360,
+      "height": 669,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "player",
+      "theme": "light",
+      "width": 360,
+      "height": 649,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "timer-custom",
+      "theme": "light",
+      "width": 360,
+      "height": 753,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "timer-active",
+      "theme": "light",
+      "width": 360,
+      "height": 699,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "unbind",
+      "theme": "light",
+      "width": 360,
+      "height": 672,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "long-text",
+      "theme": "light",
+      "width": 360,
+      "height": 649,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "onboarding",
+      "theme": "dark",
+      "width": 430,
+      "height": 932,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "manual-error",
+      "theme": "dark",
+      "width": 430,
+      "height": 932,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "scanner-paused",
+      "theme": "dark",
+      "width": 430,
+      "height": 932,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "player",
+      "theme": "dark",
+      "width": 430,
+      "height": 932,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "timer-custom",
+      "theme": "dark",
+      "width": 430,
+      "height": 932,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "timer-active",
+      "theme": "dark",
+      "width": 430,
+      "height": 932,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "unbind",
+      "theme": "dark",
+      "width": 430,
+      "height": 932,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "long-text",
+      "theme": "dark",
+      "width": 430,
+      "height": 932,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "onboarding",
+      "theme": "light",
+      "width": 430,
+      "height": 932,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "manual-error",
+      "theme": "light",
+      "width": 430,
+      "height": 932,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "scanner-paused",
+      "theme": "light",
+      "width": 430,
+      "height": 932,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "player",
+      "theme": "light",
+      "width": 430,
+      "height": 932,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "timer-custom",
+      "theme": "light",
+      "width": 430,
+      "height": 932,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "timer-active",
+      "theme": "light",
+      "width": 430,
+      "height": 932,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "unbind",
+      "theme": "light",
+      "width": 430,
+      "height": 932,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "long-text",
+      "theme": "light",
+      "width": 430,
+      "height": 932,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "onboarding",
+      "theme": "dark",
+      "width": 844,
+      "height": 566,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "manual-error",
+      "theme": "dark",
+      "width": 844,
+      "height": 646,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "scanner-paused",
+      "theme": "dark",
+      "width": 844,
+      "height": 644,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "player",
+      "theme": "dark",
+      "width": 844,
+      "height": 581,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "timer-custom",
+      "theme": "dark",
+      "width": 844,
+      "height": 685,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "timer-active",
+      "theme": "dark",
+      "width": 844,
+      "height": 581,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "unbind",
+      "theme": "dark",
+      "width": 844,
+      "height": 605,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "long-text",
+      "theme": "dark",
+      "width": 844,
+      "height": 581,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "onboarding",
+      "theme": "light",
+      "width": 844,
+      "height": 566,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "manual-error",
+      "theme": "light",
+      "width": 844,
+      "height": 646,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "scanner-paused",
+      "theme": "light",
+      "width": 844,
+      "height": 644,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "player",
+      "theme": "light",
+      "width": 844,
+      "height": 581,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "timer-custom",
+      "theme": "light",
+      "width": 844,
+      "height": 685,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "timer-active",
+      "theme": "light",
+      "width": 844,
+      "height": 581,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "unbind",
+      "theme": "light",
+      "width": 844,
+      "height": 605,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "long-text",
+      "theme": "light",
+      "width": 844,
+      "height": 581,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "manual-keyboard-height",
+      "theme": "light",
+      "width": 390,
+      "height": 587,
+      "overflow": false,
+      "shortTargets": []
+    },
+    {
+      "scene": "safe-area-injected",
+      "theme": "light",
+      "width": 390,
+      "height": 844,
+      "overflow": false,
+      "shortTargets": []
+    }
+  ],
+  "errors": []
+}
