@@ -19,6 +19,7 @@ import {
   ICON_VOLUME,
 } from './icons';
 import type { RemoteState } from './remote';
+import { loadTimerMinutes, validTimerMinutes } from './timer-preferences';
 
 const h = <K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -39,7 +40,7 @@ const h = <K extends keyof HTMLElementTagNameMap>(
 function formatRemaining(sec: number): string {
   if (sec >= 3600) {
     const hours = Math.floor(sec / 3600);
-    const minutes = Math.round((sec % 3600) / 60);
+    const minutes = Math.floor((sec % 3600) / 60);
     return minutes > 0 ? `${hours} 小时 ${minutes} 分` : `${hours} 小时`;
   }
   if (sec >= 60) return `${Math.ceil(sec / 60)} 分钟`;
@@ -67,7 +68,7 @@ function statusInfo(state: RemoteState): { text: string; key: string } {
 
 export interface RenderHandlers {
   onCommand: (
-    name: 'play' | 'pause' | 'playPause' | 'next' | 'previous' | 'toggleMute' | 'setSleepTimer' | 'cancelSleepTimer' | 'setRepeatMode' | 'setShuffle',
+    name: 'play' | 'pause' | 'playPause' | 'next' | 'previous' | 'toggleMute' | 'setSleepTimer' | 'extendSleepTimer' | 'cancelSleepTimer' | 'setRepeatMode' | 'setShuffle',
     params?: { minutes?: number; repeatMode?: RepeatMode; shuffleEnabled?: boolean },
   ) => void;
   onVolume: (value: number) => void;
@@ -129,6 +130,24 @@ export function createMainView(handlers: RenderHandlers): MainView {
   const timerLabel = h('span', { class: 'timer-label' }, '定时暂停');
   const timerRemaining = h('span', { class: 'timer-remain' });
   const timerCancel = h('button', { class: 'chip', type: 'button' }, '取消');
+  const timerExtend = h('button', { class: 'chip', type: 'button' }, '再加 10 分钟');
+  timerExtend.addEventListener('click', () => handlers.onCommand('extendSleepTimer', { minutes: 10 }));
+  const timerCustom = h('details', { class: 'timer-custom' });
+  const timerInput = h('input', { type: 'number', inputmode: 'numeric', min: '1', max: '180', step: '1',
+    value: String(loadTimerMinutes()), 'aria-label': '自定义定时分钟数' });
+  const timerApply = h('button', { class: 'chip', type: 'submit' }, '设定');
+  const timerError = h('span', { class: 'timer-error', role: 'alert' });
+  const timerForm = h('form', { class: 'timer-form', novalidate: '' }, timerInput, h('span', {}, '分钟'), timerApply,
+    h('span', { class: 'timer-help' }, '1–180 分钟'), timerError);
+  timerCustom.append(h('summary', { class: 'chip' }, '自定义'), timerForm);
+  timerForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const minutes = Number(timerInput.value);
+    if (!validTimerMinutes(minutes)) { text(timerError, '请输入 1–180 的整数'); return; }
+    text(timerError, '');
+    if (controllable()) handlers.onCommand('setSleepTimer', { minutes });
+  });
+  timerInput.addEventListener('input', () => text(timerError, ''));
   const timerChoices = [15, 30, 60].map((minutes) => {
     const button = h('button', { class: 'chip', type: 'button' }, `${minutes} 分`);
     button.addEventListener('click', () => handlers.onCommand('setSleepTimer', { minutes }));
@@ -148,6 +167,7 @@ export function createMainView(handlers: RenderHandlers): MainView {
   let playing = false;
   let muted = false;
   let activeTimer: boolean | null = null;
+  let rememberedMinutes = loadTimerMinutes();
 
   const text = (node: HTMLElement, content: string) => {
     if (node.textContent !== content) node.textContent = content;
@@ -308,10 +328,25 @@ export function createMainView(handlers: RenderHandlers): MainView {
       const remaining = playback?.sleepTimerRemainingSec ?? null;
       if (activeTimer !== (remaining !== null)) {
         activeTimer = remaining !== null;
-        timer.replaceChildren(timerLabel, ...(activeTimer ? [timerRemaining, timerCancel] : timerChoices));
+        timer.replaceChildren(timerLabel, ...(activeTimer ? [timerRemaining, timerCancel] : timerChoices), timerCustom);
       }
+      if (activeTimer && playback?.sleepTimerCanExtend === true) {
+        if (!timerExtend.parentNode) timer.insertBefore(timerExtend, timerCancel);
+      } else timerExtend.remove();
       if (remaining !== null) text(timerRemaining, `${formatRemaining(remaining)} 后暂停`);
-      for (const button of [...timerChoices, timerCancel]) button.disabled = !controllable();
+      const timerBusy = pendingName !== undefined && ['setSleepTimer', 'extendSleepTimer', 'cancelSleepTimer'].includes(pendingName);
+      for (const button of [...timerChoices, timerCancel, timerApply]) {
+        button.disabled = !controllable() || timerBusy;
+        pending(button, timerBusy);
+      }
+      timerInput.disabled = !controllable() || timerBusy;
+      timerExtend.disabled = !controllable() || timerBusy || remaining === null || remaining <= 0 || remaining + 600 > 180 * 60;
+      pending(timerExtend, pendingName === 'extendSleepTimer');
+      const savedMinutes = loadTimerMinutes();
+      if (rememberedMinutes !== savedMinutes) {
+        rememberedMinutes = savedMinutes;
+        if (document.activeElement !== timerInput) timerInput.value = String(savedMinutes);
+      }
       text(toast, state.error ?? (state.pending ? '等待电脑确认…' : ''));
       if (state.error) toast.setAttribute('data-kind', 'error');
       else toast.removeAttribute('data-kind');

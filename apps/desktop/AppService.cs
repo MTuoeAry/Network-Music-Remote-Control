@@ -54,6 +54,15 @@ public sealed class AppService : IAsyncDisposable
     /// <summary>最近一次状态快照，用于界面展示与重连后补发。</summary>
     public PlaybackSnapshot? LatestSnapshot { get; private set; }
 
+    public IReadOnlyList<PlayerOption> GetPlayerOptions()
+        => (_player as IPlayerSelection)?.GetPlayerOptions() ?? Array.Empty<PlayerOption>();
+
+    public void SelectPlayer(string? sourceId)
+    {
+        if (_player is not IPlayerSelection selection) throw new InvalidOperationException("当前适配器未提供播放器选择。");
+        selection.SelectPlayer(sourceId);
+    }
+
     public ConnectionState ConnectionState => _relay?.State ?? ConnectionState.Disconnected;
     public string? ConnectionIssue => _relay?.LastError;
     public DateTimeOffset? LastConnectedAt => _relay?.LastConnectedAt;
@@ -286,46 +295,80 @@ public sealed class AppService : IAsyncDisposable
             },
             updatedAt = snapshot.UpdatedAt,
             seq = snapshot.Seq,
-            sleepTimerRemainingSec = _sleepTimerEndsAt is { } endsAt
-                ? (int?)Math.Max(0, Math.Ceiling((endsAt - DateTimeOffset.UtcNow).TotalSeconds))
-                : null,
+            sleepTimerRemainingSec = GetSleepTimerRemainingSeconds(),
+            sleepTimerCanExtend = true,
         });
     }
 
     // ---- 定时暂停（计时跑在桌面端，手机断网/锁屏仍生效） ----
     private DateTimeOffset? _sleepTimerEndsAt;
     private CancellationTokenSource? _sleepTimerCts;
+    private readonly object _sleepTimerGate = new();
+    private int _sleepTimerReportPending;
+
+    private async Task ReportSleepTimerCountdownAsync()
+    {
+        if (Interlocked.Exchange(ref _sleepTimerReportPending, 1) != 0) return;
+        try
+        {
+            if (_relay?.State == ConnectionState.Connected && LatestSnapshot is { } snapshot)
+                await ReportStateAsync(snapshot);
+        }
+        catch (Exception ex) { Log($"SleepTimer: 倒计时上报失败 {ex.Message}"); }
+        finally { Interlocked.Exchange(ref _sleepTimerReportPending, 0); }
+    }
+
+    private int? GetSleepTimerRemainingSeconds()
+    {
+        lock (_sleepTimerGate)
+            return _sleepTimerEndsAt is { } endsAt
+                ? (int?)Math.Max(0, Math.Ceiling((endsAt - DateTimeOffset.UtcNow).TotalSeconds)) : null;
+    }
 
     /// <summary>定时暂停的截止时间落盘位置，客户端重启后据此恢复。</summary>
     private string SleepTimerPath => Path.Combine(_stateDirectory, "sleep-timer.txt");
 
     private void SetSleepTimer(int minutes)
     {
-        CancelSleepTimer();
-        _sleepTimerEndsAt = DateTimeOffset.UtcNow.AddMinutes(minutes);
+        if (minutes < 1 || minutes > SleepTimerDeadline.MaxMinutes) throw new ArgumentOutOfRangeException(nameof(minutes));
+        lock (_sleepTimerGate) ScheduleSleepTimer(DateTimeOffset.UtcNow.AddMinutes(minutes));
+    }
 
-        PersistSleepTimer(_sleepTimerEndsAt);
+    private void ExtendSleepTimer(int minutes)
+    {
+        lock (_sleepTimerGate)
+            ScheduleSleepTimer(SleepTimerDeadline.Extend(_sleepTimerEndsAt, DateTimeOffset.UtcNow, minutes));
+    }
 
-        var cts = new CancellationTokenSource();
-        _sleepTimerCts = cts;
-        Log($"SleepTimer: 设定 {minutes} 分钟后暂停");
-        _ = RunSleepTimerAsync(cts.Token);
+    // Caller holds the gate so expiry, replacement and concurrent extensions have one definite order.
+    private void ScheduleSleepTimer(DateTimeOffset endsAt)
+    {
+        _sleepTimerCts?.Cancel();
+        _sleepTimerCts?.Dispose();
+        _sleepTimerEndsAt = endsAt;
+        PersistSleepTimer(endsAt);
+        _sleepTimerCts = new CancellationTokenSource();
+        Log($"SleepTimer: 截止时间 {endsAt:O}");
+        _ = RunSleepTimerAsync(_sleepTimerCts.Token);
     }
 
     private void CancelSleepTimer()
     {
-        _sleepTimerCts?.Cancel();
-        _sleepTimerCts?.Dispose();
-        _sleepTimerCts = null;
-        _sleepTimerEndsAt = null;
+        lock (_sleepTimerGate)
+        {
+            _sleepTimerCts?.Cancel();
+            _sleepTimerCts?.Dispose();
+            _sleepTimerCts = null;
+            _sleepTimerEndsAt = null;
 
-        try
-        {
-            if (File.Exists(SleepTimerPath)) File.Delete(SleepTimerPath);
-        }
-        catch (Exception ex)
-        {
-            Log($"SleepTimer: 清除持久化失败 {ex.Message}");
+            try
+            {
+                if (File.Exists(SleepTimerPath)) File.Delete(SleepTimerPath);
+            }
+            catch (Exception ex)
+            {
+                Log($"SleepTimer: 清除持久化失败 {ex.Message}");
+            }
         }
     }
 
@@ -377,11 +420,7 @@ public sealed class AppService : IAsyncDisposable
                 return;
             }
 
-            _sleepTimerEndsAt = endsAt;
-            var cts = new CancellationTokenSource();
-            _sleepTimerCts = cts;
-            Log($"SleepTimer: 恢复定时，剩余约 {Math.Round(remaining.TotalMinutes, 1)} 分钟");
-            _ = RunSleepTimerAsync(cts.Token);
+            lock (_sleepTimerGate) ScheduleSleepTimer(endsAt);
         }
         catch (Exception ex)
         {
@@ -398,17 +437,24 @@ public sealed class AppService : IAsyncDisposable
     {
         try
         {
-            while (_sleepTimerEndsAt is { } endsAt)
+            while (true)
             {
-                var remaining = endsAt - DateTimeOffset.UtcNow;
-                if (remaining <= TimeSpan.Zero) break;
-                await Task.Delay(remaining, token);
+                TimeSpan remaining;
+                lock (_sleepTimerGate)
+                {
+                    if (token.IsCancellationRequested || _sleepTimerEndsAt is not { } endsAt) return;
+                    remaining = endsAt - DateTimeOffset.UtcNow;
+                    if (remaining <= TimeSpan.Zero)
+                    {
+                        _sleepTimerEndsAt = null;
+                        PersistSleepTimer(null);
+                        break;
+                    }
+                }
+                await Task.Delay(remaining > TimeSpan.FromSeconds(1) ? TimeSpan.FromSeconds(1) : remaining, token);
+                // Reporting is independent of expiry: a slow/disconnected network must never delay the local pause.
+                if (!token.IsCancellationRequested) _ = ReportSleepTimerCountdownAsync();
             }
-
-            if (token.IsCancellationRequested) return;
-
-            _sleepTimerEndsAt = null;
-            PersistSleepTimer(null);
             Log("SleepTimer: 到时，执行暂停");
             var (ok, error) = await _player.ExecuteAsync(ControlCommand.Pause);
             Log($"SleepTimer: 暂停结果 ok={ok} error={error ?? "-"}");
@@ -478,7 +524,7 @@ public sealed class AppService : IAsyncDisposable
             : null;
 
         // 定时暂停不走播放器接口：计时在桌面端，到点再调用精确暂停。
-        if (name == "setSleepTimer")
+        if (name is "setSleepTimer" or "extendSleepTimer")
         {
             if (minutes is null)
             {
@@ -486,7 +532,16 @@ public sealed class AppService : IAsyncDisposable
                 return;
             }
 
-            SetSleepTimer(minutes.Value);
+            try
+            {
+                if (name == "extendSleepTimer") ExtendSleepTimer(minutes.Value);
+                else SetSleepTimer(minutes.Value);
+            }
+            catch (Exception ex) when (ex is ArgumentOutOfRangeException or InvalidOperationException)
+            {
+                await ReportResultAsync(commandId, false, ex.Message);
+                return;
+            }
             await ReportResultAsync(commandId, true, null);
             if (LatestSnapshot is not null) await ReportStateAsync(LatestSnapshot);
             return;
@@ -767,6 +822,8 @@ public sealed class AppService : IAsyncDisposable
 
         _player.StateChanged -= OnPlayerStateChanged;
         _cts?.Cancel();
+        // Stop in-process work without deleting the persisted deadline used at the next launch.
+        lock (_sleepTimerGate) { _sleepTimerCts?.Cancel(); _sleepTimerCts?.Dispose(); _sleepTimerCts = null; }
 
         _entryHealth?.Dispose();
         _entryHealth = null;

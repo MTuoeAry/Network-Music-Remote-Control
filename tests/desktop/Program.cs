@@ -15,6 +15,12 @@ if (args.Length == 2 && args[0] == "--binding-service")
     return;
 }
 
+if (args.Length == 2 && args[0] == "--listening-service")
+{
+    await ListeningServiceChecks.RunAsync(args[1]);
+    return;
+}
+
 if (args.Length == 3 && args[0] == "--qr")
 {
     using var generator = new QRCodeGenerator();
@@ -36,6 +42,7 @@ try
 {
     PlaybackPresentationChecks.Run();
     ClientStatusPresentationChecks.Run();
+    ListeningChecks.Run(directory);
     await ArtworkChecks.RunAsync(directory);
     ConfigChecks.Run(directory);
     BindingManagementChecks.Run();

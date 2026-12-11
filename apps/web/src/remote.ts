@@ -19,6 +19,7 @@ import {
 } from '@nmrc/protocol';
 
 import { loadBinding, saveBinding, clearBinding, persistBindingCookie } from './storage';
+import { saveTimerMinutes } from './timer-preferences';
 
 /** 连接状态。 */
 export type LinkState = 'idle' | 'connecting' | 'online' | 'reconnecting' | 'offline';
@@ -30,6 +31,9 @@ export interface PendingCommand {
   startedAt: number;
   /** setVolume 的目标值，用于等待期间保持滑块位置，避免回弹。 */
   volume?: number;
+  minutes?: number;
+  /** Timer-only updates may reuse the latest playback snapshot; those cannot confirm a new player command. */
+  baselineSeq?: number;
   repeatMode?: Command['repeatMode'];
   shuffleEnabled?: boolean;
 }
@@ -334,6 +338,11 @@ export class RemoteClient {
         return;
 
       case 'command.result':
+        if (msg.result.ok && this.state.pending?.commandId === msg.result.commandId) {
+          const pending = this.state.pending;
+          if (pending.name === 'setSleepTimer' && pending.minutes !== undefined) saveTimerMinutes(pending.minutes);
+          if (['setSleepTimer', 'extendSleepTimer', 'cancelSleepTimer'].includes(pending.name)) this.clearPending();
+        }
         if (!msg.result.ok) {
           if (this.state.pending?.commandId === msg.result.commandId) this.clearPending();
           this.setError(msg.result.error ?? '操作失败');
@@ -405,12 +414,15 @@ export class RemoteClient {
       return;
     }
 
+    this.setError(null);
     this.update({
       pending: {
         commandId: command.commandId,
         name,
         startedAt: Date.now(),
+        baselineSeq: this.state.playback?.seq,
         ...(volume !== undefined ? { volume } : {}),
+        ...(minutes !== undefined ? { minutes } : {}),
         ...(command.repeatMode !== undefined ? { repeatMode: command.repeatMode } : {}),
         ...(command.shuffleEnabled !== undefined ? { shuffleEnabled: command.shuffleEnabled } : {}),
       },
@@ -429,6 +441,9 @@ export class RemoteClient {
   private clearPendingIfConfirmed(): void {
     if (!this.state.pending) return;
     const { pending, playback } = this.state;
+    // A background snapshot is not confirmation that this timer command was accepted.
+    if (['setSleepTimer', 'extendSleepTimer', 'cancelSleepTimer'].includes(pending.name)) return;
+    if (pending.baselineSeq !== undefined && playback && playback.seq <= pending.baselineSeq) return;
     if (pending.name === 'setRepeatMode' && playback?.repeatMode !== pending.repeatMode) return;
     if (pending.name === 'setShuffle' && playback?.shuffleEnabled !== pending.shuffleEnabled) return;
     this.clearPending();

@@ -57,7 +57,7 @@ public partial class App : WpfApplication
         try
         {
             _config = ClientConfig.Load();
-            var adapter = new SmtcPlayerAdapter();
+            var adapter = new SmtcPlayerAdapter(_config.PreferredPlayerId);
             _service = new AppService(_config, adapter);
             _service.ErrorOccurred += (_, message) =>
                 Dispatcher.Invoke(() => _tray?.ShowNotification("音乐遥控器", message));

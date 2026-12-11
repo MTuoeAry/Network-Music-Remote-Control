@@ -23,18 +23,52 @@ namespace Nmrc.Desktop.Players;
 /// - 暂停 / 下一首 / 上一首 能力标志可用
 /// - 播放进度（IsPlaybackPositionEnabled=false）、播放模式、专辑信息不可用
 /// - 随机 / 循环 / 倍速 均未启用
-/// - 控制通过全局媒体键注入实现，音量作用于系统主音量
+/// - 跟随系统时保留原媒体键路径；固定播放器的切歌走指定 SMTC 会话，音量作用于系统主音量
 ///
 /// 重要：控制能力以 SMTC 能力标志为准动态上报，而非写死。
 /// 不同播放器或版本能力不同，界面据此降级。
 /// </remarks>
-public sealed class SmtcPlayerAdapter : IPlayerAdapter
+public sealed class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
 {
     private const string AdapterId = "smtc";
     private const string AdapterName = "Windows 媒体会话";
 
     private GlobalSystemMediaTransportControlsSessionManager? _manager;
     private GlobalSystemMediaTransportControlsSession? _session;
+    private readonly object _sessionGate = new();
+    private string? _preferredSourceId;
+    private long _selectionRevision;
+
+    public SmtcPlayerAdapter(string? preferredSourceId = null) => _preferredSourceId = preferredSourceId;
+
+    public IReadOnlyList<PlayerOption> GetPlayerOptions()
+    {
+        var result = new List<PlayerOption>();
+        try
+        {
+            if (_manager is not null)
+                result.AddRange(_manager.GetSessions().Select(s => s.SourceAppUserModelId)
+                    .Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(id => id, StringComparer.OrdinalIgnoreCase)
+                    .Select(id => new PlayerOption(id, ResolvePlayerName(id), true)));
+        }
+        catch { /* Keep the configured choice visible even if enumeration temporarily fails. */ }
+        string? preferred = _preferredSourceId;
+        if (!string.IsNullOrWhiteSpace(preferred) && !result.Any(p => string.Equals(p.SourceId, preferred, StringComparison.OrdinalIgnoreCase)))
+            result.Add(new PlayerOption(preferred, ResolvePlayerName(preferred), false));
+        return result;
+    }
+
+    public void SelectPlayer(string? sourceId)
+    {
+        lock (_sessionGate)
+        {
+            _preferredSourceId = string.IsNullOrWhiteSpace(sourceId) ? null : sourceId;
+            Interlocked.Increment(ref _selectionRevision);
+            _lastFingerprint = null;
+            AttachCurrentSession();
+        }
+        _ = PublishAsync();
+    }
     private SystemVolume? _volume;
     private CancellationTokenSource? _pollCts;
     private Task? _pollTask;
@@ -106,25 +140,28 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter
     /// <summary>绑定当前会话并订阅其事件。</summary>
     private void AttachCurrentSession()
     {
-        GlobalSystemMediaTransportControlsSession? current;
-        try
+        lock (_sessionGate)
         {
-            current = _manager?.GetCurrentSession();
+            GlobalSystemMediaTransportControlsSession? current;
+            try
+            {
+                var systemCurrent = _manager?.GetCurrentSession();
+                current = string.IsNullOrWhiteSpace(_preferredSourceId) ? systemCurrent
+                    : PlayerSessionSelection.Select(_manager?.GetSessions().ToArray() ?? Array.Empty<GlobalSystemMediaTransportControlsSession>(),
+                        systemCurrent, _session, s => s.SourceAppUserModelId, _preferredSourceId);
+            }
+            catch { current = null; }
+
+            if (ReferenceEquals(current, _session)) return;
+            DetachSession();
+            Interlocked.Increment(ref _selectionRevision);
+            ClearCover();
+            _session = current;
+            if (_session is null) return;
+            _session.PlaybackInfoChanged += OnPlaybackInfoChanged;
+            _session.MediaPropertiesChanged += OnMediaPropertiesChanged;
+            _session.TimelinePropertiesChanged += OnTimelinePropertiesChanged;
         }
-        catch
-        {
-            current = null;
-        }
-
-        if (ReferenceEquals(current, _session)) return;
-
-        DetachSession();
-        _session = current;
-        if (_session is null) return;
-
-        _session.PlaybackInfoChanged += OnPlaybackInfoChanged;
-        _session.MediaPropertiesChanged += OnMediaPropertiesChanged;
-        _session.TimelinePropertiesChanged += OnTimelinePropertiesChanged;
     }
 
     private void DetachSession()
@@ -175,6 +212,7 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter
 
         AttachCurrentSession();
         var session = _session;
+        long revision = Interlocked.Read(ref _selectionRevision);
 
         int volume = _volume?.GetLevelPercent() ?? 0;
         bool muted = _volume?.GetMute() ?? false;
@@ -229,6 +267,7 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter
                 artist = props.Artist ?? string.Empty;
                 album = string.IsNullOrWhiteSpace(props.AlbumTitle) ? null : props.AlbumTitle;
                 hasMetadata = !string.IsNullOrWhiteSpace(title);
+                if (revision != Interlocked.Read(ref _selectionRevision)) return null;
                 coverId = await ResolveCoverIdAsync(props, session.SourceAppUserModelId, title, artist);
             }
         }
@@ -254,6 +293,7 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter
             }
         }
 
+        if (revision != Interlocked.Read(ref _selectionRevision)) return null;
         Capabilities = new PlayerCapabilities
         {
             PlayPause = controls.IsPlayEnabled || controls.IsPauseEnabled,
@@ -405,6 +445,11 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter
     {
         try
         {
+            AttachCurrentSession();
+            // Global media keys cannot honor a pinned app; route its playback controls to the exact session.
+            if (!string.IsNullOrWhiteSpace(_preferredSourceId)
+                && command is ControlCommand.PlayPause or ControlCommand.Next or ControlCommand.Previous)
+                return await ExecuteTargetedTransportAsync(command);
             switch (command)
             {
                 case ControlCommand.PlayPause:
@@ -445,6 +490,20 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter
         {
             return (false, $"执行失败：{ex.Message}");
         }
+    }
+
+    private async Task<(bool Ok, string? Error)> ExecuteTargetedTransportAsync(ControlCommand command)
+    {
+        var session = _session;
+        if (session is null) return (false, "固定的播放器尚未提供播放会话，请先在该播放器中开始播放。");
+        var info = session.GetPlaybackInfo();
+        bool accepted;
+        if (command == ControlCommand.Next && info.Controls.IsNextEnabled) accepted = await session.TrySkipNextAsync();
+        else if (command == ControlCommand.Previous && info.Controls.IsPreviousEnabled) accepted = await session.TrySkipPreviousAsync();
+        else if (command == ControlCommand.PlayPause)
+            return await TrySetPlaybackAsync(info.PlaybackStatus != GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing);
+        else return (false, "当前播放器未提供此控制。");
+        return accepted ? (true, null) : (false, "播放器拒绝了控制请求。");
     }
 
     private async Task<(bool Ok, string? Error)> SetPlayModeAsync(ControlCommand command, CancellationToken token)
@@ -493,7 +552,8 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter
         var session = _session;
         if (session is null)
         {
-            return (false, "未检测到播放器会话，无法精确控制播放状态");
+            return (false, string.IsNullOrWhiteSpace(_preferredSourceId) ? "未检测到播放器会话，无法精确控制播放状态"
+                : $"尚未检测到固定的{ResolvePlayerName(_preferredSourceId)}播放会话，请先在该播放器中开始播放。");
         }
 
         try

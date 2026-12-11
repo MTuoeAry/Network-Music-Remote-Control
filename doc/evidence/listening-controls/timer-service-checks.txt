@@ -1,0 +1,5 @@
+PASS: restored deadline expires into one exact pause through the real desktop service
+PASS: real desktop countdown decreases without player state events or a phone-side estimated clock
+PASS: custom and repeated timer extensions travel through the real hub and preserve exact desktop deadlines
+PASS: overflow, cancellation and missing-timer extension report confirmed outcomes without starting a new timer
+PASS: normal desktop service shutdown and restart retain the original timer deadline

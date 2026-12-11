@@ -38,6 +38,16 @@ const validState = {
 };
 
 describe('validateCommand', () => {
+  it('延长定时保持白名单和整数时长边界', () => {
+    for (const minutes of [1, 10, 180]) {
+      const result = validateCommand({ commandId: 'extend', name: 'extendSleepTimer', minutes, issuedAt: 1 });
+      assert.equal(result.ok, true);
+      if (result.ok) assert.equal(result.value.minutes, minutes);
+    }
+    for (const minutes of [undefined, 0, -10, 181, 1.5, '10'])
+      assert.equal(validateCommand({ commandId: 'extend', name: 'extendSleepTimer', minutes, issuedAt: 1 }).ok, false);
+    assert.equal(validateCommand({ commandId: 'extend', name: 'extendSleepTimer', minutes: 10, volume: 2, issuedAt: 1 }).ok, false);
+  });
   it('仅接受明确的循环/随机目标状态及匹配的参数', () => {
     for (const repeatMode of ['off', 'one', 'all']) {
       const command = { commandId: 'mode', name: 'setRepeatMode', repeatMode, issuedAt: 1 };
@@ -110,6 +120,15 @@ describe('validateCommand', () => {
 });
 
 describe('validatePlaybackState', () => {
+  it('兼容旧定时状态并保留新客户端的延长能力标志', () => {
+    assert.equal(validatePlaybackState(validState).ok, true);
+    for (const enabled of [true, false]) {
+      const result = validatePlaybackState({ ...validState, sleepTimerCanExtend: enabled });
+      assert.equal(result.ok, true);
+      if (result.ok) assert.equal(result.value.sleepTimerCanExtend, enabled);
+    }
+    assert.equal(validatePlaybackState({ ...validState, sleepTimerCanExtend: 'true' }).ok, false);
+  });
   it('兼容旧状态并保留真实模式，拒绝未知模式或非法能力声明', () => {
     assert.equal(validatePlaybackState(validState).ok, true);
     const state = { ...validState, repeatMode: 'one', shuffleEnabled: false,
