@@ -533,6 +533,32 @@ test('private update failures expose only source status, never credentials or si
   assert.ok(!text.includes('sensitive'));
 });
 
+test('a restricted draft reports repository access separately without widening token permissions', async (t) => {
+  const h = await harness(t, {
+    bindings: {
+      RELEASE_REPOSITORY: 'test-owner/test-repo', RELEASE_TAG: 'v0.4.1', RELEASE_ID: '123456',
+      GITHUB_RELEASE_TOKEN: 'fixture-read-only-token',
+    },
+    outboundService: (request) => {
+      assert.equal(request.headers.get('Authorization'), 'Bearer fixture-read-only-token');
+      const url = new URL(request.url);
+      if (url.pathname === '/repos/test-owner/test-repo') return new Response('{}');
+      assert.equal(url.pathname, '/repos/test-owner/test-repo/releases/123456');
+      return new Response(JSON.stringify({
+        message: 'Resource not accessible by personal access token',
+      }), { status: 403 });
+    },
+  });
+  const response = await h.api('/api/desktop/update', {
+    headers: { Authorization: 'Bearer ' + h.token, 'X-Nmrc-Device-Id': 'pc' },
+  });
+  assert.equal(response.status, 503);
+  const result = await response.json();
+  assert.ok(result.message.includes('凭证未获此资源读取权限'));
+  assert.ok(result.message.includes('仓库可读'));
+  assert.ok(!JSON.stringify(result).includes('fixture-read-only-token'));
+});
+
 test('a second computer authorization cannot select the first computer or read its cover', async (t) => {
   const h = await harness(t);
   const otherPhone = secret();

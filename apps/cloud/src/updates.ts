@@ -30,9 +30,27 @@ async function github(url: string, env: Env, binary = false): Promise<Response> 
       continue;
     }
     if (!response.ok) {
-      await response.body?.cancel();
+      let reason = '';
+      if (response.status === 403) {
+        const detail = await boundedJson(response, 8192).catch(() => null);
+        const message = typeof detail?.message === 'string' ? detail.message.toLowerCase() : '';
+        if (response.headers.get('X-RateLimit-Remaining') === '0' || message.includes('rate limit'))
+          reason = '，上游请求限流';
+        else if (message.includes('not accessible by personal access token')) {
+          reason = '，凭证未获此资源读取权限';
+          // Distinguish a restricted draft from a missing repository grant.
+          // Return only fixed text and status; no upstream body or token.
+          if (env.RELEASE_ID && target.pathname.endsWith('/releases/' + env.RELEASE_ID)) {
+            const probe = await fetch(`https://api.github.com/repos/${env.RELEASE_REPOSITORY}`, {
+              headers, redirect: 'manual',
+            });
+            await probe.body?.cancel();
+            reason += probe.ok ? '；仓库可读' : `；仓库检查 HTTP ${probe.status}`;
+          }
+        }
+      } else await response.body?.cancel();
       const stage = target.pathname.includes('/releases/assets/') ? '更新文件' : '版本信息';
-      throw new HttpError(503, 'UPDATE_NOT_AVAILABLE', `${stage}读取失败（GitHub HTTP ${response.status}）`);
+      throw new HttpError(503, 'UPDATE_NOT_AVAILABLE', `${stage}读取失败（GitHub HTTP ${response.status}${reason}）`);
     }
     return response;
   }
