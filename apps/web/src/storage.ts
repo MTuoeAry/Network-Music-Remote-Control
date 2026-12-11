@@ -28,6 +28,18 @@ const DEVICE_COOKIE = 'nmrc_device';
 
 /** Cookie 有效期：一年（与服务端一致）。 */
 const COOKIE_MAX_AGE = 365 * 24 * 60 * 60;
+let cloudStorage = false;
+let cloudBinding: Binding | null = null;
+export function enableCloudStorage(): void { cloudStorage = true; }
+/** Only a non-secret marker is stored in script-readable storage. The actual
+ * cloud credential lives in the server-set HttpOnly cookie. */
+export function saveCloudBinding(deviceName: string): void {
+  cloudBinding = { token: '@cookie', deviceName };
+  try { localStorage.setItem(TOKEN_KEY, '@cookie'); localStorage.setItem(DEVICE_KEY, deviceName); } catch {}
+  deleteCookie(TOKEN_COOKIE);
+  deleteCookie(DEVICE_COOKIE);
+  rememberLaunchToken(null);
+}
 
 /** 个人入口的授权放在 URL fragment，不随 HTTP 请求或 Referer 发给服务器。 */
 function launchToken(): string | null {
@@ -134,6 +146,7 @@ export function isIOS(): boolean {
  * 这样后续判断（是否已绑定、是否需要重新握手）都基于同一份数据。
  */
 export function loadBinding(): Binding | null {
+  if (cloudStorage && cloudBinding) return cloudBinding;
   let token: string | null = null;
   let deviceName: string | null = null;
 
@@ -146,6 +159,7 @@ export function loadBinding(): Binding | null {
 
   // 主屏幕图标携带自己的恢复入口：即使新容器里两份存储都为空也能恢复。
   // 它仍须通过服务端令牌校验，已撤销的入口不会重新创建设备授权。
+  if (cloudStorage && token === '@cookie') return { token, deviceName: deviceName ?? '我的电脑' };
   const fromLaunch = launchToken();
   if (fromLaunch) {
     deviceName ??= readCookie(DEVICE_COOKIE) ?? '我的电脑';
@@ -177,6 +191,7 @@ export function loadBinding(): Binding | null {
  * localStorage 与 Cookie 任一成功即视为落盘成功。
  */
 export function saveBinding(token: string, deviceName: string): boolean {
+  if (cloudStorage) { saveCloudBinding(deviceName); return true; }
   let stored = false;
 
   try {
@@ -198,6 +213,7 @@ export function saveBinding(token: string, deviceName: string): boolean {
 
 /** 清除绑定凭证（主动解绑或被电脑端撤销）。Cookie 同步失效，避免下次自动恢复。 */
 export function clearBinding(): void {
+  cloudBinding = null;
   rememberLaunchToken(null);
   try {
     localStorage.removeItem(TOKEN_KEY);
@@ -216,6 +232,7 @@ export function clearBinding(): void {
  * 失败不阻塞绑定流程：脚本写入的 Cookie 仍然可作为兜底。
  */
 export async function persistBindingCookie(serverBase: string, token: string): Promise<boolean> {
+  if (cloudStorage) return true;
   try {
     const res = await fetch(`${serverBase}/api/binding/persist`, {
       method: 'POST',

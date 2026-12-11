@@ -78,6 +78,7 @@ export interface RenderHandlers {
    * 否则用 ?server= 跨源调试时封面会请求到当前页面所在源而 404。
    */
   serverBase: string;
+  cloud?: boolean;
 
   onDismissA2hs: () => void;
 }
@@ -259,8 +260,19 @@ export function createMainView(handlers: RenderHandlers): MainView {
         if (nextCover) {
           cover.removeAttribute('data-empty');
           const image = h('img', { alt: '歌曲封面', loading: 'eager', src: nextCover });
+          let retries = 0;
           image.addEventListener('error', () => {
-            if (!disposed && coverKey === nextCover) placeholder();
+            if (disposed || coverKey !== nextCover) return;
+            placeholder();
+            if (handlers.cloud && retries < 3) {
+              retries++;
+              window.setTimeout(() => {
+                if (disposed || coverKey !== nextCover) return;
+                cover.removeAttribute('data-empty');
+                cover.replaceChildren(image);
+                (image as HTMLImageElement).src = nextCover + '?retry=' + retries;
+              }, retries * 1000);
+            }
           });
           cover.replaceChildren(image);
         } else placeholder();
@@ -402,6 +414,8 @@ export function renderOnboarding(handlers: {
 
 /** 渲染输入绑定码界面（扫码不可用时的备用路径）。 */
 export function renderBindInput(handlers: {
+  notice?: string | null;
+  cloud?: boolean;
   onSubmit: (code: string) => void;
   onCancel: () => void;
   error: string | null;
@@ -425,7 +439,7 @@ export function renderBindInput(handlers: {
       h(
         'p',
         { class: 'notice' },
-        '旧图标没有保存授权时，先用 Safari 扫码，再从已连接的页面重新添加到主屏幕。',
+          handlers.cloud ? '若主屏幕首次打开尚未恢复授权，请在这里完成一次绑定确认。后续打开将自动恢复。' : '旧图标没有保存授权时，先用 Safari 扫码，再从已连接的页面重新添加到主屏幕。',
       ),
     );
   }
@@ -441,6 +455,7 @@ export function renderBindInput(handlers: {
     'aria-label': '绑定码',
   }) as HTMLInputElement;
 
+  if (handlers.notice) center.append(h('p', { class: 'notice', role: 'status' }, handlers.notice));
   const submit = h('button', { class: 'btn' }, handlers.busy ? '绑定中…' : '绑定');
   submit.disabled = handlers.busy;
   const cancel = h('button', { class: 'btn btn-secondary' }, '返回');

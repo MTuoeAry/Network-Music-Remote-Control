@@ -75,6 +75,8 @@ public sealed class AppService : IAsyncDisposable
 
     /// <summary>绑定凭证已签发（界面展示二维码）。</summary>
     public event EventHandler<(string Code, string Url, long ExpiresAt)>? PairOfferReceived;
+    public event EventHandler<(string RequestId, string ClientName, string VerifyCode, long ExpiresAt)>? PairConfirmationRequested;
+    public Task<bool> ConfirmPairingAsync(string requestId, bool approve) => _relay?.ConfirmPairingAsync(requestId, approve) ?? Task.FromResult(false);
 
     /// <summary>已绑定设备列表变化。</summary>
     public event EventHandler<IReadOnlyList<BoundClient>>? BindingsChanged;
@@ -136,6 +138,7 @@ public sealed class AppService : IAsyncDisposable
             ConnectionChanged?.Invoke(this, state);
         };
         _relay.PairOfferReceived += (_, offer) => PairOfferReceived?.Invoke(this, offer);
+        _relay.PairConfirmationRequested += (_, request) => PairConfirmationRequested?.Invoke(this, request);
         _relay.FatalError += (_, message) => ErrorOccurred?.Invoke(this, $"连接被拒绝：{message}");
 
         _runTask = _relay.RunAsync(token);
@@ -311,7 +314,7 @@ public sealed class AppService : IAsyncDisposable
         if (Interlocked.Exchange(ref _sleepTimerReportPending, 1) != 0) return;
         try
         {
-            if (_relay?.State == ConnectionState.Connected && LatestSnapshot is { } snapshot)
+            if (_relay?.State == ConnectionState.Connected && (!_relay.IsCloud || _relay.HasActiveSubscribers) && LatestSnapshot is { } snapshot)
                 await ReportStateAsync(snapshot);
         }
         catch (Exception ex) { Log($"SleepTimer: 倒计时上报失败 {ex.Message}"); }
@@ -486,6 +489,11 @@ public sealed class AppService : IAsyncDisposable
                     return;
 
                 case MessageTypes.HelloAck:
+                    if (_relay?.IsCloud == true)
+                    {
+                        await _coverUploadGate.WaitAsync();
+                        try { _uploadedCovers.Clear(); } finally { _coverUploadGate.Release(); }
+                    }
                     // 连接建立后立即同步当前状态
                     await SyncCurrentStateAsync();
                     return;
@@ -497,6 +505,16 @@ public sealed class AppService : IAsyncDisposable
 
                 case MessageTypes.BindingsList:
                     HandleBindingsList(root);
+                    return;
+                case "cloud.cover.request":
+                    if (_relay?.IsCloud == true && LatestSnapshot is { } coverSnapshot
+                        && root.TryGetProperty("coverId", out var coverId)
+                        && coverSnapshot.Track?.CoverId is { } requestedCover && requestedCover == coverId.GetString())
+                    {
+                        await _coverUploadGate.WaitAsync();
+                        try { _uploadedCovers.Remove(requestedCover); } finally { _coverUploadGate.Release(); }
+                        await UploadCoverIfNeededAsync(coverSnapshot);
+                    }
                     return;
             }
         }

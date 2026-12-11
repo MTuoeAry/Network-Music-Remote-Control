@@ -32,6 +32,8 @@ public partial class App : WpfApplication
         base.OnStartup(e);
 
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
+        if (e.Args.Length == 2 && e.Args[0] == "--profile")
+            ClientConfig.ProfileDirectory = System.IO.Path.GetFullPath(e.Args[1]);
         if (e.Args.Length == 2 && e.Args[0] == "--apply-update")
         {
             await Updates.UpdateInstaller.RunAsync(e.Args[1]);
@@ -46,7 +48,10 @@ public partial class App : WpfApplication
         }
 
         // 单实例保护
-        _mutex = new Mutex(true, "NmrcRemoteControlSingleton", out bool createdNew);
+        string instance = ClientConfig.IsIsolatedProfile
+            ? "NmrcRemoteControlTest-" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(ClientConfig.ProfileDirectory!)))
+            : "NmrcRemoteControlSingleton";
+        _mutex = new Mutex(true, instance, out bool createdNew);
         if (!createdNew)
         {
             await LocalControl.SendAsync("activate");
@@ -58,7 +63,7 @@ public partial class App : WpfApplication
         {
             _config = ClientConfig.Load();
             var adapter = new SmtcPlayerAdapter(_config.PreferredPlayerId);
-            _service = new AppService(_config, adapter);
+            _service = new AppService(_config, adapter, ClientConfig.ProfileDirectory);
             _service.ErrorOccurred += (_, message) =>
                 Dispatcher.Invoke(() => _tray?.ShowNotification("音乐遥控器", message));
             await _service.StartAsync();
@@ -80,9 +85,12 @@ public partial class App : WpfApplication
 
         MainWindow = window;
         window.Show();
-        _localControl = new LocalControl();
-        _localControl.Start(command => Dispatcher.InvokeAsync(() => command == "exit"
-            ? ExitAsync() : ActivateAsync()).Task.Unwrap());
+        if (!ClientConfig.IsIsolatedProfile)
+        {
+            _localControl = new LocalControl();
+            _localControl.Start(command => Dispatcher.InvokeAsync(() => command == "exit"
+                ? ExitAsync() : ActivateAsync()).Task.Unwrap());
+        }
     }
 
     private Task ActivateAsync()

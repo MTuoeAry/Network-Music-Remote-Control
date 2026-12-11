@@ -168,6 +168,7 @@ public sealed class EntryHealthMonitor : IDisposable
 
     private async Task<EntryHealth> ProbeAsync()
     {
+        if (!_localBase.IsLoopback) return await ProbeCloudAsync();
         // 1) 向本机服务取公网地址
         string? publicBase = null;
         try
@@ -245,6 +246,28 @@ public sealed class EntryHealthMonitor : IDisposable
         {
             return new EntryHealth(EntryHealthState.Unreachable, publicBase, ex.Message, DateTimeOffset.Now, EntryHealthIssue.Other);
         }
+    }
+
+    private async Task<EntryHealth> ProbeCloudAsync()
+    {
+        string origin = _localBase.GetLeftPart(UriPartial.Authority);
+        try
+        {
+            using var response = await _http.GetAsync(new Uri(_localBase, "/api/health"));
+            if (!response.IsSuccessStatusCode)
+                return new EntryHealth(EntryHealthState.Unreachable, origin, $"HTTP {(int)response.StatusCode}：云端入口暂不可用", DateTimeOffset.Now, EntryHealthIssue.Http);
+            using var data = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+            bool healthy = data.RootElement.TryGetProperty("ok", out var ok) && ok.ValueKind == JsonValueKind.True;
+            return new EntryHealth(healthy ? EntryHealthState.Healthy : EntryHealthState.Unreachable, origin,
+                healthy ? null : "云端健康检查未通过", DateTimeOffset.Now, EntryHealthIssue.Http);
+        }
+        catch (OperationCanceledException)
+        { return new EntryHealth(EntryHealthState.Unreachable, origin, "云端入口请求超时", DateTimeOffset.Now, EntryHealthIssue.Timeout); }
+        catch (HttpRequestException ex)
+        { return new EntryHealth(EntryHealthState.Unreachable, origin, "云端入口网络请求失败", DateTimeOffset.Now,
+            ex.InnerException is SocketException s && s.SocketErrorCode is SocketError.HostNotFound or SocketError.NoData ? EntryHealthIssue.Dns : EntryHealthIssue.Other); }
+        catch (JsonException)
+        { return new EntryHealth(EntryHealthState.Unreachable, origin, "云端返回了无效的健康检查结果", DateTimeOffset.Now, EntryHealthIssue.Http); }
     }
 
     public void Dispose()

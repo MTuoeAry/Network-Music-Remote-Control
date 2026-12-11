@@ -44,7 +44,10 @@ public sealed class ClientConfig
         WriteIndented = true,
     };
 
-    private static string ConfigDirectory =>
+    /// <summary>Explicit development profile. Never selected automatically.</summary>
+    public static string? ProfileDirectory { get; set; }
+    public static bool IsIsolatedProfile => ProfileDirectory is not null;
+    private static string ConfigDirectory => ProfileDirectory ??
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Nmrc");
 
     /// <summary>仅读取不到任何历史配置时视为新安装；损坏时恢复同一身份，不能静默重新注册。</summary>
