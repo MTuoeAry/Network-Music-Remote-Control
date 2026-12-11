@@ -89,9 +89,12 @@
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
-                <Border Background="{StaticResource BrushErrorMuted}" CornerRadius="8" Padding="14,11" Margin="0,0,8,16" Visibility="{Binding Visibility,ElementName=ConnectionHintText}">
+                <StackPanel>
+                  <Border Background="{StaticResource BrushErrorMuted}" CornerRadius="8" Padding="14,11" Margin="0,0,8,16" Visibility="{Binding Visibility,ElementName=ConnectionHintText}">
                     <TextBlock x:Name="ConnectionHintText" Foreground="{StaticResource BrushError}" FontSize="13" TextWrapping="Wrap" Visibility="Collapsed" />
-                </Border>
+                  </Border>
+                  <TextBlock x:Name="RecentNoticeText" Style="{StaticResource NoticeCaption}" TextWrapping="Wrap" Margin="0,0,8,12" />
+                </StackPanel>
                 <!-- Overview: one music surface, secondary information without stacked cards. -->
                 <ScrollViewer x:Name="PanelStatus" Grid.Row="1" VerticalScrollBarVisibility="Auto">
                     <StackPanel Margin="0,0,8,0">
@@ -123,16 +126,16 @@
                                         </Grid.RowDefinitions>
                                         <StackPanel Orientation="Horizontal">
                                             <Ellipse x:Name="PlaybackDot" Width="5" Height="5" Fill="{StaticResource BrushTextTertiary}" Margin="0,0,7,0" VerticalAlignment="Center" />
-                                            <TextBlock x:Name="StatusPlayback" Text="等待播放" FontSize="12" Foreground="{StaticResource BrushTextSecondary}" />
+                                            <TextBlock x:Name="StatusPlayback" Text="正在读取状态…" FontSize="12" Foreground="{StaticResource BrushTextSecondary}" />
                                         </StackPanel>
                                         <StackPanel Grid.Row="1" VerticalAlignment="Center" Margin="0,16,0,20">
-                                            <TextBlock x:Name="TrackTitle" Text="未在播放" Style="{StaticResource TextDisplay}" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}" />
-                                            <TextBlock x:Name="TrackArtist" Text="在电脑上播放一首音乐" Style="{StaticResource TextBody}" Margin="0,8,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}" />
+                                            <TextBlock x:Name="TrackTitle" Text="正在读取播放信息" Style="{StaticResource TextDisplay}" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}" />
+                                            <TextBlock x:Name="TrackArtist" Text="请稍候" Style="{StaticResource TextBody}" Margin="0,8,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}" />
                                             <TextBlock x:Name="TrackAlbumText" Style="{StaticResource TextCaption}" Margin="0,6,0,0" TextTrimming="CharacterEllipsis" Visibility="Collapsed" />
                                         </StackPanel>
                                         <StackPanel Grid.Row="2" Orientation="Horizontal" VerticalAlignment="Bottom">
                                             <Path Style="{StaticResource LineIcon}" Data="{StaticResource IconMusic}" Width="14" Height="14" />
-                                            <TextBlock x:Name="PlayerName" Text="未检测到播放器" Style="{StaticResource TextCaption}" Margin="8,0,0,0" />
+                                            <TextBlock x:Name="PlayerName" Text="正在检测播放会话…" Style="{StaticResource TextCaption}" Margin="8,0,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}" />
                                         </StackPanel>
                                     </Grid>
                                 </Grid>
@@ -156,6 +159,7 @@
                                         <TextBlock Text="手机控制入口" Style="{StaticResource TextSection}" Margin="9,0,0,0" />
                                     </StackPanel>
                                     <TextBlock x:Name="EntryHealthText" Text="正在检查…" Style="{StaticResource TextBody}" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="EntryCheckedText" Style="{StaticResource NoticeCaption}" Margin="0,7,0,0" TextWrapping="Wrap" />
                                 </StackPanel>
                                 <Border Grid.Column="2" Background="{StaticResource BrushBorder}" x:Name="InfoDivider" />
                                 <StackPanel Grid.Column="4" x:Name="VolumeSection">
@@ -211,7 +215,7 @@
                                                 </Style>
                                             </StackPanel.Style>
                                             <Path Style="{StaticResource LineIcon}" Data="{StaticResource IconQr}" Width="44" Height="44" Stroke="{StaticResource BrushTextTertiary}" />
-                                            <TextBlock Text="等待生成二维码" Style="{StaticResource TextLabel}" Margin="0,15,0,0" />
+                                            <TextBlock x:Name="QrPlaceholderText" Text="等待生成二维码" Style="{StaticResource TextLabel}" Margin="0,15,0,0" />
                                         </StackPanel>
                                     </Grid>
                                 </Border>
@@ -223,6 +227,7 @@
                                         <TextBlock x:Name="PairingCodeText" Text="—" FontFamily="Consolas" FontSize="20" />
                                     </StackPanel>
                                     <TextBlock x:Name="PairingExpiryText" Text="" Style="{StaticResource NoticeCaption}" TextWrapping="Wrap" Margin="0,12,0,0" />
+                                    <TextBlock x:Name="PairingFeedbackText" Style="{StaticResource NoticeCaption}" TextWrapping="Wrap" Margin="0,8,0,0" />
                                     <WrapPanel Margin="0,18,0,0">
                                         <Button x:Name="GenerateQrButton" Content="生成二维码" Style="{StaticResource ButtonPrimary}" Click="OnGenerateQrClick" Margin="0,0,8,6" />
                                         <Button x:Name="CopyLinkButton" Content="复制控制地址" Style="{StaticResource ButtonSecondary}" Click="OnCopyLinkClick" IsEnabled="False" Margin="0,0,0,6" />
@@ -246,7 +251,8 @@
                             </WrapPanel>
                         </Grid>
                         <TextBlock x:Name="BindingsNoticeText" Style="{StaticResource NoticeCaption}" TextWrapping="Wrap" />
-                        <TextBlock x:Name="BindingsEmptyText" Text="暂无授权手机，扫码后会显示在这里。" Style="{StaticResource TextCaption}" Margin="0,12,0,0" TextWrapping="Wrap" />
+                        <TextBlock x:Name="BindingsSyncText" Style="{StaticResource NoticeCaption}" Margin="0,8,0,0" TextWrapping="Wrap" />
+                        <TextBlock x:Name="BindingsEmptyText" Text="授权列表尚未读取。" Style="{StaticResource TextCaption}" Margin="0,12,0,0" TextWrapping="Wrap" />
                         <ItemsControl x:Name="BindingsList">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
@@ -322,7 +328,7 @@
                             </StackPanel>
                         </Expander>
                         <Border Height="1" Background="{StaticResource BrushBorder}" />
-                        <Expander x:Name="DiagnosticExpander">
+                        <Expander x:Name="DiagnosticExpander" Expanded="OnDiagnosticExpanded">
                             <Expander.Header>
                                 <TextBlock Text="诊断与故障处理" Style="{StaticResource TextSection}" />
                             </Expander.Header>
@@ -330,11 +336,11 @@
                                 <Border Background="{StaticResource BrushSidebar}" CornerRadius="8" Padding="16">
                                     <TextBlock x:Name="DiagnosticText" Style="{StaticResource TextCaption}" TextWrapping="Wrap" LineHeight="23" />
                                 </Border>
+                                <TextBlock x:Name="DiagnosticFeedbackText" Style="{StaticResource NoticeCaption}" TextWrapping="Wrap" Margin="0,12,0,0" />
                                 <WrapPanel Margin="0,14,0,0">
                                     <Button Content="复制诊断信息" Style="{StaticResource ButtonSecondary}" Click="OnCopyDiagnosticsClick" Margin="0,0,8,6" />
                                     <Button Content="清理空白切换预览" Style="{StaticResource ButtonGhost}" Click="OnRepairSwitcherClick" ToolTip="刷新 Windows 任务栏，执行前会再次确认。" Margin="0,0,0,6" />
                                 </WrapPanel>
-                                <TextBlock x:Name="DiagnosticFeedbackText" Style="{StaticResource NoticeCaption}" TextWrapping="Wrap" Margin="0,8,0,0" />
                             </StackPanel>
                         </Expander>
                         <Border Height="1" Background="{StaticResource BrushBorder}" />

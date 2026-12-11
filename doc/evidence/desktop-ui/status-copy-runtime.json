@@ -1,0 +1,17 @@
+{
+  "checkedOn": "2026-12-11",
+  "version": "0.2.4",
+  "releaseHashMatches": true,
+  "clientCount": 1,
+  "originalIdentityPreserved": true,
+  "originalAuthorizationPreserved": true,
+  "authorizationCount": 1,
+  "autoStartUsesStablePath": true,
+  "backendPid": 38120,
+  "localHealthStatus": 200,
+  "publicHealthStatus": 200,
+  "desktopCheckGroups": 34,
+  "clipboardCopySucceeded": false,
+  "clipboardError": "OpenClipboard 0x800401D0 CLIPBRD_E_CANT_OPEN",
+  "protectedBusinessSourcesChanged": false
+}
