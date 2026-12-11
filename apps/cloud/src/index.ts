@@ -36,6 +36,10 @@ export default {
           return json({ ok: true, time: Date.now(), publicBaseUrl: origin, cloudVersion: 1 });
         if (url.pathname.startsWith('/api/internal/'))
           throw new HttpError(404, 'NOT_FOUND', '接口不存在');
+        // Deferred DO updates can retain an older env while sockets are active.
+        // Enforce the current kill switch before contacting that instance.
+        if (url.pathname.startsWith('/api/admin/') && env.MAINTENANCE_ENABLED !== 'true')
+          throw new HttpError(404, 'NOT_FOUND', '接口不存在');
         const stub = env.RELAY.get(env.RELAY.idFromName(env.HUB_NAME), { locationHint: 'apac' });
         if (url.pathname.startsWith('/api/desktop/update')) return await updates(req, env, stub);
         // A trusted header, overwritten here, supplies the request origin to the DO.
