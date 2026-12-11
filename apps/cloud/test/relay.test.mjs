@@ -467,6 +467,50 @@ test('private release proxy authenticates first, follows redirects internally an
   );
 });
 
+test('draft update pin uses a numeric release id and rejects a mismatched tag', async (t) => {
+  const binary = Buffer.from('fixture-only: draft update bytes');
+  const info = { version: '0.4.1', sha256: hash(binary), sizeBytes: binary.length };
+  const paths = [];
+  let mismatched = false;
+  const h = await harness(t, {
+    bindings: {
+      RELEASE_REPOSITORY: 'test-owner/test-repo',
+      RELEASE_TAG: 'v0.4.1',
+      RELEASE_ID: '123456',
+      GITHUB_RELEASE_TOKEN: 'fixture-read-token',
+    },
+    outboundService: async (request) => {
+      const url = new URL(request.url);
+      assert.equal(url.hostname, 'api.github.com');
+      assert.equal(request.headers.get('Authorization'), 'Bearer fixture-read-token');
+      paths.push(url.pathname);
+      if (url.pathname === '/repos/test-owner/test-repo/releases/123456')
+        return new Response(JSON.stringify({
+          draft: true,
+          tag_name: mismatched ? 'v0.4.2' : 'v0.4.1',
+          assets: [
+            { id: 1, name: 'latest.json' },
+            { id: 2, name: 'Nmrc.Desktop.exe', size: binary.length },
+          ],
+        }));
+      if (url.pathname.endsWith('/assets/1')) return new Response(JSON.stringify(info));
+      if (url.pathname.endsWith('/assets/2')) return new Response(binary);
+      // GitHub's by-tag endpoint only exposes published releases.
+      return new Response('{}', { status: 404 });
+    },
+  });
+  const headers = { Authorization: 'Bearer ' + h.token, 'X-Nmrc-Device-Id': 'pc' };
+  const metadata = await h.api('/api/desktop/update', { headers });
+  assert.equal(metadata.status, 200);
+  assert.deepEqual(await metadata.json(), info);
+  const download = await h.api('/api/desktop/update/download?version=0.4.1', { headers });
+  assert.equal(download.status, 200);
+  assert.deepEqual(Buffer.from(await download.arrayBuffer()), binary);
+  assert.ok(!paths.some((p) => p.includes('/tags/')));
+  mismatched = true;
+  assert.equal((await h.api('/api/desktop/update', { headers })).status, 503);
+});
+
 test('a second computer authorization cannot select the first computer or read its cover', async (t) => {
   const h = await harness(t);
   const otherPhone = secret();

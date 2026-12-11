@@ -74,15 +74,22 @@ export async function updates(req: Request, env: Env, hub: DurableObjectStub): P
   if (!repo || !/^[-\w.]+\/[-\w.]+$/.test(repo))
     return json({ error: 'UPDATE_NOT_AVAILABLE' }, 404);
   const download = url.pathname.endsWith('/download');
-  if(env.RELEASE_TAG && !/^v\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(env.RELEASE_TAG))throw new HttpError(503,'UPDATE_PACKAGE_INVALID','测试更新版本配置不正确');
+  if (env.RELEASE_TAG && !/^v\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(env.RELEASE_TAG))
+    throw new HttpError(503, 'UPDATE_PACKAGE_INVALID', '测试更新版本配置不正确');
+  if (env.RELEASE_ID && (!env.RELEASE_TAG || !/^[1-9]\d{0,15}$/.test(env.RELEASE_ID)
+      || !Number.isSafeInteger(Number(env.RELEASE_ID))))
+    throw new HttpError(503, 'UPDATE_PACKAGE_INVALID', '测试更新包编号配置不正确');
   const version = url.searchParams.get('version');
   if (download && (!version || !VERSION.test(version)))
     throw new HttpError(400, 'INVALID_VERSION', '版本格式不正确');
+  const requestedTag = download ? 'v' + version : env.RELEASE_TAG;
+  // GitHub's by-tag endpoint exposes published releases only. An operator can
+  // pin one private draft by ID, while checking its expected tag below.
+  const releasePath = env.RELEASE_ID && requestedTag === env.RELEASE_TAG
+    ? env.RELEASE_ID
+    : requestedTag ? 'tags/' + requestedTag : 'latest';
   const release = await boundedJson(
-    await github(
-      `https://api.github.com/repos/${repo}/releases/${download ? 'tags/v' + version : env.RELEASE_TAG ? 'tags/'+env.RELEASE_TAG : 'latest'}`,
-      env,
-    ),
+    await github(`https://api.github.com/repos/${repo}/releases/${releasePath}`, env),
     512 * 1024,
   );
   if (!Array.isArray(release.assets))
@@ -109,7 +116,8 @@ export async function updates(req: Request, env: Env, hub: DurableObjectStub): P
     info.sizeBytes > 512 * 1024 * 1024 ||
     installer.size !== info.sizeBytes ||
     (download && info.version !== version) ||
-    release.tag_name !== 'v' + info.version
+    release.tag_name !== 'v' + info.version ||
+    (requestedTag && release.tag_name !== requestedTag)
   )
     throw new HttpError(503, 'UPDATE_PACKAGE_INVALID', '更新包校验信息不一致');
   if (!download)
