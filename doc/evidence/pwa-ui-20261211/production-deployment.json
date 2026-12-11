@@ -1,0 +1,44 @@
+{
+  "sourceCommit": "e3a007c",
+  "workerVersion": "ca6353b8-084d-463e-9886-2b67f9dc3d50",
+  "checkedAt": "2026-12-11T14:00:56.512Z",
+  "origin": "https://music.orangestar.asia",
+  "assets": [
+    {
+      "path": "/",
+      "status": 200,
+      "bytes": 1535,
+      "sha256": "c5197c150e4ea2f191a541fd6d90ec96072aecd131a626f172c7204dd1c78d28"
+    },
+    {
+      "path": "/sw.js",
+      "status": 200,
+      "bytes": 8524,
+      "sha256": "1f425e9ffeda32a390f3bf274e4f950b8b6c384ac04262d48108459cc01eadd5"
+    },
+    {
+      "path": "/brand.svg",
+      "status": 200,
+      "bytes": 223,
+      "sha256": "8d45d9e4591f504c693ed77071f8bcbe10ec4dd0449e4882fb69c7a3b24e8beb"
+    },
+    {
+      "path": "/assets/index-tvAQ1S4N.js",
+      "status": 200,
+      "bytes": 50741,
+      "sha256": "4e529bdb6f57e517832012319ffab846ddb9eb3a035a743233b9081088477641"
+    },
+    {
+      "path": "/assets/index-DVqw46xN.css",
+      "status": 200,
+      "bytes": 15534,
+      "sha256": "cafc5be1d7727d8f54e75f03678cbfe841835c445ec1242f093795336d242aeb"
+    }
+  ],
+  "cloudHealth": true,
+  "cloudVersion": 1,
+  "anonymousSessionStatus": 401,
+  "maintenanceStatus": 404,
+  "shellCache": "nmrc-cloud-c5197c150e4ea2f1",
+  "changedEntry": true
+}

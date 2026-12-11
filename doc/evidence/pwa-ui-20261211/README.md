@@ -1,6 +1,6 @@
 # 手机 PWA UI 检查与截图（2026-12-11）
 
-本地 `codex/pwa-ui` 分支。**未部署、未修改正式配置或用户授权**。
+`codex/pwa-ui` 分支，UI 源提交 `e3a007c`。所有者随后授权上线，已部署至 `music.orangestar.asia`，Worker `ca6353b8-084d-463e-9886-2b67f9dc3d50`。**未修改正式配置或用户授权**。[正式资源核对结果](production-deployment.json)；下方截图均保留本地隔离验收的来源说明，不冒充线上播放数据。
 
 ## 范围与自主设计决策
 
