@@ -1,6 +1,6 @@
 # 云端迁移开发与交接
 
-当前为 **0.4.0 候选 / 独立测试环境**。生产仍是 0.3.2 + 本机 Node + Tunnel。
+当前为 **0.4.1 候选 / 独立测试环境**。生产仍是 0.3.2 + 本机 Node + Tunnel。
 工作目录 `H:\Network-Music-Remote-Control-cloud`，分支 `codex/cloud-relay`，基线 `bdbf4fd`。
 尚未迁移真实授权、替换正式客户端或变更 `music.orangestar.asia`。
 
@@ -63,7 +63,7 @@ node tools/check-cloud-web.mjs https://orange-remote-staging.orangestar.asia --o
 `npx wrangler deploy --config apps/cloud/wrangler.jsonc` 只部署测试服务；`--dry-run` 仅打包。
 GitHub 工作流均手动触发；桌面工作流只创建 Draft Release，不会发布为最新版。
 更新代理需 `RELEASE_REPOSITORY=owner/repo` 和私有仓库只读 `GITHUB_RELEASE_TOKEN` Secret。
-测试可显式指定 `RELEASE_TAG=v0.4.0`，避免读取正式 latest；客户端不会拿到 GitHub Token。
+测试可显式指定 `RELEASE_TAG=v0.4.1`，避免读取正式 latest；客户端不会拿到 GitHub Token。
 真实私有 Release 上传、下载与安装尚需 GitHub 授权后验证；本轮未推送分支或发布 Release。
 
 ## 授权迁移与回滚
