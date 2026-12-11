@@ -511,6 +511,28 @@ test('draft update pin uses a numeric release id and rejects a mismatched tag', 
   assert.equal((await h.api('/api/desktop/update', { headers })).status, 503);
 });
 
+test('private update failures expose only source status, never credentials or signed URLs', async (t) => {
+  const credential = 'fixture-read-token-not-for-output';
+  const h = await harness(t, {
+    bindings: {
+      RELEASE_REPOSITORY: 'test-owner/test-repo',
+      GITHUB_RELEASE_TOKEN: credential,
+    },
+    outboundService: () => new Response(JSON.stringify({
+      message: credential,
+      url: 'https://example.test/?sensitive=fixture',
+    }), { status: 403 }),
+  });
+  const response = await h.api('/api/desktop/update', {
+    headers: { Authorization: 'Bearer ' + h.token, 'X-Nmrc-Device-Id': 'pc' },
+  });
+  assert.equal(response.status, 503);
+  const text = await response.text();
+  assert.ok(text.includes('GitHub HTTP 403'));
+  assert.ok(!text.includes(credential));
+  assert.ok(!text.includes('sensitive'));
+});
+
 test('a second computer authorization cannot select the first computer or read its cover', async (t) => {
   const h = await harness(t);
   const otherPhone = secret();

@@ -29,7 +29,11 @@ async function github(url: string, env: Env, binary = false): Promise<Response> 
       url = new URL(next, target).href;
       continue;
     }
-    if (!response.ok) throw new HttpError(503, 'UPDATE_NOT_AVAILABLE', '暂时无法获取更新');
+    if (!response.ok) {
+      await response.body?.cancel();
+      const stage = target.pathname.includes('/releases/assets/') ? '更新文件' : '版本信息';
+      throw new HttpError(503, 'UPDATE_NOT_AVAILABLE', `${stage}读取失败（GitHub HTTP ${response.status}）`);
+    }
     return response;
   }
   throw new HttpError(503, 'UPDATE_NOT_AVAILABLE', '更新下载暂时不可用');
