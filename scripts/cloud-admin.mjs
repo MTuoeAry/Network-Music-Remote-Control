@@ -1,6 +1,6 @@
 /** Operator-only tooling. Credentials are read from environment/local secrets,
  * never CLI arguments or stdout. No production changes without an explicit gate. */
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, access } from 'node:fs/promises';
 import { resolve, dirname, sep } from 'node:path';
 import { createHash, randomBytes } from 'node:crypto';
 
@@ -47,14 +47,16 @@ try {
   if (command === 'init-local') {
     await writeFile(
       resolve(root, 'apps/cloud/.dev.vars'),
-      `MAINTENANCE_ENABLED="true"\nMAINTENANCE_TOKEN="${randomBytes(32).toString('base64url')}"\nALLOW_LEGACY_EXCHANGE="true"\n`,
+      `MAINTENANCE_ENABLED="true"\nMAINTENANCE_TOKEN="${randomBytes(32).toString('base64url')}"\nALLOW_LEGACY_EXCHANGE="true"\nLEGACY_EXCHANGE_UNTIL="${Date.now() + 3600_000}"\n`,
       { mode: 0o600, flag: 'wx' },
     );
     console.log('已生成仅本地开发使用的维护凭证。');
   } else if (command === 'enroll') {
-    if (!flags['--out']) throw new Error('需要 --out 指定独立测试配置位置');
+    if (!flags['--out']) throw new Error('需要 --out 指定设备授权文件位置');
+    try { await access(resolve(flags['--out'])); throw new Error('输出文件已存在，未签发新身份。请使用新的文件名。'); }
+    catch (error) { if (error.code !== 'ENOENT') throw error; }
     const data = await request('/api/admin/device', 'POST', {
-      deviceName: flags['--name'] ?? 'Orange Remote 测试电脑',
+      deviceName: flags['--name'] ?? 'Orange Remote 电脑',
     });
     const server = new URL('/ws', flags['--url'] ?? 'http://localhost:8790');
     server.protocol = server.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -67,6 +69,13 @@ try {
       PreferredPlayerId: 'cloudmusic.exe',
     });
     console.log('已保存独立配置：' + target);
+  } else if (command === 'revoke-device') {
+    if (!flags['--file']) throw new Error('需要 --file 指定该电脑的设备授权文件');
+    const config = JSON.parse(await readFile(resolve(flags['--file']), 'utf8'));
+    if (typeof config.DeviceId !== 'string' || !/^[A-Za-z0-9_-]{1,256}$/.test(config.DeviceId))
+      throw new Error('授权文件中的电脑标识无效');
+    await request('/api/admin/device/revoke', 'POST', { deviceId: config.DeviceId });
+    console.log('已撤销这台电脑，相关连接不再具备控制权限。');
   } else if (command === 'export-local') {
     if (!flags['--database'] || !flags['--out'])
       throw new Error('需要 --database 与 --out；不会更改本地数据库');
@@ -152,7 +161,7 @@ try {
     }
   } else
     throw new Error(
-      '用法：cloud-admin.mjs init-local | enroll --url URL --out FILE | export-local --database FILE --config FILE --out FILE（或 --device ID / --all true） | import --url URL --file FILE | export --url URL --out FILE | merge-local --database COPY --file FILE',
+      '用法：cloud-admin.mjs init-local | enroll --url URL --name NAME --out FILE | revoke-device --url URL --file FILE | export-local --database FILE --config FILE --out FILE（或 --device ID / --all true） | import --url URL --file FILE | export --url URL --out FILE | merge-local --database COPY --file FILE',
     );
 } catch (error) {
   console.error(error.message);

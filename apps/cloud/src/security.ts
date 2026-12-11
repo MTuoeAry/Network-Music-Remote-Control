@@ -19,7 +19,7 @@ export function legacyExchangeAllowed(env: {
   ALLOW_LEGACY_EXCHANGE?: string; LEGACY_EXCHANGE_UNTIL?: string;
 }): boolean {
   if (env.ALLOW_LEGACY_EXCHANGE !== 'true') return false;
-  if (!env.LEGACY_EXCHANGE_UNTIL) return true; // local development compatibility
+  if (!env.LEGACY_EXCHANGE_UNTIL) return false;
   const deadline = Number(env.LEGACY_EXCHANGE_UNTIL);
   return Number.isSafeInteger(deadline) && Date.now() < deadline;
 }

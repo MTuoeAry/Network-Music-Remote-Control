@@ -16,7 +16,8 @@ namespace Nmrc.Desktop;
 public sealed class ClientConfig
 {
     /// <summary>服务端地址（WebSocket）。</summary>
-    public string ServerUrl { get; set; } = "ws://127.0.0.1:8787/ws";
+    public const string PublicServerUrl = "wss://music.orangestar.asia/ws";
+    public string ServerUrl { get; set; } = PublicServerUrl;
 
     /// <summary>设备 ID，首次注册后获得。</summary>
     public string? DeviceId { get; set; }
@@ -114,6 +115,30 @@ public sealed class ClientConfig
                 AtomicWrite(path + ".bak", json);
                 AtomicWrite(path, json);
             }
+        }
+    }
+
+    /// <summary>首次安装导入维护者签发的设备文件；沿用已有备份与原子保存规则。</summary>
+    public static ClientConfig ImportEnrollment(string file, string? directory = null)
+    {
+        lock (StorageLock)
+        {
+            var current = Load(directory);
+            if (current.IsRegistered)
+                throw new InvalidDataException("这台电脑已有授权，无需重新导入。已保留原配置。");
+            var imported = ReadValid(Path.GetFullPath(file), out var error);
+            if (error is not null || imported?.IsRegistered != true)
+                throw new InvalidDataException("授权文件无效或不完整，请使用维护者提供的原文件。");
+            if (!Uri.TryCreate(imported.ServerUrl, UriKind.Absolute, out var server)
+                || server.AbsoluteUri != PublicServerUrl
+                || !System.Text.RegularExpressions.Regex.IsMatch(imported.DeviceId!, "^[A-Za-z0-9_-]{1,256}$")
+                || !System.Text.RegularExpressions.Regex.IsMatch(imported.DeviceToken!, "^[A-Za-z0-9_-]{20,256}$"))
+                throw new InvalidDataException("授权文件不是有效的 Orange Remote 正式设备授权。");
+            imported._storageDirectory = current._storageDirectory;
+            imported.AutoStart = current.AutoStart;
+            imported.PreferredPlayerId = current.PreferredPlayerId;
+            imported.Save();
+            return imported;
         }
     }
 

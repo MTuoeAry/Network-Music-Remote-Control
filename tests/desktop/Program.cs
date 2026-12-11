@@ -3,6 +3,13 @@ using Nmrc.Desktop.Net;
 using Nmrc.Desktop.Updates;
 using QRCoder;
 
+if (args.Length == 3 && args[0] == "--enrollment-file")
+{
+    Nmrc.Desktop.ClientConfig.ImportEnrollment(args[1], args[2]);
+    Console.WriteLine("PASS: actual enrollment file imported into the isolated profile");
+    return;
+}
+
 if (args.Length == 2 && args[0] == "--artwork-probe")
 {
     await ArtworkChecks.ProbeAsync(args[1]);
@@ -57,6 +64,7 @@ try
     ListeningChecks.Run(directory);
     await ArtworkChecks.RunAsync(directory);
     ConfigChecks.Run(directory);
+    EnrollmentChecks.Run(directory);
     BindingManagementChecks.Run();
     await UpdateUsabilityChecks.RunAsync();
     await File.WriteAllBytesAsync(target, original);

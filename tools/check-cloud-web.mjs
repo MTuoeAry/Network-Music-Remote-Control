@@ -6,7 +6,7 @@ import puppeteer from 'puppeteer-core';
 
 const [origin, code] = process.argv.slice(2);
 const offlineMode = code === '--offline';
-if (!origin || !code || new URL(origin).hostname === 'music.orangestar.asia')
+if (!origin || !code || ['music.orangestar.asia', 'orange-remote-staging.orangestar.asia'].includes(new URL(origin).hostname))
   throw new Error('需要独立测试域名和公开配对会话码');
 const output = resolve('.temp/cloud-browser');
 await mkdir(output, { recursive: true });

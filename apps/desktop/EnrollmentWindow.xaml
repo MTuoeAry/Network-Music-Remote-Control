@@ -1,0 +1,28 @@
+<Window x:Class="Nmrc.Desktop.EnrollmentWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Orange Remote · 首次连接" Width="540" Height="360"
+        MinWidth="480" MinHeight="340" WindowStartupLocation="CenterScreen"
+        Background="{StaticResource BrushBackground}" Foreground="{StaticResource BrushTextPrimary}"
+        FontFamily="{StaticResource FontUI}" FontSize="14"
+        Icon="Assets/OrangeRemote.ico" ResizeMode="CanMinimize">
+    <Grid Margin="32">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/><RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <TextBlock Text="连接这台电脑" Style="{StaticResource TextTitle}"/>
+        <TextBlock Grid.Row="1" Margin="0,12,0,0" TextWrapping="Wrap" LineHeight="24"
+                   Foreground="{StaticResource BrushTextSecondary}"
+                   Text="选择维护者发给你的设备授权文件，连接后即可用手机扫码。每台电脑使用自己的授权文件，日常打开无需重复导入。"/>
+        <TextBlock x:Name="ImportError" Grid.Row="2" Margin="0,20,0,16" TextWrapping="Wrap"
+                   VerticalAlignment="Center" Foreground="{StaticResource BrushError}"
+                   AutomationProperties.LiveSetting="Polite"/>
+        <StackPanel Grid.Row="3">
+            <Button x:Name="ImportButton" Content="选择设备授权文件" Style="{StaticResource ButtonPrimary}"
+                    HorizontalAlignment="Left" Click="OnImport"/>
+            <TextBlock Text="授权文件含私密凭据，请勿公开分享。" Margin="0,14,0,0"
+                       Style="{StaticResource TextCaption}" TextWrapping="Wrap"/>
+        </StackPanel>
+    </Grid>
+</Window>

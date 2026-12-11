@@ -1,0 +1,27 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  // Preserve the existing Worker and its SQLite namespace; renaming would lose the live hub.
+  "name": "orange-remote-staging",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    { "pattern": "music.orangestar.asia/*", "zone_name": "orangestar.asia" },
+    { "pattern": "orange-remote-staging.orangestar.asia", "custom_domain": true }
+  ],
+  "assets": {
+    "directory": "../web/dist-cloud", "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/ws"]
+  },
+  "durable_objects": { "bindings": [{ "name": "RELAY", "class_name": "RelayHub" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RelayHub"] }],
+  "vars": {
+    "HUB_NAME": "personal", "MAINTENANCE_ENABLED": "false",
+    "ALLOW_LEGACY_EXCHANGE": "true", "LEGACY_EXCHANGE_UNTIL": "1797582891612",
+    "RELEASE_REPOSITORY": "MTuoeAry/Network-Music-Remote-Control"
+  },
+  "observability": { "enabled": false }
+}

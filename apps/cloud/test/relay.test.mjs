@@ -36,6 +36,7 @@ async function harness(t, options = {}) {
       MAINTENANCE_ENABLED: 'true',
       MAINTENANCE_TOKEN: admin,
       ALLOW_LEGACY_EXCHANGE: 'true',
+      LEGACY_EXCHANGE_UNTIL: String(Date.now() + 3600_000),
       ...options.bindings,
     },
     serviceBindings: {
@@ -585,6 +586,12 @@ test('legacy migration deadline denies exchange while existing cloud cookies rem
   });
   assert.equal(denied.status, 403);
   assert.equal((await denied.json()).error, 'MIGRATION_DISABLED');
+  assert.equal((await h.api('/api/session', { cookie: '__Host-orange_session=' + h.mobileToken })).status, 200);
+});
+
+test('missing migration deadline fails closed without breaking existing cookies', async (t) => {
+  const h = await harness(t, { bindings: { LEGACY_EXCHANGE_UNTIL: '' } });
+  assert.equal((await h.api('/api/session', { method: 'POST', data: { bindingToken: h.mobileToken } })).status, 403);
   assert.equal((await h.api('/api/session', { cookie: '__Host-orange_session=' + h.mobileToken })).status, 200);
 });
 
