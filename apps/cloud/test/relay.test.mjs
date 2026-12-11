@@ -1,0 +1,468 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { randomBytes, createHash, randomUUID } from 'node:crypto';
+import { build } from 'esbuild';
+import { Miniflare, Log, LogLevel } from 'miniflare';
+import { idleState } from '@nmrc/protocol';
+
+const script = (
+  await build({
+    entryPoints: ['src/index.ts'],
+    bundle: true,
+    write: false,
+    format: 'esm',
+    platform: 'neutral',
+    external: ['node:*', 'cloudflare:workers'],
+  })
+).outputFiles[0].text;
+const origin = 'https://orange.test';
+const secret = () => randomBytes(32).toString('base64url');
+const hash = (s) => createHash('sha256').update(s).digest('hex');
+
+async function harness(t, options = {}) {
+  const admin = secret();
+  const token = secret();
+  const mobileToken = secret();
+  const revokedToken = secret();
+  const mf = new Miniflare({
+    modules: true,
+    script,
+    compatibilityDate: '2026-07-01',
+    compatibilityFlags: ['nodejs_compat'],
+    durableObjects: { RELAY: { className: 'RelayHub', useSQLite: true } },
+    bindings: {
+      HUB_NAME: 'test',
+      PUBLIC_ORIGIN: origin,
+      MAINTENANCE_ENABLED: 'true',
+      MAINTENANCE_TOKEN: admin,
+      ALLOW_LEGACY_EXCHANGE: 'true',
+      ...options.bindings,
+    },
+    serviceBindings: {
+      ASSETS: () => new Response('<!doctype html><title>Orange Remote test asset</title>'),
+    },
+    log: new Log(LogLevel.ERROR),
+    ...(options.outboundService ? { outboundService: options.outboundService } : {}),
+  });
+  const sockets = [];
+  t.after(async () => {
+    for (const s of sockets) {
+      try {
+        s.ws.close();
+      } catch {}
+    }
+    await mf.dispose();
+  });
+  async function api(path, { method = 'GET', data, cookie, adminAuth = false, ...rest } = {}) {
+    return mf.dispatchFetch(origin + path, {
+      method,
+      headers: {
+        Origin: origin,
+        ...(cookie ? { Cookie: cookie } : {}),
+        ...(adminAuth ? { Authorization: 'Bearer ' + admin } : {}),
+        'Content-Type': 'application/json',
+        ...rest.headers,
+      },
+      ...(data ? { body: JSON.stringify(data) } : {}),
+    });
+  }
+  const imported = await api('/api/admin/import', {
+    method: 'POST',
+    adminAuth: true,
+    data: {
+      format: 1,
+      devices: [{ id: 'pc', name: '测试电脑', token_hash: hash(token), created_at: 1 }],
+      bindings: [
+        {
+          id: 'phone',
+          device_id: 'pc',
+          token_hash: hash(mobileToken),
+          client_name: '测试手机',
+          bound_at: 1,
+        },
+        {
+          id: 'revoked',
+          device_id: 'pc',
+          token_hash: hash(revokedToken),
+          client_name: '已撤销手机',
+          bound_at: 1,
+          revoked_at: 2,
+        },
+      ],
+    },
+  });
+  assert.equal(imported.status, 200, await imported.text());
+  async function socket(desktop = false, cookieToken = mobileToken) {
+    const response = await mf.dispatchFetch(origin + '/ws', {
+      headers: {
+        Upgrade: 'websocket',
+        'Sec-WebSocket-Protocol': 'nmrc.v1',
+        Origin: origin,
+        ...(desktop
+          ? { Authorization: 'Bearer ' + token, 'X-Nmrc-Device-Id': 'pc' }
+          : { Cookie: '__Host-orange_session=' + cookieToken }),
+      },
+    });
+    assert.equal(response.status, 101, await response.text());
+    const ws = response.webSocket;
+    const messages = [];
+    const waiting = [];
+    ws.addEventListener('message', (event) => {
+      const m = JSON.parse(event.data);
+      const index = waiting.findIndex((w) => w.predicate(m));
+      if (index >= 0) {
+        const w = waiting.splice(index, 1)[0];
+        clearTimeout(w.timer);
+        w.resolve(m);
+      } else messages.push(m);
+    });
+    ws.accept();
+    const s = {
+      ws,
+      messages,
+      send: (m) => ws.send(JSON.stringify(m)),
+      take: (type, predicate = () => true) =>
+        new Promise((resolve, reject) => {
+          const matches = (m) => m.type === type && predicate(m);
+          const index = messages.findIndex(matches);
+          if (index >= 0) {
+            resolve(messages.splice(index, 1)[0]);
+            return;
+          }
+          const entry = {
+            predicate: matches,
+            resolve,
+            timer: setTimeout(() => {
+              waiting.splice(waiting.indexOf(entry), 1);
+              reject(
+                new Error('Timeout: ' + type + '; got ' + messages.map((m) => m.type).join(',')),
+              );
+            }, 3000),
+          };
+          waiting.push(entry);
+        }),
+    };
+    sockets.push(s);
+    s.send(
+      desktop
+        ? {
+            type: 'desktop.hello',
+            protocolVersion: 1,
+            deviceId: 'pc',
+            deviceToken: token,
+            clientVersion: '0.4.0',
+            deviceName: '测试电脑',
+          }
+        : { type: 'mobile.hello', protocolVersion: 1, bindingToken: '@cookie' },
+    );
+    s.hello = await s.take('hello.ack');
+    return s;
+  }
+  return { mf, api, socket, token, mobileToken, revokedToken };
+}
+
+test('cloud page remains accessible without a desktop, mobile sees offline; API never falls back to HTML', async (t) => {
+  const h = await harness(t);
+  assert.equal((await h.mf.dispatchFetch(origin + '/')).status, 200);
+  assert.equal((await h.api('/api/missing')).status, 404);
+  const phone = await h.socket();
+  assert.equal((await phone.take('presence.update')).online, false);
+  phone.send({
+    type: 'mobile.command',
+    command: { commandId: randomUUID(), name: 'next', issuedAt: Date.now() },
+  });
+  assert.equal((await phone.take('error')).code, 'DEVICE_OFFLINE');
+});
+test('authorization and origin are checked before WebSocket upgrade; imported revocations remain revoked', async (t) => {
+  const h = await harness(t);
+  for (const headers of [
+    { Origin: origin },
+    { Origin: origin, Cookie: '__Host-orange_session=' + h.revokedToken },
+    { Origin: 'https://evil.test', Cookie: '__Host-orange_session=' + h.mobileToken },
+  ]) {
+    const response = await h.mf.dispatchFetch(origin + '/ws', {
+      headers: { Upgrade: 'websocket', 'Sec-WebSocket-Protocol': 'nmrc.v1', ...headers },
+    });
+    assert.ok([401, 403].includes(response.status));
+  }
+});
+test('client heartbeat is auto-answered and authoritative state survives multiple windows', async (t) => {
+  const h = await harness(t);
+  const pc = await h.socket(true),
+    phone = await h.socket(),
+    other = await h.socket();
+  pc.send({ type: 'cloud.ping' });
+  assert.equal((await pc.take('cloud.pong')).type, 'cloud.pong');
+  const state = idleState(1, Date.now());
+  pc.send({ type: 'desktop.state', state });
+  assert.deepEqual((await phone.take('state.update')).state, state);
+  assert.equal((await other.take('state.update')).state.seq, 1);
+  pc.send({ type: 'desktop.state', state: { ...state, sleepTimerRemainingSec: 59 } });
+  assert.equal((await phone.take('state.update')).state.sleepTimerRemainingSec, 59);
+});
+test('request IDs, persistent receipts and deadlines prevent duplicate controls', async (t) => {
+  const h = await harness(t);
+  const pc = await h.socket(true),
+    phone = await h.socket();
+  const command = { commandId: randomUUID(), name: 'next', issuedAt: Date.now() };
+  phone.send({ type: 'mobile.command', command });
+  const relay = await pc.take('command.relay');
+  assert.equal(relay.command.commandId, command.commandId);
+  assert.equal(relay.epoch, pc.hello.epoch);
+  assert.ok(relay.deadline <= Date.now() + 5000);
+  phone.send({ type: 'mobile.command', command });
+  assert.equal((await phone.take('error')).code, 'COMMAND_EXPIRED');
+  const result = { commandId: command.commandId, ok: true, executedAt: Date.now() };
+  pc.send({ type: 'desktop.command.result', result });
+  assert.deepEqual((await phone.take('command.result')).result, result);
+  phone.send({ type: 'mobile.command', command });
+  assert.deepEqual((await phone.take('command.result')).result, result);
+  assert.equal(pc.messages.filter((m) => m.type === 'command.relay').length, 0);
+});
+test('stale and non-whitelisted commands cannot reach desktop', async (t) => {
+  const h = await harness(t);
+  const pc = await h.socket(true),
+    phone = await h.socket();
+  phone.send({
+    type: 'mobile.command',
+    command: { commandId: randomUUID(), name: 'next', issuedAt: Date.now() - 31_000 },
+  });
+  assert.equal((await phone.take('error')).code, 'COMMAND_EXPIRED');
+  phone.send({
+    type: 'mobile.command',
+    command: { commandId: randomUUID(), name: 'exec', issuedAt: Date.now() },
+  });
+  assert.equal((await phone.take('error')).code, 'INVALID_COMMAND');
+  assert.equal(pc.messages.filter((m) => m.type === 'command.relay').length, 0);
+});
+test('pairing needs explicit desktop approval, issues only HttpOnly cookies and is one-use', async (t) => {
+  const h = await harness(t);
+  const pc = await h.socket(true);
+  pc.send({ type: 'desktop.pair.request' });
+  const offer = await pc.take('pair.offer');
+  assert.ok(offer.expiresAt > Date.now() + 290_000 && offer.expiresAt <= Date.now() + 300_000);
+  assert.ok(!offer.pairingUrl.includes(h.token));
+  const begin = await h.api('/api/pair', {
+    method: 'POST',
+    data: { pairingCode: offer.pairingCode, clientName: '新手机' },
+  });
+  assert.equal(begin.status, 202);
+  const provisional = begin.headers.get('Set-Cookie').split(';')[0];
+  assert.match(begin.headers.get('Set-Cookie'), /HttpOnly; Secure; SameSite=Strict/);
+  const request = await begin.json();
+  const pending = await pc.take('pair.pending');
+  assert.equal(pending.verifyCode, request.verifyCode);
+  assert.equal(
+    (await (await h.api('/api/pair/status', { cookie: provisional })).json()).status,
+    'pending',
+  );
+  pc.send({ type: 'desktop.pair.confirm', requestId: pending.requestId, approve: true });
+  await pc.take('bindings.list');
+  const approved = await h.api('/api/pair/status', { cookie: provisional });
+  assert.equal((await approved.json()).status, 'approved');
+  const session = approved.headers.get('Set-Cookie');
+  assert.ok(session.startsWith('__Host-orange_session='));
+  assert.equal((await h.api('/api/session', { cookie: session.split(';')[0] })).status, 200);
+  const again = await h.api('/api/pair', {
+    method: 'POST',
+    data: { pairingCode: offer.pairingCode, clientName: '其他手机' },
+  });
+  assert.equal((await again.json()).error, 'PAIRING_CONSUMED');
+});
+test('regenerating a pair code invalidates pending approvals; attempts are bounded', async (t) => {
+  const h = await harness(t);
+  const pc = await h.socket(true);
+  pc.send({ type: 'desktop.pair.request' });
+  const old = await pc.take('pair.offer');
+  const begin = await h.api('/api/pair', {
+    method: 'POST',
+    data: { pairingCode: old.pairingCode, clientName: '待确认手机' },
+  });
+  const provisional = begin.headers.get('Set-Cookie').split(';')[0];
+  const pending = await pc.take('pair.pending');
+  pc.send({ type: 'desktop.pair.request' });
+  await pc.take('pair.offer');
+  pc.send({ type: 'desktop.pair.confirm', requestId: pending.requestId, approve: true });
+  assert.equal((await pc.take('pair.confirmed')).ok, false);
+  assert.equal(
+    (await (await h.api('/api/pair/status', { cookie: provisional })).json()).error,
+    'PAIRING_EXPIRED',
+  );
+  for (let i = 0; i < 6; i++)
+    await h.api('/api/pair', {
+      method: 'POST',
+      data: { pairingCode: 'INVALID', clientName: '测试' },
+    });
+  const limited = await h.api('/api/pair', {
+    method: 'POST',
+    data: { pairingCode: 'INVALID', clientName: '测试' },
+  });
+  assert.equal(limited.status, 429);
+});
+test('revocation disconnects every window and prevents future sessions', async (t) => {
+  const h = await harness(t);
+  const pc = await h.socket(true),
+    one = await h.socket(),
+    two = await h.socket();
+  pc.send({ type: 'desktop.revoke', bindingId: 'phone' });
+  await one.take('revoked');
+  await two.take('revoked');
+  assert.equal(
+    (await h.api('/api/session', { cookie: '__Host-orange_session=' + h.mobileToken })).status,
+    401,
+  );
+});
+test('new desktop connection fences old state and starts a fresh sequence', async (t) => {
+  const h = await harness(t);
+  const pc = await h.socket(true),
+    phone = await h.socket();
+  pc.send({ type: 'desktop.state', state: idleState(100, Date.now()) });
+  await phone.take('state.update');
+  const replacement = await h.socket(true);
+  assert.ok(replacement.hello.epoch > pc.hello.epoch);
+  replacement.send({ type: 'desktop.state', state: idleState(1, Date.now()) });
+  assert.equal((await phone.take('state.update')).state.seq, 1);
+});
+test('cover data is authenticated and isolated by device', async (t) => {
+  const h = await harness(t);
+  const pc = await h.socket(true);
+  const bytes = Buffer.from('test-cover-payload');
+  const id = hash(bytes).slice(0, 32);
+  pc.send({
+    type: 'desktop.cover',
+    coverId: id,
+    mimeType: 'image/jpeg',
+    data: bytes.toString('base64'),
+  });
+  pc.send({ type: 'desktop.bindings.list' });
+  await pc.take('bindings.list');
+  assert.equal((await h.api('/api/cover/' + id)).status, 401);
+  const image = await h.api('/api/cover/' + id, {
+    cookie: '__Host-orange_session=' + h.mobileToken,
+  });
+  assert.equal(image.status, 200);
+  assert.deepEqual(Buffer.from(await image.arrayBuffer()), bytes);
+});
+test('legacy token exchanges through request body and survives a storage-empty session lookup', async (t) => {
+  const h = await harness(t);
+  const exchanged = await h.api('/api/session', {
+    method: 'POST',
+    data: { bindingToken: h.mobileToken },
+  });
+  assert.equal(exchanged.status, 200);
+  const cookie = exchanged.headers.get('Set-Cookie');
+  assert.ok(cookie.includes('HttpOnly'));
+  const restored = await h.api('/api/session', { cookie: cookie.split(';')[0] });
+  assert.equal((await restored.json()).deviceName, '测试电脑');
+  assert.equal(
+    (await h.api('/api/session', { method: 'POST', data: { bindingToken: h.revokedToken } }))
+      .status,
+    401,
+  );
+});
+
+test('missing artwork requests a bounded re-upload; same sequence timer snapshots remain usable', async (t) => {
+  const h = await harness(t);
+  const pc = await h.socket(true);
+  const bytes = Buffer.from('evicted-artwork');
+  const id = hash(bytes).slice(0, 32);
+  const state = {
+    ...idleState(2, Date.now()),
+    player: { id: 'fixture', name: '测试播放器' },
+    track: { title: '测试曲目', artist: '测试歌手', album: null, coverId: id },
+    capabilities: { ...idleState(0, 0).capabilities, cover: true, metadata: true },
+  };
+  pc.send({ type: 'desktop.state', state });
+  assert.equal((await pc.take('cloud.cover.request')).coverId, id);
+  pc.send({ type: 'desktop.state', state });
+  pc.send({ type: 'desktop.bindings.list' });
+  await pc.take('bindings.list');
+  assert.equal(pc.messages.filter((m) => m.type === 'cloud.cover.request').length, 0);
+  pc.send({
+    type: 'desktop.cover',
+    coverId: id,
+    mimeType: 'image/jpeg',
+    data: bytes.toString('base64'),
+  });
+  pc.send({ type: 'desktop.bindings.list' });
+  await pc.take('bindings.list');
+  assert.equal(
+    (await h.api('/api/cover/' + id, { cookie: '__Host-orange_session=' + h.mobileToken })).status,
+    200,
+  );
+});
+test('auth imports are atomic and never resurrect a revoked binding', async (t) => {
+  const h = await harness(t);
+  const before = await (await h.api('/api/admin/export', { adminAuth: true })).json();
+  const revived = { ...before, bindings: before.bindings.map((b) => ({ ...b, revoked_at: null })) };
+  assert.equal(
+    (await h.api('/api/admin/import', { method: 'POST', adminAuth: true, data: revived })).status,
+    200,
+  );
+  assert.equal(
+    (await h.api('/api/session', { cookie: '__Host-orange_session=' + h.revokedToken })).status,
+    401,
+  );
+  const invalid = {
+    ...before,
+    devices: [
+      { id: 'new', name: '临时记录', token_hash: hash('temporary'), created_at: 1 },
+      { ...before.devices[0], token_hash: hash('conflicting') },
+    ],
+  };
+  assert.equal(
+    (await h.api('/api/admin/import', { method: 'POST', adminAuth: true, data: invalid })).status,
+    409,
+  );
+  const after = await (await h.api('/api/admin/export', { adminAuth: true })).json();
+  assert.equal(after.devices.length, before.devices.length);
+});
+test('private release proxy authenticates first, follows redirects internally and never forwards credentials to asset hosts', async (t) => {
+  const binary = Buffer.from('not-an-installer: streaming integration test only');
+  const info = { version: '0.4.0', sha256: hash(binary), sizeBytes: binary.length };
+  const requests = [];
+  const h = await harness(t, {
+    bindings: {
+      RELEASE_REPOSITORY: 'test-owner/test-repo',
+      GITHUB_RELEASE_TOKEN: 'fixture-read-token',
+    },
+    outboundService: async (request) => {
+      const url = new URL(request.url);
+      requests.push({ host: url.hostname, authorization: request.headers.get('Authorization') });
+      if (url.hostname === 'api.github.com') {
+        if (url.pathname.endsWith('/assets/1')) return new Response(JSON.stringify(info));
+        if (url.pathname.endsWith('/assets/2'))
+          return new Response(null, {
+            status: 302,
+            headers: { Location: 'https://release-assets.githubusercontent.com/fixture.exe' },
+          });
+        return new Response(
+          JSON.stringify({
+            tag_name: 'v0.4.0',
+            assets: [
+              { id: 1, name: 'latest.json' },
+              { id: 2, name: 'Nmrc.Desktop.exe', size: binary.length },
+            ],
+          }),
+        );
+      }
+      return new Response(binary, { headers: { 'Content-Length': String(binary.length) } });
+    },
+  });
+  assert.equal((await h.api('/api/desktop/update')).status, 401);
+  assert.equal(requests.length, 0);
+  const headers = { Authorization: 'Bearer ' + h.token, 'X-Nmrc-Device-Id': 'pc' };
+  const metadata = await h.api('/api/desktop/update', { headers });
+  assert.deepEqual(await metadata.json(), info);
+  const download = await h.api('/api/desktop/update/download?version=0.4.0', { headers });
+  assert.equal(download.status, 200);
+  assert.deepEqual(Buffer.from(await download.arrayBuffer()), binary);
+  assert.ok(
+    requests
+      .filter((r) => r.host === 'api.github.com')
+      .every((r) => r.authorization === 'Bearer fixture-read-token'),
+  );
+  assert.ok(
+    requests.filter((r) => r.host !== 'api.github.com').every((r) => r.authorization === null),
+  );
+});

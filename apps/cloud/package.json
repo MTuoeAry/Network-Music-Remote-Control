@@ -1,0 +1,19 @@
+{
+  "name": "@nmrc/cloud",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --port 8790",
+    "build": "wrangler deploy --dry-run --outdir dist",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.mjs"
+  },
+  "dependencies": { "@nmrc/protocol": "*" },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.0.0",
+    "miniflare": "^4.0.0",
+    "wrangler": "^4.0.0",
+    "esbuild": "^0.25.0"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "orange-remote-staging",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "preview_urls": false,
+  "routes": [{ "pattern": "orange-remote-staging.orangestar.asia", "custom_domain": true }],
+  "assets": {
+    "directory": "../web/dist-cloud", "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*", "/ws"]
+  },
+  "durable_objects": { "bindings": [{ "name": "RELAY", "class_name": "RelayHub" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RelayHub"] }],
+  "vars": { "HUB_NAME": "personal", "ALLOW_LEGACY_EXCHANGE": "false" },
+  "observability": { "enabled": false }
+}

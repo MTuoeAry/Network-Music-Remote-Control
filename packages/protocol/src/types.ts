@@ -287,7 +287,7 @@ export interface HelloAck {
 /** 绑定凭证已签发。 */
 export interface PairOffer {
   type: 'pair.offer';
-  /** 一次性绑定凭证，不自动过期，可由桌面端重新生成使旧码失效。 */
+  /** 一次性配对会话码。有效期由当前中转策略确定，重新生成使旧码失效。 */
   pairingCode: string;
   /** 扫码后打开的完整 URL。 */
   pairingUrl: string;
@@ -509,7 +509,7 @@ export const COMMAND_MAX_AGE_MS = 30_000;
 /** 心跳间隔（毫秒）。 */
 export const HEARTBEAT_INTERVAL_MS = 25_000;
 
-/** 绑定凭证有效期（毫秒）；0 表示不自动过期，仍只能使用一次。 */
+/** 旧 Node 服务的绑定策略：0 表示不自动过期。云端使用独立的 5 分钟期限。 */
 export const PAIRING_TTL_MS = 0;
 
 /** WebSocket 子协议标识。 */
