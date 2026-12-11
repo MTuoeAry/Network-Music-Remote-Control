@@ -1,5 +1,7 @@
 # 开发指南
 
+> 当前正式版为云端 0.4.3，使用/构建安装包见 [INSTALLATION.md](INSTALLATION.md)，当前云端开发与部署见 [CLOUD_MIGRATION.md](CLOUD_MIGRATION.md)。下文 Node/Tunnel 与旧打包说明是历史开发方式，正式版无需运行它们。
+
 面向在本仓库继续开发的工程师。目标：从零把环境跑起来，并知道改代码后该验证什么。
 
 > 首次接手建议先读 [HANDOVER.md](HANDOVER.md) 与 [ARCHITECTURE.md](ARCHITECTURE.md)。

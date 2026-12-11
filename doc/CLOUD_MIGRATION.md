@@ -1,5 +1,39 @@
 # 云端迁移开发与交接
 
+## 当前正式状态（2026-12-11，0.4.3）
+
+- **迁移已收尾**：正式入口 `music.orangestar.asia` 由 Worker Route 承接，Windows 主动出站 WSS，保留原身份和手机授权；本地 Node/Tunnel 的两个任务保持 Disabled。本轮不改 DNS。
+- 正式桌面 **0.4.3.0**，已迁至 `%LOCALAPPDATA%\Programs\Orange Remote`；自启指向该目录。已走通 0.3.2 内置升级到 0.4.1、0.4.3 安装及真实卸载重装，配置字节、身份和播放器偏好保留。
+- 所有者明确确认**正式版** iPhone 主屏幕图标打开即用；此前“需要绑定”反馈一度涉及正式/测试图标混淆，不能据此认定正式凭据丢失。另对源码发现的恢复边界补强，6 项隔离浏览器测试通过。
+- GitHub **v0.4.3 为稳定 Latest**，4 个文件完整上传。更新 EXE `192608484` 字节，SHA-256 `7f1af32fb87cc2d11073c9a0ecc5fa9193947b3fd63d57a5b3378b42da0fd7b0`；安装包 `54020059` 字节，SHA-256 `a1fcb669b99bf3d7324a18b3f2f43ee7b9859b0e2a0e49ad8f91922666081197`；GitHub 资产摘要均与本地相符。
+- 构建源 `64477f1f667e92fcc72ec8dd8794529096d5064e`，正式 Worker 版本 `cd26d036-8365-4237-b1f7-60835d2f0cad`。生产配置是 `apps/cloud/wrangler.production.jsonc`，不再固定候选 Release ID/标签。
+- **维护已关闭**，携带原维护凭据请求返回 404；旧凭据交换仅保留至 **2026-12-18 16:34:51（北京时间）**，按服务端时间自动拒绝，漏配截止也拒绝；已有 Cookie 不受关闭影响。
+- 保留既有 Worker 内部名称 `orange-remote-staging` 和单个 SQLite DO `personal`，避免意外建立空身份库。旧 `orange-remote-staging.orangestar.asia` 目前是同一 Worker 的历史别名，**不是隔离测试环境**。默认开发配置已改为 `orange-remote-dev` 且无正式域名路由，本轮未另部署开发 Worker。
+- `GITHUB_RELEASE_TOKEN` 和 `MAINTENANCE_TOKEN` 保持云端 Secret；不下发给客户端。普通用户只需通用安装包及维护者一次性签发的独立设备文件，见[安装说明](INSTALLATION.md)。
+
+当前核对证据在忽略目录 `.temp/release-finalization-20261211`：安装/卸载日志、前后配置与 0.4.1 恢复文件、正式更新源与维护关闭核对。含私密资料，不得提交。验收专用电脑身份已撤销，随后凭据请求被拒绝，测试进程已退出。
+
+最终已通过真实 GitHub Latest → Worker → 原生更新器完整下载 0.4.3、大小/哈希/版本校验与隔离副本替换/故障恢复，共 3 项；没有拿元数据成功代替下载成功。具体覆盖和自动化边界见 [TESTING.md 1.39](TESTING.md#139-正式云端更新与安装收尾2026-12-11)。
+
+已有回滚演练和本轮授权恢复/安装检查继续有效；未启动长期稳定性、全国网络或固定次数延迟专项。后续按[短期路线](SHORT_TERM_PLAN.md)进入基础功能/异常处理收口，增强暂不开展。
+
+## 部署、恢复与操作边界
+
+正式部署先构建云端，再使用生产配置：
+
+```powershell
+npm run build:cloud
+npx wrangler deploy --config apps/cloud/wrangler.production.jsonc
+```
+
+不要用默认开发配置部署正式环境。日常更新从 GitHub Latest 获取，下载时按版本读取对应标签，旧版下载不会随 Latest 漂移。设备签发/撤销及安装步骤集中在 [INSTALLATION.md](INSTALLATION.md)，维护结束必须关闭入口。
+
+恢复优先用已保留的 **0.4.1 云端兼容客户端**，保留当前配置与授权；不能单独把 0.3.2 放回新云端。只有需要整体回滚旧 Node/Tunnel 架构时，才使用 `.temp/production-cutover-20261211-083013`：先导出云端最新授权/撤销记录，再用 `merge-local` 合并到旧库副本，核对后切回；不能直接覆盖旧库或恢复已撤销授权。
+
+以下是迁移阶段历史，**不代表当前状态，也不是日常启动步骤**。
+
+## 历史迁移过程
+
 > **正式切换进行中，2026-12-11**：所有者已授权直接切换。`music.orangestar.asia/*` 已由现有 Worker 原生路由接管，health `cloudVersion=1`；原电脑及 71 条授权已导入（1 条有效），旧 Node/Tunnel 任务均 Disabled。正式配置已改为 `wss://music.orangestar.asia/ws`，但桌面文件仍是 **0.3.2.0**，安装尚未完成。直接启动安装器的命令被自动审批拒绝（仅给出 blocked by policy），改走应用内更新时电脑操作被用户中断。当前客户端 PID 16156；继续时优先通过设置内更新到已提供的 0.4.1，验证版本握手和云端连接，再关闭维护入口、整理正式配置与发布记录。**不能把本次中断视为迁移完成。**
 > 回滚快照：忽略目录 `.temp/production-cutover-20261211-083013`，含原 exe/配置/任务 XML/一致性数据库及前后云端授权。迁移交换截止 `2026-12-18 08:34:51 UTC`，维护入口暂已开启用于切换；完成后必须关闭。Custom Domain 因原记录由外部管理被拒绝，改用 Worker Route；现有 Tunnel DNS 留作回滚，已停的隧道进程不参与服务。
 

@@ -14,8 +14,11 @@ internal static class CloudUpdateChecks
         if (!profile.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
             throw new InvalidOperationException("仅允许使用 .temp 下的独立测试配置。");
         var config = ClientConfig.Load(profile);
-        if (!config.IsRegistered || new Uri(config.ServerUrl).Host != "orange-remote-staging.orangestar.asia")
-            throw new InvalidOperationException("需要已登记的测试云端身份，不能使用正式连接。");
+        string host = new Uri(config.ServerUrl).Host;
+        bool production = host is "music.orangestar.asia" or "orange-remote-staging.orangestar.asia";
+        if (!config.IsRegistered || (production && Environment.GetEnvironmentVariable("NMRC_ALLOW_PRODUCTION") != "CONFIRMED")
+            || (!production && !host.EndsWith(".workers.dev", StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException("需要隔离配置和可信云端；正式只读下载检查需显式启用 NMRC_ALLOW_PRODUCTION。");
 
         string job = Path.Combine(root, "cloud-update", Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(job);
