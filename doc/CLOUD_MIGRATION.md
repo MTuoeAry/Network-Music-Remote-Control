@@ -66,6 +66,7 @@ GitHub 工作流均手动触发；桌面工作流只创建 Draft Release，不�
 更新代理需 `RELEASE_REPOSITORY=owner/repo` 和私有仓库只读 `GITHUB_RELEASE_TOKEN` Secret。
 测试可显式指定 `RELEASE_TAG=v0.4.1`，避免读取正式 latest；客户端不会拿到 GitHub Token。
 真实私有 Release 上传、下载与安装尚需 GitHub 授权后验证；本轮未推送分支或发布 Release。
+配置真实测试 Release 后，执行 `dotnet run --project tests/desktop -- --cloud-update .temp/cloud-stage-profile`，使用现有更新器下载并核对大小、SHA-256 和文件版本；该入口绝不启动安装器。
 
 ## 授权迁移与回滚
 
