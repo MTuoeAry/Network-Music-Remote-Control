@@ -12,7 +12,7 @@
 
 ## 实际查看的参考
 
-1. 用户提供的 `C:/Users/EXAMPLE/Downloads/orange_remote_windows.html`：实际隔离渲染桌面/手机，借鉴摄影、两端比例、错位和留白，不恢复假进度或复杂切换。
+1. 用户提供的 `用户提供的本地 orange_remote_windows.html`：实际隔离渲染桌面/手机，借鉴摄影、两端比例、错位和留白，不恢复假进度或复杂切换。
 2. [SMTCPlayer 官网](https://splay.asia/)：实际浏览桌面、手机和预览区，借鉴视觉聚焦与克制按钮；不照搬其页面规模或功能。
 
 参考渲染截图和尺寸记录位于 `.temp/home-redesign-references`，不是新官网素材。

@@ -1,0 +1,253 @@
+[
+  {
+    "file": "0684b2349427ee28.txt",
+    "sha256": "0684b2349427ee28e392ae8914645832e59731dba8a38a984f72b3fb8769c76b",
+    "packages": [
+      "runtime.win-arm64.runtime.native.System.Data.SqlClient.sni/4.4.0",
+      "runtime.win-x64.runtime.native.System.Data.SqlClient.sni/4.4.0",
+      "runtime.win-x86.runtime.native.System.Data.SqlClient.sni/4.4.0"
+    ]
+  },
+  {
+    "file": "093e2589a27ed137.txt",
+    "sha256": "093e2589a27ed137e519b9856e425efa7982221a7b3d9e7cea3b5153f711905e",
+    "packages": [
+      "System.Drawing.Common/8.0.10"
+    ]
+  },
+  {
+    "file": "19c19dcac9f3ee63.txt",
+    "sha256": "19c19dcac9f3ee6302cfbc6745bb8e79f08efc4c933eb8dc5509bf14b88347ec",
+    "packages": [
+      "Microsoft.Extensions.Configuration.Abstractions/8.0.0",
+      "Microsoft.Extensions.Configuration.CommandLine/8.0.0",
+      "Microsoft.Extensions.Configuration.EnvironmentVariables/8.0.0",
+      "Microsoft.Extensions.Configuration/8.0.0",
+      "Microsoft.Extensions.FileProviders.Abstractions/8.0.0",
+      "Microsoft.Extensions.FileProviders.Physical/8.0.0",
+      "Microsoft.Extensions.FileSystemGlobbing/8.0.0",
+      "Microsoft.Extensions.Options.ConfigurationExtensions/8.0.0",
+      "Microsoft.Extensions.Options/8.0.2",
+      "Microsoft.Extensions.Primitives/8.0.0",
+      "Microsoft.Win32.Registry.AccessControl/8.0.0",
+      "Microsoft.Win32.SystemEvents/8.0.0",
+      "runtime.native.System.IO.Ports/8.0.0",
+      "System.CodeDom/8.0.0",
+      "System.ComponentModel.Composition.Registration/8.0.0",
+      "System.ComponentModel.Composition/8.0.0",
+      "System.DirectoryServices.Protocols/8.0.0",
+      "System.DirectoryServices/8.0.0",
+      "System.IO.Ports/8.0.0",
+      "System.Management/8.0.0",
+      "System.Reflection.Context/8.0.0",
+      "System.Security.Cryptography.ProtectedData/8.0.0",
+      "System.Security.Permissions/8.0.0",
+      "System.ServiceModel.Syndication/8.0.0",
+      "System.Speech/8.0.0",
+      "System.Text.Encoding.CodePages/8.0.0",
+      "System.Threading.AccessControl/8.0.0",
+      "System.Windows.Extensions/8.0.0"
+    ]
+  },
+  {
+    "file": "208d31ba373d2017.txt",
+    "sha256": "208d31ba373d2017a0bad0a5593f3050952abd3a1f6a29df85c33494c48d2885",
+    "packages": [
+      "System.Private.ServiceModel/4.10.0",
+      "System.ServiceModel.Duplex/4.10.0",
+      "System.ServiceModel.Http/4.10.0",
+      "System.ServiceModel.NetTcp/4.10.0",
+      "System.ServiceModel.Primitives/4.10.0",
+      "System.ServiceModel.Security/4.10.0",
+      "System.Web.Services.Description/4.10.0"
+    ]
+  },
+  {
+    "file": "388c07f579998286.txt",
+    "sha256": "388c07f579998286e5df706a2e68bf6e01100187ccb0ff0310e26c3383f7b2b2",
+    "packages": [
+      "Microsoft.NETCore.Platforms/3.1.0",
+      "Microsoft.Win32.Registry/4.7.0",
+      "runtime.native.System.Data.SqlClient.sni/4.7.0",
+      "System.Data.SqlClient/4.8.6",
+      "System.Reflection.DispatchProxy/4.7.1",
+      "System.Security.AccessControl/4.7.0"
+    ]
+  },
+  {
+    "file": "7238e7fd468427aa.txt",
+    "sha256": "7238e7fd468427aa3fe45b1d0cee1c3e2d93ff96692820768521e9780225d473",
+    "packages": [
+      "runtime.linux-arm.runtime.native.System.IO.Ports/8.0.0",
+      "runtime.linux-arm64.runtime.native.System.IO.Ports/8.0.0",
+      "runtime.linux-x64.runtime.native.System.IO.Ports/8.0.0",
+      "runtime.osx-arm64.runtime.native.System.IO.Ports/8.0.0",
+      "runtime.osx-x64.runtime.native.System.IO.Ports/8.0.0"
+    ]
+  },
+  {
+    "file": "7864a01e2fdef7e8.txt",
+    "sha256": "7864a01e2fdef7e8fdf81b906efb1466f083206affea7ba7e6dadea429754765",
+    "packages": [
+      "System.Numerics.Vectors/4.5.0"
+    ]
+  },
+  {
+    "file": "78e22d4d24a710d2.txt",
+    "sha256": "78e22d4d24a710d2a09426c09060f3448204778ed506b1da55447a6089b54fae",
+    "packages": [
+      "Microsoft.Bcl.AsyncInterfaces/5.0.0",
+      "System.Security.Principal.Windows/5.0.0"
+    ]
+  },
+  {
+    "file": "a89886665765362e.txt",
+    "sha256": "a89886665765362eb77e0f8e26602c924520041d1711b2eedc136434fe4d01ab",
+    "packages": [
+      "System.Drawing.Common/8.0.10"
+    ]
+  },
+  {
+    "file": "b60b2912da28eaa6.txt",
+    "sha256": "b60b2912da28eaa6518593c9e2efb5334ee062d3c42e80d8fdfa806b3dc52977",
+    "packages": [
+      "Microsoft.Extensions.Configuration.Binder/8.0.2",
+      "Microsoft.Extensions.Configuration.FileExtensions/8.0.1",
+      "Microsoft.Extensions.Configuration.Json/8.0.1",
+      "Microsoft.Extensions.Configuration.UserSecrets/8.0.1",
+      "Microsoft.Extensions.DependencyInjection.Abstractions/8.0.2",
+      "Microsoft.Extensions.DependencyInjection/8.0.1",
+      "Microsoft.Extensions.Diagnostics.Abstractions/8.0.1",
+      "Microsoft.Extensions.Diagnostics/8.0.1",
+      "Microsoft.Extensions.Hosting.Abstractions/8.0.1",
+      "Microsoft.Extensions.Hosting/8.0.1",
+      "Microsoft.Extensions.Logging.Abstractions/8.0.2",
+      "Microsoft.Extensions.Logging.Configuration/8.0.1",
+      "Microsoft.Extensions.Logging.Console/8.0.1",
+      "Microsoft.Extensions.Logging.Debug/8.0.1",
+      "Microsoft.Extensions.Logging.EventLog/8.0.1",
+      "Microsoft.Extensions.Logging.EventSource/8.0.1",
+      "Microsoft.Extensions.Logging/8.0.1",
+      "Microsoft.NET.ILLink.Tasks/8.0.6",
+      "System.Configuration.ConfigurationManager/8.0.1",
+      "System.Data.Odbc/8.0.1",
+      "System.Data.OleDb/8.0.1",
+      "System.Diagnostics.EventLog/8.0.1",
+      "System.Diagnostics.PerformanceCounter/8.0.1",
+      "System.DirectoryServices.AccountManagement/8.0.1",
+      "System.IO.Packaging/8.0.1",
+      "System.Runtime.Caching/8.0.1",
+      "System.Security.Cryptography.Pkcs/8.0.1",
+      "System.Security.Cryptography.Xml/8.0.2",
+      "System.ServiceProcess.ServiceController/8.0.1",
+      "System.Text.Json/8.0.5"
+    ]
+  },
+  {
+    "file": "cfc21f5e8bd655ae.txt",
+    "sha256": "cfc21f5e8bd655ae997eec916138b707b1d290b83272c02a95c9f821b8c87310",
+    "packages": [
+      "runtime.linux-arm.runtime.native.System.IO.Ports/8.0.0",
+      "runtime.linux-arm64.runtime.native.System.IO.Ports/8.0.0",
+      "runtime.linux-x64.runtime.native.System.IO.Ports/8.0.0",
+      "runtime.osx-arm64.runtime.native.System.IO.Ports/8.0.0",
+      "runtime.osx-x64.runtime.native.System.IO.Ports/8.0.0"
+    ]
+  },
+  {
+    "file": "d7a68596ab69b06f.txt",
+    "sha256": "d7a68596ab69b06f51ca278a6545148e4269a9381c26d597c13df5d88e08cf5b",
+    "packages": [
+      "Microsoft.Bcl.AsyncInterfaces/5.0.0",
+      "Microsoft.Extensions.Configuration.Abstractions/8.0.0",
+      "Microsoft.Extensions.Configuration.Binder/8.0.2",
+      "Microsoft.Extensions.Configuration.CommandLine/8.0.0",
+      "Microsoft.Extensions.Configuration.EnvironmentVariables/8.0.0",
+      "Microsoft.Extensions.Configuration.FileExtensions/8.0.1",
+      "Microsoft.Extensions.Configuration.Json/8.0.1",
+      "Microsoft.Extensions.Configuration.UserSecrets/8.0.1",
+      "Microsoft.Extensions.Configuration/8.0.0",
+      "Microsoft.Extensions.DependencyInjection.Abstractions/8.0.2",
+      "Microsoft.Extensions.DependencyInjection/8.0.1",
+      "Microsoft.Extensions.Diagnostics.Abstractions/8.0.1",
+      "Microsoft.Extensions.Diagnostics/8.0.1",
+      "Microsoft.Extensions.FileProviders.Abstractions/8.0.0",
+      "Microsoft.Extensions.FileProviders.Physical/8.0.0",
+      "Microsoft.Extensions.FileSystemGlobbing/8.0.0",
+      "Microsoft.Extensions.Hosting.Abstractions/8.0.1",
+      "Microsoft.Extensions.Hosting/8.0.1",
+      "Microsoft.Extensions.Logging.Abstractions/8.0.2",
+      "Microsoft.Extensions.Logging.Configuration/8.0.1",
+      "Microsoft.Extensions.Logging.Console/8.0.1",
+      "Microsoft.Extensions.Logging.Debug/8.0.1",
+      "Microsoft.Extensions.Logging.EventLog/8.0.1",
+      "Microsoft.Extensions.Logging.EventSource/8.0.1",
+      "Microsoft.Extensions.Logging/8.0.1",
+      "Microsoft.Extensions.Options.ConfigurationExtensions/8.0.0",
+      "Microsoft.Extensions.Options/8.0.2",
+      "Microsoft.Extensions.Primitives/8.0.0",
+      "Microsoft.NET.ILLink.Tasks/8.0.6",
+      "Microsoft.NETCore.Platforms/3.1.0",
+      "Microsoft.Win32.Registry.AccessControl/8.0.0",
+      "Microsoft.Win32.Registry/4.7.0",
+      "Microsoft.Win32.SystemEvents/8.0.0",
+      "runtime.native.System.Data.SqlClient.sni/4.7.0",
+      "runtime.native.System.IO.Ports/8.0.0",
+      "System.CodeDom/8.0.0",
+      "System.ComponentModel.Composition.Registration/8.0.0",
+      "System.ComponentModel.Composition/8.0.0",
+      "System.Configuration.ConfigurationManager/8.0.1",
+      "System.Data.Odbc/8.0.1",
+      "System.Data.OleDb/8.0.1",
+      "System.Data.SqlClient/4.8.6",
+      "System.Diagnostics.EventLog/8.0.1",
+      "System.Diagnostics.PerformanceCounter/8.0.1",
+      "System.DirectoryServices.AccountManagement/8.0.1",
+      "System.DirectoryServices.Protocols/8.0.0",
+      "System.DirectoryServices/8.0.0",
+      "System.IO.Packaging/8.0.1",
+      "System.IO.Ports/8.0.0",
+      "System.Management/8.0.0",
+      "System.Numerics.Vectors/4.5.0",
+      "System.Private.ServiceModel/4.10.0",
+      "System.Reflection.Context/8.0.0",
+      "System.Reflection.DispatchProxy/4.7.1",
+      "System.Runtime.Caching/8.0.1",
+      "System.Security.AccessControl/4.7.0",
+      "System.Security.Cryptography.Pkcs/8.0.1",
+      "System.Security.Cryptography.ProtectedData/8.0.0",
+      "System.Security.Cryptography.Xml/8.0.2",
+      "System.Security.Permissions/8.0.0",
+      "System.Security.Principal.Windows/5.0.0",
+      "System.ServiceModel.Duplex/4.10.0",
+      "System.ServiceModel.Http/4.10.0",
+      "System.ServiceModel.NetTcp/4.10.0",
+      "System.ServiceModel.Primitives/4.10.0",
+      "System.ServiceModel.Security/4.10.0",
+      "System.ServiceModel.Syndication/8.0.0",
+      "System.ServiceProcess.ServiceController/8.0.1",
+      "System.Speech/8.0.0",
+      "System.Text.Encoding.CodePages/8.0.0",
+      "System.Text.Json/8.0.5",
+      "System.Threading.AccessControl/8.0.0",
+      "System.Web.Services.Description/4.10.0",
+      "System.Windows.Extensions/8.0.0"
+    ]
+  },
+  {
+    "file": "f1db688d8481c91a.txt",
+    "sha256": "f1db688d8481c91a452fabcea5060a23da9ea5088329b58c478a040e2e426297",
+    "packages": [
+      "runtime.win-arm64.runtime.native.System.Data.SqlClient.sni/4.4.0",
+      "runtime.win-x64.runtime.native.System.Data.SqlClient.sni/4.4.0",
+      "runtime.win-x86.runtime.native.System.Data.SqlClient.sni/4.4.0"
+    ]
+  },
+  {
+    "file": "fcf3e943c68c1bb5.txt",
+    "sha256": "fcf3e943c68c1bb5b3062d7511c589a96f3821af8cf8c9d1708874d413ea3300",
+    "packages": [
+      "Microsoft.Extensions.ObjectPool/5.0.10"
+    ]
+  }
+]

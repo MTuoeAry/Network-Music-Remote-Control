@@ -1,0 +1,32 @@
+# 第三方代码与资源
+
+本文件记录当前依赖及资源来源，**不把第三方作品重新许可为 MIT**。Orange Remote 自有代码的 MIT 方案尚待所有者确认，根包仍标记为 `UNLICENSED`。
+
+## 实际分发内容
+
+| 内容 | 来源与许可证 | 当前处理 |
+| --- | --- | --- |
+| 手机扫码识别 jsQR 1.4.0 | [cozmo/jsQR](https://github.com/cozmo/jsQR)，Apache-2.0 | 原许可随 PWA 保存在 [apps/web/public/licenses](apps/web/public/licenses/README.txt)；未修改库源码 |
+| 桌面二维码 QRCoder 1.6.0 | [codebude/QRCoder](https://github.com/codebude/QRCoder/tree/bd980577640c47f8bb881cf24c8443415a579d36)，MIT | 原许可已收录 [QRCoder-1.6.0-MIT.txt](licenses/desktop/QRCoder-1.6.0-MIT.txt) |
+| 官网部分线性 SVG 路径 | [Feather](https://github.com/feathericons/feather)，MIT，Cole Bemis | 图标路径经过组合/精简；原许可见 [feather-LICENSE.txt](site/public/licenses/feather-LICENSE.txt)，随静态站点输出 |
+| .NET 与 Windows Desktop 运行时、Microsoft 扩展和其他 NuGet 依赖 | 主要为 MIT，含 Apache-2.0 和下述专有组件 | 原始声明见 [licenses/desktop](licenses/desktop/README.md)；现有 0.4.3 安装包尚未带齐这些文件，不能把本次仓库补录当成旧包已修复 |
+| `sni.dll`（SQL Client SNI，传递依赖） | [runtime.win-x64.runtime.native.System.Data.SqlClient.sni 4.4.0](https://www.nuget.org/packages/runtime.win-x64.runtime.native.System.Data.SqlClient.sni/4.4.0)，Microsoft .NET Library 专有再分发条款 | 已确认存在于 0.4.3 单文件程序；保留专有条款，不能作为 MIT 代码再许可；下次发行前核实其分发要求 |
+| Inno Setup 7.1.1 安装器 | [Inno Setup License](https://jrsoftware.org/files/is/license.txt) | 使用未修改安装工具；保留其现有版权和网站信息，不声称为 Orange Remote 原创 |
+
+## 构建与开发工具
+
+2026-12-12 对锁文件逐项检查：根工程 312 条外部 npm 包记录，官网 341 条（包括可选平台包；不代表均被安装或分发）。许可字段未缺失。主要为 MIT、ISC、Apache、BSD，也包含 LGPL 的 libvips/sharp 原生组件以及官网工具链 MPL-2.0 的 lightningcss。
+
+这些原生图像/样式工具用于构建或本地开发，没有随静态官网、PWA 或 Windows 客户端一并分发。npm 中的 `dependencies`/`devDependencies` 标签不能单独证明实际分发范围。本轮没有修改这些库或把 `node_modules` 打入安装包。若以后分发构建工具、容器或这些库的修改版本，应重新核对对应许可证，不能因项目选择 MIT 而忽略 LGPL/MPL 义务。
+
+桌面还原清单共 86 个 NuGet 包：81 个 MIT 表达式、1 个 Apache-2.0 表达式；3 个 SNI 平台包使用随包专有许可，System.Numerics.Vectors 4.5.0 随包文件为 MIT。只有 x64 SNI 在已验收的 x64 包内。具体原文映射见 [索引](licenses/desktop/index.json)。
+
+## 品牌、演示资源与截图
+
+- `apps/desktop/Assets`、PWA 与官网的三柱声波品牌图使用项目内 SVG/生成脚本；不是网易云或 Spotify 的商标素材。
+- 官网 `site/public/covers/*.webp` 为本项目生成的虚构摄影演示封面；曲目和艺人是示例，不是正版专辑资源。它们不依赖外部图片 CDN。
+- 网站几何 SVG 演示封面是项目本地资源。运行中从播放器取得的实际专辑封面不属于 Orange Remote 的许可授权范围，不应连同用户缓存公开分发。
+- 历史实测截图可能包含第三方界面、封面及私人内容，不能笼统许可为 MIT；一张涉及私人桌面的截图已从本分支当前树移除，历史处理仍待所有者决定。
+- 未发现将 SMTCPlayer/NeteaseWatcher 等竞品实现复制到当前业务源码的证据；调研文档引用链接不等于代码再分发。AI 辅助产生代码的独创性、外部原型和资源权利仍需所有者确认，本次静态检查不能证明完整版权链。
+
+自有源代码可以在上述第三方例外保留的前提下考虑 MIT。完整结论、未完成项和发行限制见 [公开前审计](doc/PUBLIC_RELEASE_AUDIT.md)。

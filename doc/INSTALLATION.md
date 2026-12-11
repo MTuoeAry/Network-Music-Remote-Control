@@ -4,7 +4,7 @@
 
 ## 日常使用
 
-1. 运行 `OrangeRemote-Setup-0.4.3.exe`，按默认选项安装。程序和运行所需组件一起提供，安装到当前用户目录，无需另外配置 .NET、Node、Tunnel 或管理员 PowerShell。
+1. 从[官方 GitHub Release](https://github.com/MTuoeAry/Network-Music-Remote-Control/releases/tag/v0.4.3) 下载 `OrangeRemote-Setup-0.4.3.exe`，按默认选项安装。程序和运行所需组件一起提供，安装到当前用户目录，无需另外配置 .NET、Node、Tunnel 或管理员 PowerShell。
 2. 已有配置会自动沿用。新电脑首次打开时，选择维护者单独提供的 `*.device.json` 设备授权文件；每台电脑使用独立文件，请勿公开分享。
 3. 在桌面“设备管理”生成二维码，用手机扫描，并在电脑上核对确认。配对码 5 分钟一次性有效；绑定后日常使用原主屏幕图标，不需要反复配对。
 
@@ -19,7 +19,7 @@
 - 定时记录：`%APPDATA%\Nmrc\sleep-timer.txt`
 - 更新工作文件：`%LOCALAPPDATA%\Nmrc\updates`
 
-给朋友发同一份安装包，并为每台电脑单独签发一份授权文件。当前 Release 位于私有 GitHub 仓库，安装包可由维护者下载后私下提供；朋友无需 GitHub、Cloudflare 或开发者账号。
+朋友可自行下载同一份公开安装包；每台新电脑仍需要单独签发的授权文件。朋友无需 GitHub、Cloudflare 或开发者账号。公开源码和安装包不等于允许匿名登记电脑，也不要分发自己的配置文件。
 
 ## 维护者：签发或撤销电脑
 

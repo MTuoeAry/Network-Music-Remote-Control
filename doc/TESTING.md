@@ -488,7 +488,7 @@ STATE seq=50 ...
 | iPhone 390×844 浅色 | 已加载 | 同上 | 无 |
 | Android 360×640 深色 | 已加载 | 同上 | 无 |
 
-同时确认：三视口均显示「已连接 EXAMPLE-PC」、曲目与播放器名正确、
+同时确认：三视口均显示「已连接 [电脑名已脱敏]」、曲目与播放器名正确、
 音量提示为「音量调节的是 Windows 系统音量」。
 
 ## 1.5 断线重连与会话恢复（已验证）
@@ -752,8 +752,8 @@ StateChanged: status=playing track=一号 sent=True
 因此测试在页面与后端之间放一个代理，杀掉代理制造真实断开：
 
 ```
-ONLINE={"link":"online","text":"已连接EXAMPLE-PC"}
-DROPPED={"link":"reconnecting","text":"正在重连…EXAMPLE-PC"}
+ONLINE={"link":"online","text":"已连接[电脑名已脱敏]"}
+DROPPED={"link":"reconnecting","text":"正在重连…[电脑名已脱敏]"}
 RECOVERED=true elapsed=534ms
 RESULT=PASS
 ```

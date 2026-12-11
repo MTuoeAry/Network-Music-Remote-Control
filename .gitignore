@@ -57,6 +57,7 @@ artifacts/
 *.pfx
 *.p12
 secrets/
+*.device.json
 .dev.vars
 .dev.vars.*
 .wrangler/
@@ -67,6 +68,7 @@ dist-cloud/
 # 此处仅忽略体积过大的临时转储
 *.dump
 *.tmp.png
+tools/probe/.shots/
 
 # ---------- 隧道工具 ----------
 # 验证阶段使用的临时隧道二进制与凭据不纳入仓库
