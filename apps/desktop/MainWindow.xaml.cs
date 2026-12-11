@@ -149,7 +149,7 @@ public partial class MainWindow : Window
             PlaybackDot.Fill = StatusPlayback.Foreground = (Brush)FindResource("BrushTextTertiary");
             StatusVolume.Text = "—";
             TrackAlbumText.Visibility = Visibility.Collapsed;
-            CapabilitiesText.Text = "检测到播放器后显示支持能力。";
+            CapabilitiesText.Text = PlaybackPresentation.DescribeCapabilities(snapshot);
             _ = UpdateCoverAsync(null);
             return;
         }
@@ -184,7 +184,7 @@ public partial class MainWindow : Window
         TrackAlbumText.Text = snapshot.Track?.Album ?? string.Empty;
         TrackAlbumText.Visibility = string.IsNullOrWhiteSpace(snapshot.Track?.Album) ? Visibility.Collapsed : Visibility.Visible;
 
-        CapabilitiesText.Text = BuildCapabilitiesText(snapshot.Capabilities);
+        CapabilitiesText.Text = PlaybackPresentation.DescribeCapabilities(snapshot);
 
         // 封面按内容 ID 去重加载，避免每次状态刷新都重读图片
         _ = UpdateCoverAsync(snapshot.Track?.CoverId);
@@ -256,40 +256,6 @@ public partial class MainWindow : Window
                 VerticalAlignment = VerticalAlignment.Center,
             };
         });
-    }
-
-    /// <summary>生成能力说明，明确列出不支持项，避免用户困惑。</summary>
-    private static string BuildCapabilitiesText(PlayerCapabilities caps)
-    {
-        var supported = new List<string>();
-        var unsupported = new List<string>();
-
-        void Add(bool ok, string name)
-        {
-            if (ok) supported.Add(name);
-            else unsupported.Add(name);
-        }
-
-        Add(caps.PlayPause, "播放 / 暂停");
-        Add(caps.Previous, "上一首");
-        Add(caps.Next, "下一首");
-        Add(caps.Metadata, "歌名与歌手");
-        Add(caps.Cover, "封面");
-        Add(caps.Album, "专辑信息");
-        Add(caps.Seek, "播放进度");
-        Add(caps.PlayMode, "播放模式");
-
-        string text = string.Empty;
-        if (supported.Count > 0) text += "可用：" + string.Join("、", supported);
-        if (unsupported.Count > 0)
-        {
-            if (text.Length > 0) text += "\n";
-            text += "不支持：" + string.Join("、", unsupported);
-        }
-        if (text.Length == 0) text = "当前没有可用的播放器会话";
-
-        text += "\n音量控制作用于 Windows 系统主音量，播放器独立音量不可控。";
-        return text;
     }
 
     private void OnConnectionChanged(object? sender, ConnectionState state)

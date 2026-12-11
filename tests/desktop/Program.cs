@@ -34,6 +34,7 @@ byte[] updated = { 8, 7, 6, 5, 4 };
 var hash = Convert.ToHexString(SHA256.HashData(updated));
 try
 {
+    PlaybackPresentationChecks.Run();
     await ArtworkChecks.RunAsync(directory);
     ConfigChecks.Run(directory);
     BindingManagementChecks.Run();
