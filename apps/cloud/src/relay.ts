@@ -16,6 +16,7 @@ import {
 } from './store';
 import {
   bearer,
+  legacyExchangeAllowed,
   cookie,
   setCookie,
   SESSION_COOKIE,
@@ -606,7 +607,7 @@ export class RelayHub extends DurableObject<Env> {
     let b = this.mobile(req);
     let token: string | null = cookie(req, SESSION_COOKIE);
     if (req.method === 'POST') {
-      if (this.env.ALLOW_LEGACY_EXCHANGE !== 'true')
+      if (!legacyExchangeAllowed(this.env))
         throw new HttpError(403, 'MIGRATION_DISABLED', '授权迁移尚未开放');
       token = text((await body(req)).bindingToken, 256);
       b = this.store.tokenBinding(token);
