@@ -3,7 +3,8 @@ import Database from 'better-sqlite3';
 import { mergeAuth } from '../scripts/lib/merge-auth.mjs';
 import { Store } from '../apps/server/dist/store.js';
 import { hashToken } from '../apps/server/dist/security/tokens.js';
-import { mkdirSync, mkdtempSync, rmSync, rmdirSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync, rmdirSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { resolve, join } from 'node:path';
 const root = resolve('.temp/cloud-migration');
 mkdirSync(root, { recursive: true });
@@ -71,8 +72,50 @@ try {
   );
   assert.equal(db.prepare('SELECT COUNT(*) n FROM devices').get().n, before);
   console.log('PASS: identity conflicts atomically roll back partial migrations');
+
+  mergeAuth(db, {
+    format: 1,
+    exportedAt: 60,
+    devices: ['selected', 'historical'].map((id) => ({
+      id, name: id, token_hash: hashToken(id + '-credential'), created_at: 1,
+    })),
+    bindings: ['selected', 'historical'].map((id) => ({
+      id: id + '-phone', device_id: id, token_hash: hashToken(id + '-phone'),
+      client_name: id, bound_at: 1, revoked_at: null,
+    })),
+  });
+  const configFile = join(directory, 'config.json');
+  const exportFile = join(directory, 'export.json');
+  const exportLocal = (...selection) => spawnSync(process.execPath, [
+    'scripts/cloud-admin.mjs', 'export-local', '--database', file, '--out', exportFile, ...selection,
+  ], { encoding: 'utf8' });
+  assert.notEqual(exportLocal().status, 0);
+  assert.notEqual(exportLocal('--device', '').status, 0);
+  writeFileSync(configFile, 'null');
+  assert.notEqual(exportLocal('--config', configFile).status, 0);
+  writeFileSync(configFile, JSON.stringify({ DeviceId: 'selected', DeviceToken: 'wrong' }));
+  assert.notEqual(exportLocal('--config', configFile).status, 0);
+  writeFileSync(configFile, JSON.stringify({ DeviceId: 'selected', DeviceToken: 'selected-credential' }));
+  const selected = exportLocal('--config', configFile);
+  assert.equal(selected.status, 0, selected.stderr);
+  const exported = JSON.parse(readFileSync(exportFile, 'utf8'));
+  assert.deepEqual(exported.devices.map((d) => d.id), ['selected']);
+  assert.deepEqual(exported.bindings.map((b) => b.id), ['selected-phone']);
+  assert.ok(!readFileSync(exportFile, 'utf8').includes('selected-credential'));
+  rmSync(exportFile);
+  const named = exportLocal('--device', 'selected');
+  assert.equal(named.status, 0, named.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(exportFile, 'utf8')).devices.map((d) => d.id), ['selected']);
+  rmSync(exportFile);
+  assert.notEqual(exportLocal('--device', 'missing').status, 0);
+  assert.notEqual(exportLocal('--device', 'selected', '--all', 'true').status, 0);
+  const all = exportLocal('--all', 'true');
+  assert.equal(all.status, 0, all.stderr);
+  assert.equal(JSON.parse(readFileSync(exportFile, 'utf8')).devices.length, before + 2);
+  console.log('PASS: export requires explicit selection and verifies config credentials without exporting historical identities');
 } finally {
   db.close();
+  for (const name of ['config.json', 'export.json']) rmSync(join(directory, name), { force: true });
   for (const suffix of ['', '-wal', '-shm']) rmSync(file + suffix, { force: true });
   rmdirSync(directory);
 }
