@@ -466,3 +466,52 @@ test('private release proxy authenticates first, follows redirects internally an
     requests.filter((r) => r.host !== 'api.github.com').every((r) => r.authorization === null),
   );
 });
+
+test('a second computer authorization cannot select the first computer or read its cover', async (t) => {
+  const h = await harness(t);
+  const otherPhone = secret();
+  const imported = await h.api('/api/admin/import', {
+    method: 'POST',
+    adminAuth: true,
+    data: {
+      format: 1,
+      devices: [
+        { id: 'other-pc', name: '另一测试电脑', token_hash: hash(secret()), created_at: 1 },
+      ],
+      bindings: [
+        {
+          id: 'other-phone',
+          device_id: 'other-pc',
+          token_hash: hash(otherPhone),
+          client_name: '另一测试手机',
+          bound_at: 1,
+        },
+      ],
+    },
+  });
+  assert.equal(imported.status, 200);
+  const pc = await h.socket(true);
+  const phone = await h.socket(false, otherPhone);
+  assert.equal((await phone.take('presence.update')).online, false);
+  phone.send({
+    type: 'mobile.command',
+    deviceId: 'pc',
+    command: { commandId: randomUUID(), name: 'next', issuedAt: Date.now() },
+  });
+  assert.equal((await phone.take('error')).code, 'DEVICE_OFFLINE');
+  const bytes = Buffer.from('first-computer-private-cover');
+  const id = hash(bytes).slice(0, 32);
+  pc.send({
+    type: 'desktop.cover',
+    coverId: id,
+    mimeType: 'image/jpeg',
+    data: bytes.toString('base64'),
+  });
+  pc.send({ type: 'desktop.bindings.list' });
+  await pc.take('bindings.list');
+  assert.equal(
+    (await h.api('/api/cover/' + id, { cookie: '__Host-orange_session=' + otherPhone })).status,
+    404,
+  );
+  assert.equal(pc.messages.filter((m) => m.type === 'command.relay').length, 0);
+});

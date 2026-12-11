@@ -220,6 +220,7 @@ export class RelayHub extends DurableObject<Env> {
       }
       if (value.type === 'cloud.presence' && a.role === 'mobile' && a.hello) {
         a.visible = value.visible !== false;
+        if (a.visible) this.store.touch('bindings', a.bindingId!, Date.now());
         ws.serializeAttachment(a);
         this.presence(ws, a.deviceId);
         this.subscription(a.deviceId);
@@ -363,9 +364,11 @@ export class RelayHub extends DurableObject<Env> {
       } else {
         switch (msg.type) {
           case 'mobile.command':
+            this.store.touch('bindings', a.bindingId!, Date.now());
             this.command(ws, a, msg.command);
             return;
           case 'mobile.state.request':
+            this.store.touch('bindings', a.bindingId!, Date.now());
             this.presence(ws, a.deviceId);
             this.sendState(ws, a.deviceId);
             return;
