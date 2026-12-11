@@ -15,6 +15,15 @@ export const LEASE_MS = 75_000;
 export const CLOUD_PING = '{"type":"cloud.ping"}';
 export const CLOUD_PONG = '{"type":"cloud.pong"}';
 
+export function legacyExchangeAllowed(env: {
+  ALLOW_LEGACY_EXCHANGE?: string; LEGACY_EXCHANGE_UNTIL?: string;
+}): boolean {
+  if (env.ALLOW_LEGACY_EXCHANGE !== 'true') return false;
+  if (!env.LEGACY_EXCHANGE_UNTIL) return true; // local development compatibility
+  const deadline = Number(env.LEGACY_EXCHANGE_UNTIL);
+  return Number.isSafeInteger(deadline) && Date.now() < deadline;
+}
+
 export function bearer(req: Request): string | null {
   return (
     /^Bearer ([A-Za-z0-9_-]{20,256})$/.exec(req.headers.get('Authorization') ?? '')?.[1] ?? null

@@ -578,6 +578,16 @@ test('disabled maintenance is denied before any durable object lookup', async (t
   assert.equal((await mf.dispatchFetch(origin + '/api/health')).status, 200);
 });
 
+test('legacy migration deadline denies exchange while existing cloud cookies remain valid', async (t) => {
+  const h = await harness(t, { bindings: { LEGACY_EXCHANGE_UNTIL: String(Date.now() - 1) } });
+  const denied = await h.api('/api/session', {
+    method: 'POST', data: { bindingToken: h.mobileToken },
+  });
+  assert.equal(denied.status, 403);
+  assert.equal((await denied.json()).error, 'MIGRATION_DISABLED');
+  assert.equal((await h.api('/api/session', { cookie: '__Host-orange_session=' + h.mobileToken })).status, 200);
+});
+
 test('a second computer authorization cannot select the first computer or read its cover', async (t) => {
   const h = await harness(t);
   const otherPhone = secret();

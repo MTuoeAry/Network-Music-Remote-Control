@@ -1,4 +1,4 @@
-import { json, HttpError } from './security';
+import { json, HttpError, legacyExchangeAllowed } from './security';
 import { updates } from './updates';
 export { RelayHub } from './relay';
 
@@ -8,6 +8,7 @@ export interface Env {
   HUB_NAME: string;
   PUBLIC_ORIGIN?: string;
   ALLOW_LEGACY_EXCHANGE?: string;
+  LEGACY_EXCHANGE_UNTIL?: string;
   MAINTENANCE_ENABLED?: string;
   MAINTENANCE_TOKEN?: string;
   RELEASE_REPOSITORY?: string;
@@ -40,6 +41,8 @@ export default {
         // Enforce the current kill switch before contacting that instance.
         if (url.pathname.startsWith('/api/admin/') && env.MAINTENANCE_ENABLED !== 'true')
           throw new HttpError(404, 'NOT_FOUND', '接口不存在');
+        if (url.pathname === '/api/session' && req.method === 'POST' && !legacyExchangeAllowed(env))
+          throw new HttpError(403, 'MIGRATION_DISABLED', '授权迁移窗口已关闭');
         const stub = env.RELAY.get(env.RELAY.idFromName(env.HUB_NAME), { locationHint: 'apac' });
         if (url.pathname.startsWith('/api/desktop/update')) return await updates(req, env, stub);
         // A trusted header, overwritten here, supplies the request origin to the DO.
