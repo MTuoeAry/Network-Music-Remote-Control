@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Net.Sockets;
+using System.Diagnostics;
 
 namespace Nmrc.Desktop.Net;
 
@@ -56,6 +57,18 @@ public sealed class RelayClient : IAsyncDisposable
     private Task? _receiveTask;
     private Task? _heartbeatTask;
     private bool _disposed;
+    private readonly SemaphoreSlim _sendGate = new(1, 1);
+    private readonly Dictionary<string, (bool Ok, string? Error, long At)> _cloudResults = new();
+    private readonly HashSet<string> _cloudReceived = new();
+    private readonly object _pairGate = new();
+    private readonly Dictionary<string, TaskCompletionSource<bool>> _pairConfirmations = new();
+    private readonly Stopwatch _cloudClock = new();
+    private readonly Stopwatch _helloClock = new();
+    private long _cloudServerTime;
+    private long _cloudEpoch;
+    private long _lastReceived;
+    public bool IsCloud { get; private set; }
+    public bool HasActiveSubscribers { get; private set; }
 
     /// <summary>重连退避上限。</summary>
     private static readonly TimeSpan MaxReconnectDelay = TimeSpan.FromSeconds(30);
@@ -72,6 +85,7 @@ public sealed class RelayClient : IAsyncDisposable
 
     /// <summary>绑定凭证已签发。</summary>
     public event EventHandler<(string Code, string Url, long ExpiresAt)>? PairOfferReceived;
+    public event EventHandler<(string RequestId, string ClientName, string VerifyCode, long ExpiresAt)>? PairConfirmationRequested;
 
     /// <summary>发生致命错误（凭证失效等），不应继续重连。</summary>
     public event EventHandler<string>? FatalError;
@@ -120,7 +134,7 @@ public sealed class RelayClient : IAsyncDisposable
             if (cancellationToken.IsCancellationRequested) break;
 
             // 指数退避，避免服务端重启时雪崩
-            var delay = TimeSpan.FromSeconds(Math.Min(Math.Pow(2, attempt), MaxReconnectDelay.TotalSeconds));
+            var delay = TimeSpan.FromSeconds(Math.Min(Math.Pow(2, attempt), MaxReconnectDelay.TotalSeconds) * (0.8 + Random.Shared.NextDouble() * 0.4));
             try
             {
                 await Task.Delay(delay, cancellationToken);
@@ -138,12 +152,24 @@ public sealed class RelayClient : IAsyncDisposable
     {
         _socket = new ClientWebSocket();
         _socket.Options.AddSubProtocol(SubProtocol);
+        _socket.Options.SetRequestHeader("Authorization", "Bearer " + _deviceToken);
+        _socket.Options.SetRequestHeader("X-Nmrc-Device-Id", _deviceId);
         _socket.Options.KeepAliveInterval = TimeSpan.FromSeconds(30);
+        _socket.Options.CollectHttpResponseDetails = true;
+        IsCloud = false;
+        HasActiveSubscribers = false;
+        _lastReceived = Environment.TickCount64;
 
-        await _socket.ConnectAsync(_serverUri, cancellationToken);
+        using var connectTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        connectTimeout.CancelAfter(TimeSpan.FromSeconds(10));
+        try { await _socket.ConnectAsync(_serverUri, connectTimeout.Token); }
+        catch (WebSocketException) when (_socket.HttpStatusCode == System.Net.HttpStatusCode.Unauthorized)
+        { await CloseSocketAsync(); throw new FatalRelayException("设备凭证无效或已被撤销"); }
+        catch { await CloseSocketAsync(); throw; }
 
         // 握手
-        await SendAsync(new
+        _helloClock.Restart();
+        try { await SendAsync(new
         {
             type = "desktop.hello",
             protocolVersion = 1,
@@ -151,20 +177,29 @@ public sealed class RelayClient : IAsyncDisposable
             deviceToken = _deviceToken,
             clientVersion = _clientVersion,
             deviceName = _deviceName,
-        }, cancellationToken);
+        }, cancellationToken); }
+        catch { await CloseSocketAsync(); throw; }
 
+        _cts?.Dispose();
         _cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
         _receiveTask = ReceiveLoopAsync(_cts.Token);
         _heartbeatTask = HeartbeatLoopAsync(_cts.Token);
 
-        await Task.WhenAny(_receiveTask, _heartbeatTask);
-
-        // 任一循环结束即视为连接中断，触发重连
-        _cts.Cancel();
-        await SafeAwait(_receiveTask);
-        await SafeAwait(_heartbeatTask);
-        await CloseSocketAsync();
+        try
+        {
+            // Observe the completed task before cleanup: swallowing its fatal
+            // authorization exception would reconnect forever after revocation.
+            var completed = await Task.WhenAny(_receiveTask, _heartbeatTask);
+            await completed;
+        }
+        finally
+        {
+            _cts.Cancel();
+            await SafeAwait(_receiveTask);
+            await SafeAwait(_heartbeatTask);
+            await CloseSocketAsync();
+        }
 
         throw new InvalidOperationException("连接已断开");
     }
@@ -216,11 +251,64 @@ public sealed class RelayClient : IAsyncDisposable
 
     private async Task HandleMessageAsync(string json)
     {
+        _lastReceived = Environment.TickCount64;
         string? type = TryReadType(json);
+        if (type == "cloud.pong") return;
+        if (type == "pair.confirmed")
+        {
+            using var confirmation = JsonDocument.Parse(json);
+            var root = confirmation.RootElement;
+            lock (_pairGate)
+                if (_pairConfirmations.TryGetValue(root.GetProperty("requestId").GetString()!, out var pending))
+                    pending.TrySetResult(root.GetProperty("ok").GetBoolean());
+            return;
+        }
+        if (type == "cloud.subscription")
+        {
+            using var subscription = JsonDocument.Parse(json);
+            HasActiveSubscribers = subscription.RootElement.GetProperty("active").GetBoolean();
+            return;
+        }
+        if (type == "pair.pending")
+        {
+            using var pending = JsonDocument.Parse(json);
+            var p = pending.RootElement;
+            PairConfirmationRequested?.Invoke(this, (p.GetProperty("requestId").GetString()!, p.GetProperty("clientName").GetString()!, p.GetProperty("verifyCode").GetString()!, p.GetProperty("expiresAt").GetInt64()));
+            return;
+        }
+        if (type == MessageTypes.CommandRelay && IsCloud)
+        {
+            using var relay = JsonDocument.Parse(json);
+            var r = relay.RootElement;
+            string id = r.GetProperty("command").GetProperty("commandId").GetString()!;
+            if (!r.TryGetProperty("epoch", out var epoch) || epoch.GetInt64() != _cloudEpoch
+                || !r.TryGetProperty("deadline", out var deadline) || deadline.GetInt64() < _cloudServerTime + _cloudClock.ElapsedMilliseconds)
+            {
+                await ReportCommandResultAsync(id, false, "指令已过期或连接已变更", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                return;
+            }
+            if (!_cloudReceived.Add(id))
+            {
+                if (_cloudResults.TryGetValue(id, out var completed)) await ReportCommandResultAsync(id, completed.Ok, completed.Error, completed.At);
+                return;
+            }
+        }
 
         switch (type)
         {
             case MessageTypes.HelloAck:
+                using (var hello = JsonDocument.Parse(json))
+                {
+                    IsCloud = hello.RootElement.TryGetProperty("cloudVersion", out var version) && version.GetInt32() == 1;
+                    if (IsCloud)
+                    {
+                        _cloudEpoch = hello.RootElement.GetProperty("epoch").GetInt64();
+                        // Use a conservative RTT bound, not an untrusted local UTC clock.
+                        _cloudServerTime = hello.RootElement.GetProperty("serverTime").GetInt64() + _helloClock.ElapsedMilliseconds;
+                        _cloudClock.Restart();
+                        _cloudReceived.Clear(); _cloudResults.Clear();
+                    }
+                }
                 LastError = null;
                 LastConnectedAt = DateTimeOffset.Now;
                 SetState(ConnectionState.Connected);
@@ -297,10 +385,18 @@ public sealed class RelayClient : IAsyncDisposable
 
     private async Task HeartbeatLoopAsync(CancellationToken token)
     {
-        // 服务端每 25 秒发 ping；此处仅监控连接存活，不主动发送
+        // Legacy relays initiate pings. Cloud relays auto-respond without waking
+        // a hibernating object, so clients initiate their application heartbeat.
+        await Task.Delay(TimeSpan.FromSeconds(10), token);
+        if (State != ConnectionState.Connected) throw new InvalidOperationException("中转授权握手超时");
         while (!token.IsCancellationRequested)
         {
-            await Task.Delay(TimeSpan.FromSeconds(35), token);
+            await Task.Delay(TimeSpan.FromSeconds(25), token);
+            if (IsCloud)
+            {
+                if (Environment.TickCount64 - _lastReceived > 75_000) throw new InvalidOperationException("云端心跳超时");
+                if (!await TrySendAsync(new { type = "cloud.ping" })) throw new InvalidOperationException("云端心跳发送失败");
+            }
             if (_socket?.State != WebSocketState.Open)
             {
                 throw new InvalidOperationException("连接已关闭");
@@ -327,7 +423,12 @@ public sealed class RelayClient : IAsyncDisposable
     {
         var socket = _socket ?? throw new InvalidOperationException("尚未连接");
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(message);
-        await socket.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, token);
+        using var sendTimeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        sendTimeout.CancelAfter(TimeSpan.FromSeconds(8));
+        await _sendGate.WaitAsync(sendTimeout.Token);
+        try { await socket.SendAsync(new ArraySegment<byte>(bytes), WebSocketMessageType.Text, true, sendTimeout.Token); }
+        catch (OperationCanceledException) { socket.Abort(); throw; }
+        finally { _sendGate.Release(); }
     }
 
     /// <summary>申请绑定二维码凭证。</summary>
@@ -338,11 +439,35 @@ public sealed class RelayClient : IAsyncDisposable
 
     /// <summary>回传指令执行结果。</summary>
     public Task<bool> ReportCommandResultAsync(string commandId, bool ok, string? error, long executedAt)
-        => TrySendAsync(new
+    {
+        if (IsCloud)
+        {
+            if (_cloudResults.Count > 4096) { _cloudResults.Clear(); _cloudReceived.Clear(); }
+            _cloudResults[commandId] = (ok, error, executedAt);
+        }
+        return TrySendAsync(new
         {
             type = "desktop.command.result",
             result = new { commandId, ok, error, executedAt },
         });
+    }
+
+    public async Task<bool> ConfirmPairingAsync(string requestId, bool approve)
+    {
+        var confirmation = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        lock (_pairGate)
+        {
+            if (_pairConfirmations.ContainsKey(requestId)) return false;
+            _pairConfirmations.Add(requestId, confirmation);
+        }
+        try
+        {
+            if (!await TrySendAsync(new { type = "desktop.pair.confirm", requestId, approve })) return false;
+            return await confirmation.Task.WaitAsync(TimeSpan.FromSeconds(8));
+        }
+        catch (TimeoutException) { return false; }
+        finally { lock (_pairGate) _pairConfirmations.Remove(requestId); }
+    }
 
     /// <summary>
     /// 上报指令本地耗时（诊断用）。

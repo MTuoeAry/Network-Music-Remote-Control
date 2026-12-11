@@ -24,9 +24,11 @@ public partial class ClientDialog : Window
             "撤销授权" => "撤销授权",
             "清理旧授权" => "清理旧授权",
             "清理空白切换预览" => "刷新任务栏",
+            "确认手机绑定" => "允许绑定",
             _ => "继续",
         };
-        if (_confirmation)
+        if (title == "确认手机绑定") CancelButton.Content = "拒绝";
+        if (_confirmation && title != "确认手机绑定")
         {
             ConfirmButton.Background = (Brush)FindResource("BrushErrorMuted");
             ConfirmButton.Foreground = (Brush)FindResource("BrushError");

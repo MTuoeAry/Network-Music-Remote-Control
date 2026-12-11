@@ -29,7 +29,10 @@ import {
   isWeChatInApp,
   loadBinding,
   saveBinding,
+  enableCloudStorage,
 } from './storage';
+declare const __CLOUD_RELAY__: boolean;
+if (__CLOUD_RELAY__) enableCloudStorage();
 
 type Screen = 'onboarding' | 'bind' | 'scan' | 'loading' | 'main' | 'revoked';
 
@@ -39,7 +42,7 @@ if (!app) throw new Error('缺少 #app 容器');
 /** 服务端地址：默认使用当前来源（同源部署），也可用 ?server= 覆盖。 */
 function resolveServerBase(): string {
   const params = new URLSearchParams(window.location.search);
-  const override = params.get('server');
+  const override = __CLOUD_RELAY__ ? null : params.get('server');
   const base = override ? override : window.location.origin;
   // 允许用 ws:// 形式覆盖；封面等 HTTP 资源需要对应的 http(s) 基址
   return base.replace(/\/+$/, '').replace(/^ws(s?):\/\//i, 'http$1://');
@@ -53,7 +56,7 @@ function readPairingCode(): string | null {
 }
 
 const serverBase = resolveServerBase();
-const client = new RemoteClient(serverBase);
+const client = new RemoteClient(serverBase, __CLOUD_RELAY__);
 
 let screen: Screen = 'loading';
 let bindError: string | null = null;
@@ -119,6 +122,7 @@ function render(): void {
         onVolume: (value) => client.sendCommand('setVolume', { volume: value }),
         onUnbind: () => client.unbind(),
         serverBase,
+        cloud: __CLOUD_RELAY__,
         onDismissA2hs: () => {
           dismissA2hs();
           a2hsDismissed = true;
@@ -159,6 +163,8 @@ function render(): void {
             render();
           },
           error: bindError,
+          notice: __CLOUD_RELAY__ && bindBusy ? client.getState().error : null,
+          cloud: __CLOUD_RELAY__,
           busy: bindBusy,
           onScan: () => goScan(),
           standalone: isStandalone(),
@@ -202,6 +208,7 @@ function goScan(): void {
 
 /** 提交绑定码。 */
 async function submitBind(code: string): Promise<void> {
+  if (__CLOUD_RELAY__) screen = 'bind';
   bindBusy = true;
   bindError = null;
   render();
@@ -247,6 +254,7 @@ function describeClient(): string {
 
 // 订阅状态变化
 client.subscribe((state) => {
+  if (__CLOUD_RELAY__ && bindBusy && state.error) render();
   if (state.revoked) {
     screen = 'revoked';
     render();
@@ -280,7 +288,17 @@ client.subscribe((state) => {
 });
 
 // 启动
-function start(): void {
+async function start(): Promise<void> {
+  if (__CLOUD_RELAY__) {
+    try { await client.restoreSession(); }
+    catch {
+      // A temporary cloud/network failure must not erase a working authorization.
+      app!.replaceChildren(renderLoading());
+      const notice = document.createElement('p');
+      notice.className = 'hint'; notice.textContent = '暂时无法恢复云端会话，正在重试，已有授权会保留。'; app!.append(notice);
+      window.setTimeout(() => void start(), 5000); return;
+    }
+  }
   // 微信内置浏览器：提示跳转系统浏览器，避免凭证留在微信沙盒
   if (isWeChatInApp() && !client.isBound()) {
     bindError = '检测到微信内置浏览器。请点击右上角选择「在浏览器中打开」后再绑定，避免授权信息丢失。';

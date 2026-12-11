@@ -65,11 +65,18 @@ public partial class MainWindow : Window
         _config = config;
         _service = service;
         _runningServerUrl = config.ServerUrl;
-        _updater = new ClientUpdater(config);
+        _updater = new ClientUpdater(config, updateRoot: ClientConfig.IsIsolatedProfile ? Path.Combine(ClientConfig.ProfileDirectory!, "updates") : null);
+        if (ClientConfig.IsIsolatedProfile)
+        {
+            Title = "Orange Remote · 测试环境";
+            AutoStartCheck.IsEnabled = false;
+            CheckUpdateButton.IsEnabled = false;
+        }
 
         _service.SnapshotChanged += OnSnapshotChanged;
         _service.ConnectionChanged += OnConnectionChanged;
         _service.PairOfferReceived += OnPairOfferReceived;
+        _service.PairConfirmationRequested += OnPairConfirmationRequested;
         _service.BindingsChanged += OnBindingsChanged;
         _service.ErrorOccurred += OnErrorOccurred;
         _service.EntryHealthChanged += OnEntryHealthChanged;
@@ -112,6 +119,7 @@ public partial class MainWindow : Window
         _service.SnapshotChanged -= OnSnapshotChanged;
         _service.ConnectionChanged -= OnConnectionChanged;
         _service.PairOfferReceived -= OnPairOfferReceived;
+        _service.PairConfirmationRequested -= OnPairConfirmationRequested;
         _service.BindingsChanged -= OnBindingsChanged;
         _service.ErrorOccurred -= OnErrorOccurred;
         _service.EntryHealthChanged -= OnEntryHealthChanged;
@@ -325,6 +333,27 @@ public partial class MainWindow : Window
             GenerateQrButton.IsEnabled = true;
         }
     }
+
+    private void OnPairConfirmationRequested(object? sender, (string RequestId, string ClientName, string VerifyCode, long ExpiresAt) request)
+        => Dispatcher.BeginInvoke(async () =>
+        {
+            if (DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() >= request.ExpiresAt) return;
+            Show(); if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal; Activate();
+            var answer = ClientDialog.Show(this,
+                $"“{request.ClientName}”请求绑定这台电脑。\n\n请核对手机上的确认码：{request.VerifyCode}\n\n只有你正在绑定、且两端核对码一致时才允许。",
+                "确认手机绑定", MessageBoxButton.YesNo, MessageBoxImage.Question);
+            bool sent = await _service.ConfirmPairingAsync(request.RequestId, answer == MessageBoxResult.Yes);
+            if (!sent) PairingFeedbackText.Text = "结果尚未确认，请核对授权列表后再重试。";
+            else if (answer == MessageBoxResult.Yes)
+            {
+                _expiryTimer.Stop(); QrImage.Source = null;
+                QrPlaceholderText.Text = "已完成绑定";
+                PairingCodeText.Text = "已使用";
+                PairingExpiryText.Text = "如需绑定其他手机，请重新生成二维码。";
+                PairingFeedbackText.Text = "云端已确认手机授权。";
+            }
+            else PairingFeedbackText.Text = "已拒绝此次绑定请求。";
+        });
 
     private void OnPairOfferReceived(object? sender, (string Code, string Url, long ExpiresAt) offer)
         => Dispatcher.Invoke(() =>
@@ -610,7 +639,8 @@ public partial class MainWindow : Window
             (_runningServerUrl == _config.ServerUrl ? "" : $"重启后服务器：{new Uri(_config.ServerUrl).GetLeftPart(UriPartial.Authority)}\n") +
             $"系统：{Environment.OSVersion.VersionString}\n" +
             $"进程会话：{Process.GetCurrentProcess().SessionId}";
-        if (!_updateBusy && _availableRelease is null)
+        if (ClientConfig.IsIsolatedProfile) UpdateStatusText.Text = "独立测试配置；软件更新和开机启动已禁用。";
+        if (!ClientConfig.IsIsolatedProfile && !_updateBusy && _availableRelease is null)
         {
             try
             {
@@ -628,6 +658,7 @@ public partial class MainWindow : Window
 
     private async void OnCheckUpdateClick(object sender, RoutedEventArgs e)
     {
+        if (ClientConfig.IsIsolatedProfile) return;
         if (_updateBusy) return;
         using var cancellation = new CancellationTokenSource();
         _updateCancellation = cancellation;

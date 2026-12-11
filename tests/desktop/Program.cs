@@ -21,6 +21,12 @@ if (args.Length == 2 && args[0] == "--listening-service")
     return;
 }
 
+if (args.Length == 2 && args[0] == "--cloud-transport")
+{
+    await CloudTransportChecks.RunAsync(args[1]);
+    return;
+}
+
 if (args.Length == 3 && args[0] == "--qr")
 {
     using var generator = new QRCodeGenerator();

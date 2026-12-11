@@ -5,6 +5,7 @@
   "description": "移动端网页 PWA：扫码绑定与音乐控制界面",
   "type": "module",
   "scripts": {
+    "build:cloud": "tsc --noEmit && vite build --mode cloud && node ../../scripts/build-cloud-web.mjs",
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",

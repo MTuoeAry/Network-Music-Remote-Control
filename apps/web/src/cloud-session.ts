@@ -1,0 +1,35 @@
+import { loadBinding, saveCloudBinding, clearBinding } from './storage';
+
+export async function cloudRequest(base: string,path: string,init?: RequestInit): Promise<any> {
+  const response=await fetch(base+path,{...init,credentials:'same-origin',signal:AbortSignal.timeout(10_000),headers:{'Content-Type':'application/json',...init?.headers}});
+  const result=await response.json();
+  if(!response.ok)throw Object.assign(new Error(result.message??'云端连接失败'),{status:response.status});
+  return result;
+}
+export async function restoreCloudSession(base: string): Promise<boolean> {
+  if(new URL(base).origin!==location.origin)throw new Error('云端控制页必须使用同源服务');
+  try {
+    const session=await cloudRequest(base,'/api/session');saveCloudBinding(session.deviceName);return true;
+  } catch(error:any) {
+    if(error.status!==401)throw error;
+    const old=loadBinding();
+    if(old&&old.token!=='@cookie') {
+      try {const session=await cloudRequest(base,'/api/session',{method:'POST',body:JSON.stringify({bindingToken:old.token})});saveCloudBinding(session.deviceName);return true;}
+      catch(migration:any){if(migration.status!==401)throw migration;}
+    }
+    clearBinding();return false;
+  }
+}
+export async function pairCloud(base: string,code: string,name: string,onPending:(message:string)=>void): Promise<{ok:boolean;error?:string}> {
+  try {
+    const request=await cloudRequest(base,'/api/pair',{method:'POST',body:JSON.stringify({pairingCode:code,clientName:name})});
+    onPending(`核对码 ${request.verifyCode}，请在电脑上确认此次绑定。`);
+    while(Date.now()<request.expiresAt) {
+      await new Promise(r=>setTimeout(r,1500));
+      const status=await cloudRequest(base,'/api/pair/status');
+      if(status.status==='approved') {saveCloudBinding(status.deviceName);return {ok:true};}
+      if(status.status==='rejected')return {ok:false,error:'电脑已拒绝此次绑定'};
+    }
+    return {ok:false,error:'配对已过期，请在电脑上重新生成'};
+  }catch(error:any){return {ok:false,error:error.message??'绑定失败，请重试'};}
+}

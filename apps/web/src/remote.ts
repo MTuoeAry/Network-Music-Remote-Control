@@ -20,6 +20,7 @@ import {
 
 import { loadBinding, saveBinding, clearBinding, persistBindingCookie } from './storage';
 import { saveTimerMinutes } from './timer-preferences';
+import { cloudRequest, pairCloud, restoreCloudSession } from './cloud-session';
 
 /** 连接状态。 */
 export type LinkState = 'idle' | 'connecting' | 'online' | 'reconnecting' | 'offline';
@@ -85,6 +86,9 @@ export class RemoteClient {
   /** 最近一次收到服务端消息的时间，用于识别半开连接。 */
   private lastMessageAt = 0;
   private destroyed = false;
+  private cloudHeartbeat: number | null = null;
+  private cloudEpoch: number | null = null;
+  private cloudClockOffset = 0;
 
   private state: RemoteState = {
     link: 'idle',
@@ -98,7 +102,11 @@ export class RemoteClient {
 
   private readonly listeners = new Set<Listener>();
 
-  constructor(private readonly serverBase: string) {}
+  constructor(private readonly serverBase: string, private readonly cloud = false) {}
+
+  async restoreSession(): Promise<void> {
+    if (this.cloud) await restoreCloudSession(this.serverBase);
+  }
 
   /** 订阅状态变化。 */
   subscribe(listener: Listener): () => void {
@@ -141,6 +149,11 @@ export class RemoteClient {
 
   /** 凭扫码取得的绑定码完成绑定。 */
   async bind(pairingCode: string, clientName: string): Promise<{ ok: boolean; error?: string }> {
+    if (this.cloud) {
+      const result = await pairCloud(this.serverBase, pairingCode, clientName, message => this.update({ error: message }));
+      if (result.ok) { this.update({ error: null, revoked: false }); this.connect(); }
+      return result;
+    }
     return new Promise((resolve) => {
       const ws = this.openSocket();
       let settled = false;
@@ -286,6 +299,15 @@ export class RemoteClient {
 
     ws.onmessage = (event) => {
       this.lastMessageAt = Date.now();
+      if (this.cloud && typeof event.data === 'string') {
+        try {
+          const raw = JSON.parse(event.data);
+          if (raw.type === 'cloud.pong') return;
+          if (raw.type === 'state.update' && typeof raw.epoch === 'number') {
+            if (this.cloudEpoch !== raw.epoch) { this.cloudEpoch = raw.epoch; this.clearPending(); this.update({ playback: null }); }
+          }
+        } catch { return; }
+      }
       const msg = this.parse(event.data);
       if (msg) this.handleMessage(msg);
     };
@@ -315,9 +337,19 @@ export class RemoteClient {
     switch (msg.type) {
       case 'hello.ack':
         this.reconnectAttempt = 0;
+        if (this.cloud) {
+          this.cloudClockOffset = msg.serverTime - Date.now();
+          if (this.cloudHeartbeat !== null) window.clearInterval(this.cloudHeartbeat);
+          const pulse = () => {
+            this.send({ type: 'cloud.ping' });
+            this.send({ type: 'cloud.presence', visible: !document.hidden });
+          };
+          pulse();
+          this.cloudHeartbeat = window.setInterval(pulse, 25_000);
+        }
         // 老版本已绑定的手机也补齐个人入口及服务端 Cookie 备份。
         const binding = loadBinding();
-        if (binding) {
+        if (binding && !this.cloud) {
           saveBinding(binding.token, binding.deviceName);
           void persistBindingCookie(this.serverBase, binding.token);
         }
@@ -330,7 +362,7 @@ export class RemoteClient {
         return;
 
       case 'presence.update':
-        this.update({ deviceOnline: msg.online });
+        this.update({ deviceOnline: msg.online, ...(this.cloud && !msg.online ? { playback: null } : {}) });
         return;
 
       case 'command.dispatched':
@@ -400,7 +432,7 @@ export class RemoteClient {
     const command: Command = {
       commandId: crypto.randomUUID(),
       name,
-      issuedAt: Date.now(),
+      issuedAt: Date.now() + (this.cloud ? this.cloudClockOffset : 0),
     };
     if (volume !== undefined) command.volume = volume;
     if (minutes !== undefined) command.minutes = minutes;
@@ -432,9 +464,9 @@ export class RemoteClient {
     this.pendingTimer = window.setTimeout(() => {
       if (this.state.pending?.commandId === command.commandId) {
         this.update({ pending: null });
-        this.setError('操作未确认，请重试');
+        this.setError(this.cloud ? '执行结果尚未确认，请查看当前状态' : '操作未确认，请重试');
       }
-    }, COMMAND_CONFIRM_TIMEOUT_MS);
+    }, this.cloud ? 5000 : COMMAND_CONFIRM_TIMEOUT_MS);
   }
 
   /** 收到真实状态后清除等待态。 */
@@ -459,11 +491,22 @@ export class RemoteClient {
 
   /** 主动解绑。区别于被电脑端撤销：这里应回到首次引导，而不是「授权已失效」。 */
   unbind(): void {
+    if (this.cloud) { void this.unbindCloud(); return; }
     this.send({ type: 'mobile.unbind' });
     clearBinding();
     this.update({ link: 'idle', playback: null, deviceOnline: false, revoked: false, error: null });
     this.socket?.close();
     this.socket = null;
+  }
+
+  private async unbindCloud(): Promise<void> {
+    try {
+      await cloudRequest(this.serverBase, '/api/session', { method: 'DELETE' });
+      clearBinding(); this.clearPending();
+      const ws = this.socket; this.socket = null;
+      if (ws) { ws.onmessage = null; ws.onclose = null; ws.close(); }
+      this.update({ link: 'idle', playback: null, deviceOnline: false, revoked: false, error: null });
+    } catch { this.setError('解绑尚未确认，请连接后重试'); }
   }
 
   private send(payload: unknown): boolean {
@@ -556,6 +599,11 @@ export class RemoteClient {
       this.update({ link: 'offline' });
     });
     document.addEventListener('visibilitychange', () => {
+      if (this.cloud && this.socket?.readyState === WebSocket.OPEN) {
+        this.send({ type: 'cloud.ping' });
+        this.send({ type: 'cloud.presence', visible: !document.hidden });
+        if (!document.hidden) this.send({ type: 'mobile.state.request' });
+      }
       if (!document.hidden) kick();
     });
 
@@ -597,6 +645,7 @@ export class RemoteClient {
     if (this.reconnectTimer !== null) window.clearTimeout(this.reconnectTimer);
     if (this.pendingTimer !== null) window.clearTimeout(this.pendingTimer);
     if (this.watchdogTimer !== null) window.clearInterval(this.watchdogTimer);
+    if (this.cloudHeartbeat !== null) window.clearInterval(this.cloudHeartbeat);
     this.socket?.close();
     this.socket = null;
   }
