@@ -1,5 +1,8 @@
 # 云端迁移开发与交接
 
+> **正式切换进行中，2026-12-11**：所有者已授权直接切换。`music.orangestar.asia/*` 已由现有 Worker 原生路由接管，health `cloudVersion=1`；原电脑及 71 条授权已导入（1 条有效），旧 Node/Tunnel 任务均 Disabled。正式配置已改为 `wss://music.orangestar.asia/ws`，但桌面文件仍是 **0.3.2.0**，安装尚未完成。直接启动安装器的命令被自动审批拒绝（仅给出 blocked by policy），改走应用内更新时电脑操作被用户中断。当前客户端 PID 16156；继续时优先通过设置内更新到已提供的 0.4.1，验证版本握手和云端连接，再关闭维护入口、整理正式配置与发布记录。**不能把本次中断视为迁移完成。**
+> 回滚快照：忽略目录 `.temp/production-cutover-20261211-083013`，含原 exe/配置/任务 XML/一致性数据库及前后云端授权。迁移交换截止 `2026-12-18 08:34:51 UTC`，维护入口暂已开启用于切换；完成后必须关闭。Custom Domain 因原记录由外部管理被拒绝，改用 Worker Route；现有 Tunnel DNS 留作回滚，已停的隧道进程不参与服务。
+
 当前为 **0.4.1 候选 / 独立测试环境**。生产仍是 0.3.2 + 本机 Node + Tunnel。
 工作目录 `H:\Network-Music-Remote-Control-cloud`，分支 `codex/cloud-relay`，基线 `bdbf4fd`。
 候选包构建源提交 `1b79587`，版本 `0.4.1`，192604388 字节，SHA-256 `9aaa867f9ef9725467b02ae20c33094afe6e212257203d735d8639e1da767a6b`。
