@@ -26,7 +26,7 @@ const {
 } = Astro.props;
 
 const pageTitle = title === site.name ? title : `${title} · ${site.name}`;
-const canonical = new URL(Astro.url.pathname, site.origin).href;
+const canonical = Astro.site ? new URL(Astro.url.pathname, Astro.site).href : undefined;
 ---
 
 <!doctype html>
@@ -36,24 +36,21 @@ const canonical = new URL(Astro.url.pathname, site.origin).href;
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>{pageTitle}</title>
     <meta name="description" content={description} />
-    <link rel="canonical" href={canonical} />
+    {canonical && <link rel="canonical" href={canonical} />}
+    {!canonical && <meta name="robots" content="noindex, follow" />}
     <meta name="theme-color" content="#F5F3EC" />
     <meta name="format-detection" content="telephone=no" />
 
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="/favicon.svg" />
 
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content={site.name} />
     <meta property="og:title" content={pageTitle} />
     <meta property="og:description" content={description} />
-    <meta property="og:url" content={canonical} />
+    {canonical && <meta property="og:url" content={canonical} />}
     <meta property="og:locale" content="zh_CN" />
     <meta name="twitter:card" content="summary" />
 
-    <script is:inline>
-      document.documentElement.classList.add('js-ready');
-    </script>
   </head>
 
   <body>

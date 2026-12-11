@@ -33,10 +33,10 @@ import { channelLabel, releases } from '../data/changelog';
               </div>
 
               <div class="release-body">
-                <h3>{entry.title}</h3>
+                <h2>{entry.title}</h2>
                 {entry.groups.map((group) => (
                   <div class="release-group">
-                    <h4>{group.name}</h4>
+                    <h3>{group.name}</h3>
                     <ul class="release-notes">
                       {group.items.map((item) => (
                         <li class:list={[item.limit && 'is-limit']}>{item.text}</li>

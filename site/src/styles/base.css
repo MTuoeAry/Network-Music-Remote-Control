@@ -148,7 +148,11 @@ p {
   max-width: var(--container-max);
   margin-inline: auto;
   padding-inline: var(--container-pad);
+  padding-left: max(var(--container-pad), env(safe-area-inset-left, 0px));
+  padding-right: max(var(--container-pad), env(safe-area-inset-right, 0px));
 }
+
+[id] { scroll-margin-top: calc(80px + env(safe-area-inset-top, 0px)); }
 
 .section {
   padding-block: clamp(56px, 9vw, var(--space-9));

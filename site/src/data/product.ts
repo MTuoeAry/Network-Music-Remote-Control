@@ -33,7 +33,7 @@ export const features: Feature[] = [
   {
     no: '03',
     title: '播放、切歌和系统音量',
-    body: '播放、暂停、上一首、下一首，加上 Windows 系统音量与静音。手机上看到的永远是电脑实际的状态。',
+    body: '播放、暂停、上一首、下一首，加上 Windows 系统音量与静音。操作等待电脑确认，断线时明确显示连接状态。',
     icon: 'volume',
     note: '调节的是 Windows 系统主音量，不是播放器内部的音量滑块。',
   },

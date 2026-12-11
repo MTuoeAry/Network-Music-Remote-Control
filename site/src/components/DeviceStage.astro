@@ -22,10 +22,10 @@ const first = demoTracks[0];
     </span>
 
     <div class="stage-toggle" role="tablist" aria-label="切换电脑端视图">
-      <button type="button" role="tab" class="is-active" aria-selected="true" data-stage-view="player">
+      <button type="button" role="tab" class="is-active" id="demo-player-tab" aria-controls="desktopDemoPanel" aria-selected="true" tabindex="0" data-stage-view="player">
         播放状态
       </button>
-      <button type="button" role="tab" aria-selected="false" data-stage-view="pair">
+      <button type="button" role="tab" id="demo-pair-tab" aria-controls="desktopDemoPanel" aria-selected="false" tabindex="-1" data-stage-view="pair">
         扫码绑定
       </button>
     </div>
@@ -56,7 +56,7 @@ const first = demoTracks[0];
     </svg>
 
     <!-- ================= Windows 客户端 ================= -->
-    <div class="win" role="img" aria-label="Windows 客户端演示界面（示例数据）">
+    <div class="win" role="group" aria-label="Windows 客户端演示界面（示例数据）">
       <div class="win-titlebar">
         <span class="win-title-left">
           <img src="/brand/logo.svg" width="15" height="15" alt="" aria-hidden="true" />
@@ -67,12 +67,12 @@ const first = demoTracks[0];
 
       <div class="win-body">
         <div class="win-sidebar">
-          <div class="win-nav-item is-active" data-win-nav="player">
+          <button type="button" class="win-nav-item is-active" data-win-nav="player" aria-pressed="true">
             <span class="win-nav-dot" aria-hidden="true"></span>运行概览
-          </div>
-          <div class="win-nav-item" data-win-nav="pair">
+          </button>
+          <button type="button" class="win-nav-item" data-win-nav="pair" aria-pressed="false">
             <span class="win-nav-dot" aria-hidden="true"></span>设备管理
-          </div>
+          </button>
           <div class="win-nav-item">
             <span class="win-nav-dot" aria-hidden="true"></span>设置
           </div>
@@ -82,7 +82,7 @@ const first = demoTracks[0];
           </div>
         </div>
 
-        <div class="win-content">
+        <div class="win-content" id="desktopDemoPanel" role="tabpanel" aria-labelledby="demo-player-tab" tabindex="0">
           <!-- 运行概览 -->
           <div class="win-view" data-win-view="player">
             <div class="win-now">
@@ -168,7 +168,7 @@ const first = demoTracks[0];
     </div>
 
     <!-- ================= 手机 PWA ================= -->
-    <div class="phone" role="img" aria-label="手机遥控器演示界面（示例数据）">
+    <div class="phone" role="group" aria-label="手机遥控器演示界面（示例数据）">
       <div class="phone-frame">
         <div class="phone-screen">
           <div class="app-statusbar">
@@ -231,13 +231,13 @@ const first = demoTracks[0];
                   </button>
                 ))
               }
-              <button type="button" class="app-chip" data-timer-custom>自定义</button>
+              <button type="button" class="app-chip" data-timer-custom aria-expanded="false" aria-controls="phoneTimerForm">自定义</button>
             </div>
             <div class="app-chips" data-phone-timer-active hidden>
               <button type="button" class="app-chip" data-timer-extend>再加 10 分钟</button>
               <button type="button" class="app-chip" data-timer-cancel>取消</button>
             </div>
-            <form class="app-timer-custom" data-timer-form hidden novalidate>
+            <form class="app-timer-custom" id="phoneTimerForm" data-timer-form hidden novalidate>
               <input
                 type="number"
                 inputmode="numeric"
@@ -261,7 +261,7 @@ const first = demoTracks[0];
   </div>
 
   <p class="stage-caption">
-    <span data-stage-log>点一点切歌、音量或定时，看两端一起变化。</span>
+    <span data-stage-log role="status">点一点切歌、音量或定时，看两端一起变化。</span>
     <span class="mono">示例数据 · 不连接真实设备</span>
   </p>
 </div>

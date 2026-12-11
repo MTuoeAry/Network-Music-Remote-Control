@@ -8,6 +8,7 @@
 
 import { demoTracks } from '../data/demo';
 import { actions, formatClock, getState, subscribe, type DemoState } from './demo-store';
+import { keyboardTabs } from './tabs';
 
 const root = document.querySelector<HTMLElement>('[data-stage]');
 
@@ -54,6 +55,8 @@ if (root) {
 
   /** 拖动音量期间用户正在编辑的值；不拖动时才跟随状态 */
   let editingVolume = false;
+  let lastMessage = '';
+  keyboardTabs(els.stageTabs);
 
   const setText = (el: Element | null, value: string) => {
     if (el && el.textContent !== value) el.textContent = value;
@@ -134,12 +137,15 @@ if (root) {
     });
     els.winNavs.forEach((item) => {
       item.classList.toggle('is-active', item.dataset.winNav === state.view);
+      item.setAttribute('aria-pressed', String(item.dataset.winNav === state.view));
     });
     els.stageTabs.forEach((tab) => {
       const selected = tab.dataset.stageView === state.view;
       tab.classList.toggle('is-active', selected);
       tab.setAttribute('aria-selected', String(selected));
+      tab.tabIndex = selected ? 0 : -1;
     });
+    document.getElementById('desktopDemoPanel')?.setAttribute('aria-labelledby', `demo-${state.view}-tab`);
   };
 
   subscribe((state, event) => {
@@ -148,10 +154,11 @@ if (root) {
     renderVolume(state);
     renderTimer(state);
     renderView(state);
-    if (event !== 'init') {
+    if (event !== 'init' && state.message !== lastMessage) {
       setText(els.log, state.message);
       pulse();
     }
+    lastMessage = state.message;
   });
 
   /** 模拟「等待电脑确认」：按钮先进入等待态，收到状态后才更新界面 */
@@ -200,6 +207,7 @@ if (root) {
   els.timerCustom?.addEventListener('click', () => {
     if (!els.timerForm) return;
     els.timerForm.hidden = !els.timerForm.hidden;
+    els.timerCustom?.setAttribute('aria-expanded', String(!els.timerForm.hidden));
     if (!els.timerForm.hidden) els.timerInput?.focus();
   });
 
@@ -212,6 +220,8 @@ if (root) {
     }
     setText(els.timerError, '');
     if (els.timerForm) els.timerForm.hidden = true;
+    els.timerCustom?.setAttribute('aria-expanded', 'false');
+    els.timerCancel?.focus();
   });
 
   els.timerExtend?.addEventListener('click', () => confirm(els.timerExtend, actions.extendTimer));

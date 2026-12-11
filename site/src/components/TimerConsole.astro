@@ -45,10 +45,10 @@ import { timerPresets } from '../data/demo';
         </button>
       ))
     }
-    <button type="button" class="timer-preset" data-console-custom>自定义</button>
+    <button type="button" class="timer-preset" data-console-custom aria-expanded="false" aria-controls="consoleTimerForm">自定义</button>
   </div>
 
-  <form class="timer-custom" data-console-form hidden novalidate>
+  <form class="timer-custom" id="consoleTimerForm" data-console-form hidden novalidate>
     <input
       type="number"
       inputmode="numeric"

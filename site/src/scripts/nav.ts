@@ -24,8 +24,15 @@ if (menuBtn && drawer) {
     setOpen(menuBtn.getAttribute('aria-expanded') !== 'true');
   });
 
-  drawer.querySelectorAll('[data-drawer-link]').forEach((link) => {
+  drawer.querySelectorAll('a').forEach((link) => {
     link.addEventListener('click', () => setOpen(false));
+  });
+
+  document.addEventListener('click', (event) => {
+    if (event.target instanceof Node && !header?.contains(event.target)) setOpen(false);
+  });
+  header?.addEventListener('focusout', (event) => {
+    if (event.relatedTarget instanceof Node && !header.contains(event.relatedTarget)) setOpen(false);
   });
 
   document.addEventListener('keydown', (event) => {

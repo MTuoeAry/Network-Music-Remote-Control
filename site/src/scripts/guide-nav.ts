@@ -27,6 +27,8 @@ if (links.length > 0) {
     }
     for (const item of targets) {
       item.link.classList.toggle('is-active', item === current);
+      if (item === current) item.link.setAttribute('aria-current', 'location');
+      else item.link.removeAttribute('aria-current');
     }
   };
 

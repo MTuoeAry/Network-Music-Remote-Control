@@ -24,13 +24,13 @@
   /* 文字 */
   --ink-primary: #141614;
   --ink-secondary: #50544f;
-  --ink-muted: #7c817a;
+  --ink-muted: #656e63;
   --ink-on-dark: #f3f4f0;
   --ink-on-dark-muted: #989e96;
 
   /* 品牌色 */
-  --green: #169c46;
-  --green-hover: #12833b;
+  --green: #187c3d;
+  --green-hover: #126532;
   --green-bright: #22c55e;
   --green-soft: #e3f4e9;
   --green-soft-border: rgba(22, 156, 70, 0.24);
@@ -144,6 +144,7 @@
 /*
   响应式断点（媒体查询无法直接引用变量，此处集中记录，改动时同步这里与各处媒体查询）
   --bp-sm: 640px   单列布局起点
+  --bp-narrow: 360px   窄屏导航紧凑排版
   --bp-md: 900px   平板 / 导航折叠阈值
   --bp-lg: 1120px  桌面完整布局
 */

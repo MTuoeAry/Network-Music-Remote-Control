@@ -10,10 +10,8 @@ export const site = {
     '用手机控制 Windows 电脑上的音乐。播放、切歌、调节系统音量、定时暂停，无需安装手机 App，也不必连接同一个 Wi-Fi。',
   /** 正式手机遥控器入口（真实线上地址） */
   remoteUrl: 'https://music.orangestar.asia/',
-  /** 站点自身地址，用于绝对链接与分享卡片 */
-  origin: 'https://music.orangestar.asia',
   locale: 'zh-CN',
-  updatedAt: '2026-12-11',
+  updatedAt: '2026-12-12',
 } as const;
 
 export interface NavItem {

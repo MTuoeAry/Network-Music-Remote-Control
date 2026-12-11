@@ -1,0 +1,3397 @@
+{
+  "checkedAt": "2026-12-11T17:15:31.350Z",
+  "browser": "Edg/158.0.4370.61",
+  "audits": [
+    {
+      "label": "/@1440",
+      "engine": {
+        "name": "axe-core",
+        "version": "4.14.1"
+      },
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "targets": [
+            [
+              "a[aria-label=\"Orange Remote 首页\"] > .brand-name"
+            ],
+            [
+              ".nav-links > li:nth-child(1) > a[href$=\"/#features\"]"
+            ],
+            [
+              "li:nth-child(2) > a[href$=\"guide\"]"
+            ],
+            [
+              "li:nth-child(3) > a[href$=\"changelog\"]"
+            ],
+            [
+              "li:nth-child(4) > a[href$=\"download\"]"
+            ],
+            [
+              ".btn-ghost[title=\"打开手机遥控器（需先在电脑端扫码绑定）\"][href$=\"music.orangestar.asia/\"]"
+            ],
+            [
+              ".hero-kicker"
+            ],
+            [
+              "h1"
+            ],
+            [
+              ".accent"
+            ],
+            [
+              ".hero-subtitle"
+            ],
+            [
+              ".btn-hero-remote"
+            ],
+            [
+              ".hero-fact:nth-child(1)"
+            ],
+            [
+              ".hero-fact:nth-child(2)"
+            ],
+            [
+              ".hero-fact:nth-child(3)"
+            ],
+            [
+              "span[data-phone-status=\"\"]"
+            ],
+            [
+              ".device"
+            ],
+            [
+              ".app-title"
+            ],
+            [
+              ".app-artist"
+            ],
+            [
+              ".app-player"
+            ],
+            [
+              ".app-vol-value"
+            ],
+            [
+              ".app-volume-note"
+            ],
+            [
+              ".app-timer-head > span:nth-child(1)"
+            ],
+            [
+              "button[data-timer-min=\"15\"]"
+            ],
+            [
+              "button[data-timer-min=\"30\"]"
+            ],
+            [
+              "button[data-timer-min=\"60\"]"
+            ],
+            [
+              "button[data-timer-custom=\"\"]"
+            ],
+            [
+              ".app-footer"
+            ],
+            [
+              "span[data-stage-log=\"\"]"
+            ],
+            [
+              ".stage-caption > .mono"
+            ],
+            [
+              ".features-sticky > .eyebrow"
+            ],
+            [
+              ".features-sticky > .section-title"
+            ],
+            [
+              ".features-sticky > .section-desc"
+            ],
+            [
+              ".features-note"
+            ],
+            [
+              "article:nth-child(1) > .feature-num"
+            ],
+            [
+              "article:nth-child(1) > .feature-content > h3"
+            ],
+            [
+              "article:nth-child(1) > .feature-content > p"
+            ],
+            [
+              "article:nth-child(2) > .feature-num"
+            ],
+            [
+              "article:nth-child(2) > .feature-content > h3"
+            ],
+            [
+              "article:nth-child(2) > .feature-content > p"
+            ],
+            [
+              "article:nth-child(3) > .feature-num"
+            ],
+            [
+              "article:nth-child(3) > .feature-content > h3"
+            ],
+            [
+              "article:nth-child(3) > .feature-content > p"
+            ],
+            [
+              "article:nth-child(3) > .feature-content > .feature-limit"
+            ],
+            [
+              "article:nth-child(4) > .feature-num"
+            ],
+            [
+              "article:nth-child(4) > .feature-content > h3"
+            ],
+            [
+              "article:nth-child(4) > .feature-content > p"
+            ],
+            [
+              "article:nth-child(5) > .feature-num"
+            ],
+            [
+              "article:nth-child(5) > .feature-content > h3"
+            ],
+            [
+              "article:nth-child(5) > .feature-content > p"
+            ],
+            [
+              "article:nth-child(6) > .feature-num"
+            ],
+            [
+              "article:nth-child(6) > .feature-content > h3"
+            ],
+            [
+              "article:nth-child(6) > .feature-content > p"
+            ],
+            [
+              "article:nth-child(6) > .feature-content > .feature-limit"
+            ],
+            [
+              "article:nth-child(7) > .feature-num"
+            ],
+            [
+              "article:nth-child(7) > .feature-content > h3"
+            ],
+            [
+              "article:nth-child(7) > .feature-content > p"
+            ],
+            [
+              "article:nth-child(8) > .feature-num"
+            ],
+            [
+              "article:nth-child(8) > .feature-content > h3"
+            ],
+            [
+              "article:nth-child(8) > .feature-content > p"
+            ],
+            [
+              ".night-grid > .reveal:nth-child(1) > .eyebrow"
+            ],
+            [
+              ".night-grid > .reveal:nth-child(1) > .section-title"
+            ],
+            [
+              ".night-grid > .reveal:nth-child(1) > .section-desc"
+            ],
+            [
+              ".night-point:nth-child(1) > strong"
+            ],
+            [
+              ".night-point:nth-child(1) > span"
+            ],
+            [
+              ".night-point:nth-child(2) > strong"
+            ],
+            [
+              ".night-point:nth-child(2) > span"
+            ],
+            [
+              ".night-point:nth-child(3) > strong"
+            ],
+            [
+              ".night-point:nth-child(3) > span"
+            ],
+            [
+              ".timer-console-head > span:nth-child(1)"
+            ],
+            [
+              ".timer-status"
+            ],
+            [
+              ".timer-digits"
+            ],
+            [
+              ".timer-note"
+            ],
+            [
+              "button[data-console-min=\"0\"]"
+            ],
+            [
+              "button[data-console-min=\"15\"]"
+            ],
+            [
+              "button[data-console-min=\"30\"]"
+            ],
+            [
+              "button[data-console-min=\"60\"]"
+            ],
+            [
+              "button[data-console-custom=\"\"]"
+            ],
+            [
+              ".timer-console-foot > span:nth-child(1)"
+            ],
+            [
+              ".timer-console-foot > .mono"
+            ],
+            [
+              ".section-head > .eyebrow"
+            ],
+            [
+              ".section-head > .section-title"
+            ],
+            [
+              ".section-head > .section-desc"
+            ],
+            [
+              ".btn-outline.btn[href$=\"guide\"]"
+            ],
+            [
+              "button[data-step=\"0\"] > .step-index-row > .step-index-num"
+            ],
+            [
+              "button[data-step=\"0\"] > h3"
+            ],
+            [
+              "button[data-step=\"0\"] > p"
+            ],
+            [
+              "button[data-step=\"1\"] > .step-index-row > .step-index-num"
+            ],
+            [
+              "button[data-step=\"1\"] > h3"
+            ],
+            [
+              "button[data-step=\"1\"] > p"
+            ],
+            [
+              "button[data-step=\"2\"] > .step-index-row > .step-index-num"
+            ],
+            [
+              "button[data-step=\"2\"] > h3"
+            ],
+            [
+              "button[data-step=\"2\"] > p"
+            ],
+            [
+              ".scenarios-top > div:nth-child(1) > .eyebrow"
+            ],
+            [
+              ".scenarios-top > div:nth-child(1) > .section-title"
+            ],
+            [
+              ".scenarios-top > div:nth-child(1) > .section-desc"
+            ],
+            [
+              "#scenario-room"
+            ],
+            [
+              "#scenario-network"
+            ],
+            [
+              ".compat-header > .eyebrow"
+            ],
+            [
+              ".muted"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(1) > .compat-cell-label"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(1) > h3"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(1) > p"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(2) > .compat-cell-label"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(2) > h3"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(2) > p"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(3) > .compat-cell-label"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(3) > h3"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(3) > p"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(4) > .compat-cell-label"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(4) > h3"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(4) > p"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "label": "/download@1440",
+      "engine": {
+        "name": "axe-core",
+        "version": "4.14.1"
+      },
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "targets": [
+            [
+              "a[aria-label=\"Orange Remote 首页\"] > .brand-name"
+            ],
+            [
+              ".nav-links > li:nth-child(1) > a[href$=\"/#features\"]"
+            ],
+            [
+              "li:nth-child(2) > a[href$=\"guide\"]"
+            ],
+            [
+              "li:nth-child(3) > a[href$=\"changelog\"]"
+            ],
+            [
+              "li:nth-child(4) > a[aria-current=\"page\"][href$=\"download\"]"
+            ],
+            [
+              ".btn-ghost"
+            ],
+            [
+              ".eyebrow"
+            ],
+            [
+              "h1"
+            ],
+            [
+              ".lead"
+            ],
+            [
+              "div:nth-child(2) > .section-title"
+            ],
+            [
+              ".step-item:nth-child(1) > div > h3"
+            ],
+            [
+              ".step-item:nth-child(1) > div > p"
+            ],
+            [
+              ".step-item:nth-child(2) > div > h3"
+            ],
+            [
+              ".step-item:nth-child(2) > div > p"
+            ],
+            [
+              ".step-item:nth-child(3) > div > h3"
+            ],
+            [
+              ".step-item:nth-child(3) > div > p"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "label": "/guide@1440",
+      "engine": {
+        "name": "axe-core",
+        "version": "4.14.1"
+      },
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "targets": [
+            [
+              "a[aria-label=\"Orange Remote 首页\"] > .brand-name"
+            ],
+            [
+              ".nav-links > li:nth-child(1) > a[href$=\"/#features\"]"
+            ],
+            [
+              "li:nth-child(2) > a[aria-current=\"page\"][href$=\"guide\"]"
+            ],
+            [
+              "li:nth-child(3) > a[href$=\"changelog\"]"
+            ],
+            [
+              "li:nth-child(4) > a[href$=\"download\"]"
+            ],
+            [
+              ".btn-ghost"
+            ],
+            [
+              ".eyebrow"
+            ],
+            [
+              "h1"
+            ],
+            [
+              ".lead"
+            ],
+            [
+              ".guide-nav-title"
+            ],
+            [
+              ".is-active"
+            ],
+            [
+              "a[href$=\"#pair\"]"
+            ],
+            [
+              "a[href$=\"#pwa\"]"
+            ],
+            [
+              "a[href$=\"#control\"]"
+            ],
+            [
+              "a[href$=\"#update\"]"
+            ],
+            [
+              ".guide-nav > a[href$=\"#limits\"]"
+            ],
+            [
+              "a[href$=\"#faq\"]"
+            ],
+            [
+              "#install > h2"
+            ],
+            [
+              "#install > .muted"
+            ],
+            [
+              "#需要准备什么"
+            ],
+            [
+              "#install > .prose > p:nth-child(2)"
+            ],
+            [
+              "ul:nth-child(3) > li:nth-child(1)"
+            ],
+            [
+              "ul:nth-child(3) > li:nth-child(1) > strong"
+            ],
+            [
+              "ul:nth-child(3) > li:nth-child(2)"
+            ],
+            [
+              "ul:nth-child(3) > li:nth-child(2) > strong"
+            ],
+            [
+              "#install > .prose > p:nth-child(4)"
+            ],
+            [
+              "#install > .prose > p:nth-child(4) > strong"
+            ],
+            [
+              "#安装"
+            ],
+            [
+              "#install > .prose > ol > li:nth-child(1)"
+            ],
+            [
+              "#install > .prose > ol > li:nth-child(2)"
+            ],
+            [
+              "#install > .prose > ol > li:nth-child(2) > strong"
+            ],
+            [
+              "#install > .prose > p:nth-child(7)"
+            ],
+            [
+              "#首次启动"
+            ],
+            [
+              "#install > .prose > p:nth-child(10)"
+            ],
+            [
+              "#install > .prose > p:nth-child(11)"
+            ],
+            [
+              "ul:nth-child(12) > li:nth-child(1)"
+            ],
+            [
+              "ul:nth-child(12) > li:nth-child(2)"
+            ],
+            [
+              "ul:nth-child(12) > li:nth-child(3)"
+            ],
+            [
+              "#之后每次开机"
+            ],
+            [
+              "p:nth-child(14)"
+            ],
+            [
+              "#pair > h2"
+            ],
+            [
+              "#pair > .muted"
+            ],
+            [
+              "#绑定步骤"
+            ],
+            [
+              "#pair > .prose > ol > li:nth-child(1)"
+            ],
+            [
+              "ol > li:nth-child(1) > strong"
+            ],
+            [
+              "#pair > .prose > ol > li:nth-child(2)"
+            ],
+            [
+              "#pair > .prose > ol > li:nth-child(3)"
+            ],
+            [
+              "#pair > .prose > ol > li:nth-child(4)"
+            ],
+            [
+              "ol > li:nth-child(5)"
+            ],
+            [
+              "#关于配对码"
+            ],
+            [
+              "#pair > .prose > ul:nth-child(4) > li:nth-child(1)"
+            ],
+            [
+              "ul:nth-child(4) > li:nth-child(1) > strong"
+            ],
+            [
+              "#pair > .prose > ul:nth-child(4) > li:nth-child(2)"
+            ],
+            [
+              "ul:nth-child(4) > li:nth-child(2) > strong"
+            ],
+            [
+              "#pair > .prose > ul:nth-child(4) > li:nth-child(3)"
+            ],
+            [
+              "ul:nth-child(4) > li:nth-child(4)"
+            ],
+            [
+              "#绑定之后"
+            ],
+            [
+              "#pair > .prose > p:nth-child(6)"
+            ],
+            [
+              "ul:nth-child(7) > li:nth-child(1)"
+            ],
+            [
+              "ul:nth-child(7) > li:nth-child(2)"
+            ],
+            [
+              "ul:nth-child(7) > li:nth-child(3)"
+            ],
+            [
+              "#常见情况"
+            ],
+            [
+              "#pair > .prose > p:nth-child(9)"
+            ],
+            [
+              "p:nth-child(9) > strong"
+            ],
+            [
+              "#pair > .prose > p:nth-child(10)"
+            ],
+            [
+              "p:nth-child(10) > strong"
+            ],
+            [
+              "#pair > .prose > p:nth-child(11)"
+            ],
+            [
+              "#pair > .prose > p:nth-child(11) > strong"
+            ],
+            [
+              "#pwa > h2"
+            ],
+            [
+              "#pwa > .muted"
+            ],
+            [
+              "#iphonesafari"
+            ],
+            [
+              "#pwa > .prose > ol:nth-child(2) > li:nth-child(1)"
+            ],
+            [
+              "#pwa > .prose > ol:nth-child(2) > li:nth-child(2)"
+            ],
+            [
+              "ol:nth-child(2) > li:nth-child(2) > strong"
+            ],
+            [
+              "#pwa > .prose > ol:nth-child(2) > li:nth-child(3)"
+            ],
+            [
+              "ol:nth-child(2) > li:nth-child(3) > strong"
+            ],
+            [
+              "#pwa > .prose > ol:nth-child(2) > li:nth-child(4)"
+            ],
+            [
+              "#androidchrome--edge"
+            ],
+            [
+              "ol:nth-child(4) > li:nth-child(1)"
+            ],
+            [
+              "ol:nth-child(4) > li:nth-child(2)"
+            ],
+            [
+              "ol:nth-child(4) > li:nth-child(2) > strong:nth-child(1)"
+            ],
+            [
+              "strong:nth-child(2)"
+            ],
+            [
+              "ol:nth-child(4) > li:nth-child(3)"
+            ],
+            [
+              "#几点说明"
+            ],
+            [
+              "#pwa > .prose > ul > li:nth-child(1)"
+            ],
+            [
+              "#pwa > .prose > ul > li:nth-child(1) > strong"
+            ],
+            [
+              "#pwa > .prose > ul > li:nth-child(2)"
+            ],
+            [
+              "#pwa > .prose > ul > li:nth-child(3)"
+            ],
+            [
+              "#pwa > .prose > ul > li:nth-child(4)"
+            ],
+            [
+              "#更新界面后图标没变"
+            ],
+            [
+              "#pwa > .prose > p"
+            ],
+            [
+              "#pwa > .prose > p > strong"
+            ],
+            [
+              "#control > h2"
+            ],
+            [
+              "#control > .muted"
+            ],
+            [
+              "#播放与切歌"
+            ],
+            [
+              "#control > .prose > p:nth-child(2)"
+            ],
+            [
+              "#系统音量"
+            ],
+            [
+              "#control > .prose > p:nth-child(4)"
+            ],
+            [
+              "#control > .prose > p:nth-child(4) > strong"
+            ],
+            [
+              "#定时暂停"
+            ],
+            [
+              "#control > .prose > ul:nth-child(6) > li:nth-child(1)"
+            ],
+            [
+              "#control > .prose > ul:nth-child(6) > li:nth-child(2)"
+            ],
+            [
+              "ul:nth-child(6) > li:nth-child(2) > strong"
+            ],
+            [
+              "#control > .prose > ul:nth-child(6) > li:nth-child(3)"
+            ],
+            [
+              "ul:nth-child(6) > li:nth-child(3) > strong"
+            ],
+            [
+              "#control > .prose > ul:nth-child(6) > li:nth-child(4)"
+            ],
+            [
+              "ul:nth-child(6) > li:nth-child(5)"
+            ],
+            [
+              "#固定播放器"
+            ],
+            [
+              "#control > .prose > p:nth-child(9)"
+            ],
+            [
+              "#control > .prose > p:nth-child(10)"
+            ],
+            [
+              "ul:nth-child(11) > li:nth-child(1)"
+            ],
+            [
+              "ul:nth-child(11) > li:nth-child(2)"
+            ],
+            [
+              "#撤销授权"
+            ],
+            [
+              "#control > .prose > p:nth-child(13)"
+            ],
+            [
+              "#update > h2"
+            ],
+            [
+              "#update > .muted"
+            ],
+            [
+              "#检查更新"
+            ],
+            [
+              "#update > .prose > p:nth-child(2)"
+            ],
+            [
+              "p:nth-child(2) > strong"
+            ],
+            [
+              "#update > .prose > p:nth-child(3)"
+            ],
+            [
+              "#update > .prose > ul:nth-child(4) > li:nth-child(1)"
+            ],
+            [
+              "#update > .prose > ul:nth-child(4) > li:nth-child(2)"
+            ],
+            [
+              "#update > .prose > ul:nth-child(4) > li:nth-child(3)"
+            ],
+            [
+              "#手动安装新版本"
+            ],
+            [
+              "#update > .prose > p:nth-child(6)"
+            ],
+            [
+              "#卸载"
+            ],
+            [
+              "#update > .prose > p:nth-child(8)"
+            ],
+            [
+              "ul:nth-child(9) > li:nth-child(1)"
+            ],
+            [
+              "ul:nth-child(9) > li:nth-child(1) > strong"
+            ],
+            [
+              "ul:nth-child(9) > li:nth-child(2)"
+            ],
+            [
+              "ul:nth-child(9) > li:nth-child(3)"
+            ],
+            [
+              "#文件位置"
+            ],
+            [
+              "th:nth-child(1)"
+            ],
+            [
+              "th:nth-child(2)"
+            ],
+            [
+              "tr:nth-child(1) > td:nth-child(1)"
+            ],
+            [
+              "tr:nth-child(2) > td:nth-child(1)"
+            ],
+            [
+              "tr:nth-child(2) > td:nth-child(2)"
+            ],
+            [
+              "tr:nth-child(3) > td:nth-child(1)"
+            ],
+            [
+              "tr:nth-child(4) > td:nth-child(1)"
+            ],
+            [
+              "#limits > h2"
+            ],
+            [
+              "#limits > .muted"
+            ],
+            [
+              ".prose > p:nth-child(1)"
+            ],
+            [
+              "#播放进度与拖动"
+            ],
+            [
+              "#limits > .prose > p:nth-child(3)"
+            ],
+            [
+              "p:nth-child(3) > strong"
+            ],
+            [
+              "#循环与随机"
+            ],
+            [
+              "p:nth-child(5)"
+            ],
+            [
+              "#播放器内部音量"
+            ],
+            [
+              "#limits > .prose > p:nth-child(7)"
+            ],
+            [
+              "#专辑信息"
+            ],
+            [
+              "#limits > .prose > p:nth-child(9)"
+            ],
+            [
+              "#播放器兼容性"
+            ],
+            [
+              "#limits > .prose > p:nth-child(11)"
+            ],
+            [
+              "#limits > .prose > p:nth-child(11) > strong"
+            ],
+            [
+              "#手机系统"
+            ],
+            [
+              "#limits > .prose > p:nth-child(13)"
+            ],
+            [
+              "#电脑睡眠与关机"
+            ],
+            [
+              "p:nth-child(15)"
+            ],
+            [
+              "#安装包签名"
+            ],
+            [
+              "p:nth-child(17)"
+            ],
+            [
+              "#账号与多设备"
+            ],
+            [
+              "p:nth-child(19)"
+            ],
+            [
+              "#faq > h2"
+            ],
+            [
+              "details:nth-child(1) > summary"
+            ],
+            [
+              "details:nth-child(2) > summary"
+            ],
+            [
+              "details:nth-child(3) > summary"
+            ],
+            [
+              "details:nth-child(4) > summary"
+            ],
+            [
+              "details:nth-child(5) > summary"
+            ],
+            [
+              "details:nth-child(6) > summary"
+            ],
+            [
+              "details:nth-child(7) > summary"
+            ],
+            [
+              "details:nth-child(8) > summary"
+            ],
+            [
+              "details:nth-child(9) > summary"
+            ],
+            [
+              "details:nth-child(10) > summary"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "label": "/changelog@1440",
+      "engine": {
+        "name": "axe-core",
+        "version": "4.14.1"
+      },
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "targets": [
+            [
+              "a[aria-label=\"Orange Remote 首页\"] > .brand-name"
+            ],
+            [
+              ".nav-links > li:nth-child(1) > a[href$=\"/#features\"]"
+            ],
+            [
+              "li:nth-child(2) > a[href$=\"guide\"]"
+            ],
+            [
+              "li:nth-child(3) > a[aria-current=\"page\"][href$=\"changelog\"]"
+            ],
+            [
+              "li:nth-child(4) > a[href$=\"download\"]"
+            ],
+            [
+              ".btn-ghost"
+            ],
+            [
+              ".eyebrow"
+            ],
+            [
+              "h1"
+            ],
+            [
+              ".lead"
+            ],
+            [
+              "#v0-4-3 > .release-meta > strong"
+            ],
+            [
+              "#v0-4-3 > .release-meta > time[datetime=\"2026-12-11\"]"
+            ],
+            [
+              "#v0-4-3 > .release-body > h2"
+            ],
+            [
+              "#v0-4-3 > .release-body > .release-group:nth-child(2) > h3"
+            ],
+            [
+              "#v0-4-3 > .release-body > .release-group:nth-child(2) > .release-notes > li:nth-child(1)"
+            ],
+            [
+              "#v0-4-3 > .release-body > .release-group:nth-child(2) > .release-notes > li:nth-child(2)"
+            ],
+            [
+              "#v0-4-3 > .release-body > .release-group:nth-child(2) > .release-notes > li:nth-child(3)"
+            ],
+            [
+              ".release-notes > li:nth-child(4)"
+            ],
+            [
+              "li:nth-child(5)"
+            ],
+            [
+              "#v0-4-3 > .release-body > .release-group:nth-child(3) > h3"
+            ],
+            [
+              "#v0-4-3 > .release-body > .release-group:nth-child(3) > .release-notes > .is-limit:nth-child(1)"
+            ],
+            [
+              ".is-limit:nth-child(2)"
+            ],
+            [
+              "#v0-4-1 > .release-meta > strong"
+            ],
+            [
+              "#v0-4-1 > .release-meta > time[datetime=\"2026-12-11\"]"
+            ],
+            [
+              "#v0-4-1 > .release-body > h2"
+            ],
+            [
+              "#v0-4-1 > .release-body > .release-group > h3"
+            ],
+            [
+              "#v0-4-1 > .release-body > .release-group > .release-notes > li:nth-child(1)"
+            ],
+            [
+              "#v0-4-1 > .release-body > .release-group > .release-notes > li:nth-child(2)"
+            ],
+            [
+              "#v0-3-2 > .release-meta > strong"
+            ],
+            [
+              "#v0-3-2 > .release-meta > time[datetime=\"2026-12-11\"]"
+            ],
+            [
+              "#v0-3-2 > .release-body > h2"
+            ],
+            [
+              "#v0-3-2 > .release-body > .release-group:nth-child(2) > h3"
+            ],
+            [
+              "#v0-3-2 > .release-body > .release-group:nth-child(2) > .release-notes > li:nth-child(1)"
+            ],
+            [
+              "#v0-3-2 > .release-body > .release-group:nth-child(2) > .release-notes > li:nth-child(2)"
+            ],
+            [
+              "#v0-3-2 > .release-body > .release-group:nth-child(2) > .release-notes > li:nth-child(3)"
+            ],
+            [
+              "#v0-3-2 > .release-body > .release-group:nth-child(3) > h3"
+            ],
+            [
+              "#v0-3-2 > .release-body > .release-group:nth-child(3) > .release-notes > .is-limit"
+            ],
+            [
+              "#v0-2-4 > .release-meta > strong"
+            ],
+            [
+              "#v0-2-4 > .release-meta > time[datetime=\"2026-12-11\"]"
+            ],
+            [
+              "#v0-2-4 > .release-body > h2"
+            ],
+            [
+              "#v0-2-4 > .release-body > .release-group > h3"
+            ],
+            [
+              "#v0-2-4 > .release-body > .release-group > .release-notes > li:nth-child(1)"
+            ],
+            [
+              "#v0-2-4 > .release-body > .release-group > .release-notes > li:nth-child(2)"
+            ],
+            [
+              "#v0-2-1 > .release-meta > strong"
+            ],
+            [
+              "#v0-2-1 > .release-meta > time[datetime=\"2026-12-11\"]"
+            ],
+            [
+              "#v0-2-1 > .release-body > h2"
+            ],
+            [
+              "#v0-2-1 > .release-body > .release-group > h3"
+            ],
+            [
+              "#v0-2-1 > .release-body > .release-group > .release-notes > li:nth-child(1)"
+            ],
+            [
+              "#v0-2-1 > .release-body > .release-group > .release-notes > li:nth-child(2)"
+            ],
+            [
+              "#v0-1-9 > .release-meta > strong"
+            ],
+            [
+              "#v0-1-9 > .release-meta > time[datetime=\"2026-12-10\"]"
+            ],
+            [
+              "#v0-1-9 > .release-body > h2"
+            ],
+            [
+              "#v0-1-9 > .release-body > .release-group > h3"
+            ],
+            [
+              "#v0-1-9 > .release-body > .release-group > .release-notes > li"
+            ],
+            [
+              "#v0-1-6 > .release-meta > strong"
+            ],
+            [
+              "#v0-1-6 > .release-meta > time[datetime=\"2026-12-10\"]"
+            ],
+            [
+              "#v0-1-6 > .release-body > h2"
+            ],
+            [
+              "#v0-1-6 > .release-body > .release-group > h3"
+            ],
+            [
+              "#v0-1-6 > .release-body > .release-group > .release-notes > li:nth-child(1)"
+            ],
+            [
+              "#v0-1-6 > .release-body > .release-group > .release-notes > li:nth-child(2)"
+            ],
+            [
+              "#v0-1-6 > .release-body > .release-group > .release-notes > li:nth-child(3)"
+            ],
+            [
+              "#v0-1-3 > .release-meta > strong"
+            ],
+            [
+              "time[datetime=\"2026-12-08\"]"
+            ],
+            [
+              "#v0-1-3 > .release-body > h2"
+            ],
+            [
+              "#v0-1-3 > .release-body > .release-group > h3"
+            ],
+            [
+              "#v0-1-3 > .release-body > .release-group > .release-notes > li:nth-child(1)"
+            ],
+            [
+              "#v0-1-3 > .release-body > .release-group > .release-notes > li:nth-child(2)"
+            ],
+            [
+              ".muted"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "label": "/privacy@1440",
+      "engine": {
+        "name": "axe-core",
+        "version": "4.14.1"
+      },
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "targets": [
+            [
+              "a[aria-label=\"Orange Remote 首页\"] > .brand-name"
+            ],
+            [
+              ".nav-links > li:nth-child(1) > a[href$=\"/#features\"]"
+            ],
+            [
+              "li:nth-child(2) > a[href$=\"guide\"]"
+            ],
+            [
+              "li:nth-child(3) > a[href$=\"changelog\"]"
+            ],
+            [
+              "li:nth-child(4) > a[href$=\"download\"]"
+            ],
+            [
+              ".btn-ghost"
+            ],
+            [
+              ".eyebrow"
+            ],
+            [
+              "h1"
+            ],
+            [
+              ".lead"
+            ],
+            [
+              ".privacy-item:nth-child(1) > h2"
+            ],
+            [
+              ".privacy-item:nth-child(1) > p"
+            ],
+            [
+              ".privacy-item:nth-child(2) > h2"
+            ],
+            [
+              ".privacy-item:nth-child(2) > p"
+            ],
+            [
+              ".privacy-item:nth-child(2) > ul > li:nth-child(1)"
+            ],
+            [
+              ".privacy-item:nth-child(2) > ul > li:nth-child(2)"
+            ],
+            [
+              ".privacy-item:nth-child(2) > ul > li:nth-child(3)"
+            ],
+            [
+              ".privacy-item:nth-child(2) > ul > li:nth-child(4)"
+            ],
+            [
+              ".privacy-item:nth-child(2) > ul > li:nth-child(5)"
+            ],
+            [
+              ".privacy-item:nth-child(3) > h2"
+            ],
+            [
+              ".privacy-item:nth-child(3) > p"
+            ],
+            [
+              ".privacy-item:nth-child(3) > ul > li:nth-child(1)"
+            ],
+            [
+              ".privacy-item:nth-child(3) > ul > li:nth-child(2)"
+            ],
+            [
+              ".privacy-item:nth-child(3) > ul > li:nth-child(3)"
+            ],
+            [
+              ".privacy-item:nth-child(3) > ul > li:nth-child(4)"
+            ],
+            [
+              ".privacy-item:nth-child(3) > ul > li:nth-child(5)"
+            ],
+            [
+              ".privacy-item:nth-child(4) > h2"
+            ],
+            [
+              ".privacy-item:nth-child(4) > p"
+            ],
+            [
+              ".privacy-item:nth-child(5) > h2"
+            ],
+            [
+              ".privacy-item:nth-child(5) > p"
+            ],
+            [
+              ".privacy-item:nth-child(5) > ul > li:nth-child(1)"
+            ],
+            [
+              ".privacy-item:nth-child(5) > ul > li:nth-child(2)"
+            ],
+            [
+              ".privacy-item:nth-child(5) > ul > li:nth-child(3)"
+            ],
+            [
+              ".privacy-item:nth-child(5) > ul > li:nth-child(4)"
+            ],
+            [
+              ".privacy-item:nth-child(6) > h2"
+            ],
+            [
+              ".privacy-item:nth-child(6) > p"
+            ],
+            [
+              ".prose > h2"
+            ],
+            [
+              ".prose > ul > li:nth-child(1)"
+            ],
+            [
+              ".prose > ul > li:nth-child(2)"
+            ],
+            [
+              ".prose > ul > li:nth-child(3)"
+            ],
+            [
+              ".muted"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "label": "/@390",
+      "engine": {
+        "name": "axe-core",
+        "version": "4.14.1"
+      },
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "targets": [
+            [
+              "a[aria-label=\"Orange Remote 首页\"] > .brand-name"
+            ],
+            [
+              ".hero-kicker"
+            ],
+            [
+              "h1"
+            ],
+            [
+              ".accent"
+            ],
+            [
+              ".hero-subtitle"
+            ],
+            [
+              ".btn-hero-download"
+            ],
+            [
+              ".hero-fact:nth-child(1)"
+            ],
+            [
+              ".hero-fact:nth-child(2)"
+            ],
+            [
+              ".hero-fact:nth-child(3)"
+            ],
+            [
+              "span[data-phone-status=\"\"]"
+            ],
+            [
+              ".device"
+            ],
+            [
+              ".app-title"
+            ],
+            [
+              ".app-artist"
+            ],
+            [
+              ".app-player"
+            ],
+            [
+              ".app-vol-value"
+            ],
+            [
+              ".app-volume-note"
+            ],
+            [
+              ".app-timer-head > span:nth-child(1)"
+            ],
+            [
+              "button[data-timer-min=\"15\"]"
+            ],
+            [
+              "button[data-timer-min=\"30\"]"
+            ],
+            [
+              "button[data-timer-min=\"60\"]"
+            ],
+            [
+              "button[data-timer-custom=\"\"]"
+            ],
+            [
+              "span[data-stage-log=\"\"]"
+            ],
+            [
+              ".stage-caption > .mono"
+            ],
+            [
+              ".features-sticky > .eyebrow"
+            ],
+            [
+              ".features-sticky > .section-title"
+            ],
+            [
+              ".features-sticky > .section-desc"
+            ],
+            [
+              ".features-note"
+            ],
+            [
+              "article:nth-child(1) > .feature-num"
+            ],
+            [
+              "article:nth-child(1) > .feature-content > h3"
+            ],
+            [
+              "article:nth-child(1) > .feature-content > p"
+            ],
+            [
+              "article:nth-child(2) > .feature-num"
+            ],
+            [
+              "article:nth-child(2) > .feature-content > h3"
+            ],
+            [
+              "article:nth-child(2) > .feature-content > p"
+            ],
+            [
+              "article:nth-child(3) > .feature-num"
+            ],
+            [
+              "article:nth-child(3) > .feature-content > h3"
+            ],
+            [
+              "article:nth-child(3) > .feature-content > p"
+            ],
+            [
+              "article:nth-child(3) > .feature-content > .feature-limit"
+            ],
+            [
+              "article:nth-child(4) > .feature-num"
+            ],
+            [
+              "article:nth-child(4) > .feature-content > h3"
+            ],
+            [
+              "article:nth-child(4) > .feature-content > p"
+            ],
+            [
+              "article:nth-child(5) > .feature-num"
+            ],
+            [
+              "article:nth-child(5) > .feature-content > h3"
+            ],
+            [
+              "article:nth-child(5) > .feature-content > p"
+            ],
+            [
+              "article:nth-child(6) > .feature-num"
+            ],
+            [
+              "article:nth-child(6) > .feature-content > h3"
+            ],
+            [
+              "article:nth-child(6) > .feature-content > p"
+            ],
+            [
+              "article:nth-child(6) > .feature-content > .feature-limit"
+            ],
+            [
+              "article:nth-child(7) > .feature-num"
+            ],
+            [
+              "article:nth-child(7) > .feature-content > h3"
+            ],
+            [
+              "article:nth-child(7) > .feature-content > p"
+            ],
+            [
+              "article:nth-child(8) > .feature-num"
+            ],
+            [
+              "article:nth-child(8) > .feature-content > h3"
+            ],
+            [
+              "article:nth-child(8) > .feature-content > p"
+            ],
+            [
+              ".night-grid > .reveal:nth-child(1) > .eyebrow"
+            ],
+            [
+              ".night-grid > .reveal:nth-child(1) > .section-title"
+            ],
+            [
+              ".night-grid > .reveal:nth-child(1) > .section-desc"
+            ],
+            [
+              ".night-point:nth-child(1) > strong"
+            ],
+            [
+              ".night-point:nth-child(1) > span"
+            ],
+            [
+              ".night-point:nth-child(2) > strong"
+            ],
+            [
+              ".night-point:nth-child(2) > span"
+            ],
+            [
+              ".night-point:nth-child(3) > strong"
+            ],
+            [
+              ".night-point:nth-child(3) > span"
+            ],
+            [
+              ".timer-console-head > span:nth-child(1)"
+            ],
+            [
+              ".timer-status"
+            ],
+            [
+              ".timer-digits"
+            ],
+            [
+              ".timer-note"
+            ],
+            [
+              "button[data-console-min=\"0\"]"
+            ],
+            [
+              "button[data-console-min=\"15\"]"
+            ],
+            [
+              "button[data-console-min=\"30\"]"
+            ],
+            [
+              "button[data-console-min=\"60\"]"
+            ],
+            [
+              "button[data-console-custom=\"\"]"
+            ],
+            [
+              ".timer-console-foot > span:nth-child(1)"
+            ],
+            [
+              ".timer-console-foot > .mono"
+            ],
+            [
+              ".section-head > .eyebrow"
+            ],
+            [
+              ".section-head > .section-title"
+            ],
+            [
+              ".section-head > .section-desc"
+            ],
+            [
+              ".btn-outline.btn[href$=\"guide\"]"
+            ],
+            [
+              "button[data-step=\"0\"] > .step-index-row > .step-index-num"
+            ],
+            [
+              "button[data-step=\"0\"] > h3"
+            ],
+            [
+              "button[data-step=\"0\"] > p"
+            ],
+            [
+              "button[data-step=\"1\"] > .step-index-row > .step-index-num"
+            ],
+            [
+              "button[data-step=\"1\"] > h3"
+            ],
+            [
+              "button[data-step=\"1\"] > p"
+            ],
+            [
+              "button[data-step=\"2\"] > .step-index-row > .step-index-num"
+            ],
+            [
+              "button[data-step=\"2\"] > h3"
+            ],
+            [
+              "button[data-step=\"2\"] > p"
+            ],
+            [
+              ".scenarios-top > div:nth-child(1) > .eyebrow"
+            ],
+            [
+              ".scenarios-top > div:nth-child(1) > .section-title"
+            ],
+            [
+              ".scenarios-top > div:nth-child(1) > .section-desc"
+            ],
+            [
+              "#scenario-room"
+            ],
+            [
+              "#scenario-network"
+            ],
+            [
+              ".compat-header > .eyebrow"
+            ],
+            [
+              ".muted"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(1) > .compat-cell-label"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(1) > h3"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(1) > p"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(2) > .compat-cell-label"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(2) > h3"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(2) > p"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(3) > .compat-cell-label"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(3) > h3"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(3) > p"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(4) > .compat-cell-label"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(4) > h3"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(4) > p"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "label": "/download@390",
+      "engine": {
+        "name": "axe-core",
+        "version": "4.14.1"
+      },
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "targets": [
+            [
+              "a[aria-label=\"Orange Remote 首页\"] > .brand-name"
+            ],
+            [
+              ".eyebrow"
+            ],
+            [
+              "h1"
+            ],
+            [
+              ".lead"
+            ],
+            [
+              "div:nth-child(2) > .section-title"
+            ],
+            [
+              ".step-item:nth-child(1) > div > h3"
+            ],
+            [
+              ".step-item:nth-child(1) > div > p"
+            ],
+            [
+              ".step-item:nth-child(2) > div > h3"
+            ],
+            [
+              ".step-item:nth-child(2) > div > p"
+            ],
+            [
+              ".step-item:nth-child(3) > div > h3"
+            ],
+            [
+              ".step-item:nth-child(3) > div > p"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "label": "/guide@390",
+      "engine": {
+        "name": "axe-core",
+        "version": "4.14.1"
+      },
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "targets": [
+            [
+              "a[aria-label=\"Orange Remote 首页\"] > .brand-name"
+            ],
+            [
+              ".eyebrow"
+            ],
+            [
+              "h1"
+            ],
+            [
+              ".lead"
+            ],
+            [
+              ".guide-nav-title"
+            ],
+            [
+              ".is-active"
+            ],
+            [
+              "a[href$=\"#pair\"]"
+            ],
+            [
+              "a[href$=\"#pwa\"]"
+            ],
+            [
+              "a[href$=\"#control\"]"
+            ],
+            [
+              "a[href$=\"#update\"]"
+            ],
+            [
+              ".guide-nav > a[href$=\"#limits\"]"
+            ],
+            [
+              "a[href$=\"#faq\"]"
+            ],
+            [
+              "#install > h2"
+            ],
+            [
+              "#install > .muted"
+            ],
+            [
+              "#需要准备什么"
+            ],
+            [
+              "#install > .prose > p:nth-child(2)"
+            ],
+            [
+              "ul:nth-child(3) > li:nth-child(1)"
+            ],
+            [
+              "ul:nth-child(3) > li:nth-child(1) > strong"
+            ],
+            [
+              "ul:nth-child(3) > li:nth-child(2)"
+            ],
+            [
+              "ul:nth-child(3) > li:nth-child(2) > strong"
+            ],
+            [
+              "#install > .prose > p:nth-child(4)"
+            ],
+            [
+              "#install > .prose > p:nth-child(4) > strong"
+            ],
+            [
+              "#安装"
+            ],
+            [
+              "#install > .prose > ol > li:nth-child(1)"
+            ],
+            [
+              "#install > .prose > ol > li:nth-child(2)"
+            ],
+            [
+              "#install > .prose > ol > li:nth-child(2) > strong"
+            ],
+            [
+              "#install > .prose > p:nth-child(7)"
+            ],
+            [
+              "#首次启动"
+            ],
+            [
+              "#install > .prose > p:nth-child(10)"
+            ],
+            [
+              "#install > .prose > p:nth-child(11)"
+            ],
+            [
+              "ul:nth-child(12) > li:nth-child(1)"
+            ],
+            [
+              "ul:nth-child(12) > li:nth-child(2)"
+            ],
+            [
+              "ul:nth-child(12) > li:nth-child(3)"
+            ],
+            [
+              "#之后每次开机"
+            ],
+            [
+              "p:nth-child(14)"
+            ],
+            [
+              "#pair > h2"
+            ],
+            [
+              "#pair > .muted"
+            ],
+            [
+              "#绑定步骤"
+            ],
+            [
+              "#pair > .prose > ol > li:nth-child(1)"
+            ],
+            [
+              "ol > li:nth-child(1) > strong"
+            ],
+            [
+              "#pair > .prose > ol > li:nth-child(2)"
+            ],
+            [
+              "#pair > .prose > ol > li:nth-child(3)"
+            ],
+            [
+              "#pair > .prose > ol > li:nth-child(4)"
+            ],
+            [
+              "ol > li:nth-child(5)"
+            ],
+            [
+              "#关于配对码"
+            ],
+            [
+              "#pair > .prose > ul:nth-child(4) > li:nth-child(1)"
+            ],
+            [
+              "ul:nth-child(4) > li:nth-child(1) > strong"
+            ],
+            [
+              "#pair > .prose > ul:nth-child(4) > li:nth-child(2)"
+            ],
+            [
+              "ul:nth-child(4) > li:nth-child(2) > strong"
+            ],
+            [
+              "#pair > .prose > ul:nth-child(4) > li:nth-child(3)"
+            ],
+            [
+              "ul:nth-child(4) > li:nth-child(4)"
+            ],
+            [
+              "#绑定之后"
+            ],
+            [
+              "#pair > .prose > p:nth-child(6)"
+            ],
+            [
+              "ul:nth-child(7) > li:nth-child(1)"
+            ],
+            [
+              "ul:nth-child(7) > li:nth-child(2)"
+            ],
+            [
+              "ul:nth-child(7) > li:nth-child(3)"
+            ],
+            [
+              "#常见情况"
+            ],
+            [
+              "#pair > .prose > p:nth-child(9)"
+            ],
+            [
+              "p:nth-child(9) > strong"
+            ],
+            [
+              "#pair > .prose > p:nth-child(10)"
+            ],
+            [
+              "p:nth-child(10) > strong"
+            ],
+            [
+              "#pair > .prose > p:nth-child(11)"
+            ],
+            [
+              "#pair > .prose > p:nth-child(11) > strong"
+            ],
+            [
+              "#pwa > h2"
+            ],
+            [
+              "#pwa > .muted"
+            ],
+            [
+              "#iphonesafari"
+            ],
+            [
+              "#pwa > .prose > ol:nth-child(2) > li:nth-child(1)"
+            ],
+            [
+              "#pwa > .prose > ol:nth-child(2) > li:nth-child(2)"
+            ],
+            [
+              "ol:nth-child(2) > li:nth-child(2) > strong"
+            ],
+            [
+              "#pwa > .prose > ol:nth-child(2) > li:nth-child(3)"
+            ],
+            [
+              "ol:nth-child(2) > li:nth-child(3) > strong"
+            ],
+            [
+              "#pwa > .prose > ol:nth-child(2) > li:nth-child(4)"
+            ],
+            [
+              "#androidchrome--edge"
+            ],
+            [
+              "ol:nth-child(4) > li:nth-child(1)"
+            ],
+            [
+              "ol:nth-child(4) > li:nth-child(2)"
+            ],
+            [
+              "ol:nth-child(4) > li:nth-child(2) > strong:nth-child(1)"
+            ],
+            [
+              "strong:nth-child(2)"
+            ],
+            [
+              "ol:nth-child(4) > li:nth-child(3)"
+            ],
+            [
+              "#几点说明"
+            ],
+            [
+              "#pwa > .prose > ul > li:nth-child(1)"
+            ],
+            [
+              "#pwa > .prose > ul > li:nth-child(1) > strong"
+            ],
+            [
+              "#pwa > .prose > ul > li:nth-child(2)"
+            ],
+            [
+              "#pwa > .prose > ul > li:nth-child(3)"
+            ],
+            [
+              "#pwa > .prose > ul > li:nth-child(4)"
+            ],
+            [
+              "#更新界面后图标没变"
+            ],
+            [
+              "#pwa > .prose > p"
+            ],
+            [
+              "#pwa > .prose > p > strong"
+            ],
+            [
+              "#control > h2"
+            ],
+            [
+              "#control > .muted"
+            ],
+            [
+              "#播放与切歌"
+            ],
+            [
+              "#control > .prose > p:nth-child(2)"
+            ],
+            [
+              "#系统音量"
+            ],
+            [
+              "#control > .prose > p:nth-child(4)"
+            ],
+            [
+              "#control > .prose > p:nth-child(4) > strong"
+            ],
+            [
+              "#定时暂停"
+            ],
+            [
+              "#control > .prose > ul:nth-child(6) > li:nth-child(1)"
+            ],
+            [
+              "#control > .prose > ul:nth-child(6) > li:nth-child(2)"
+            ],
+            [
+              "ul:nth-child(6) > li:nth-child(2) > strong"
+            ],
+            [
+              "#control > .prose > ul:nth-child(6) > li:nth-child(3)"
+            ],
+            [
+              "ul:nth-child(6) > li:nth-child(3) > strong"
+            ],
+            [
+              "#control > .prose > ul:nth-child(6) > li:nth-child(4)"
+            ],
+            [
+              "ul:nth-child(6) > li:nth-child(5)"
+            ],
+            [
+              "#固定播放器"
+            ],
+            [
+              "#control > .prose > p:nth-child(9)"
+            ],
+            [
+              "#control > .prose > p:nth-child(10)"
+            ],
+            [
+              "ul:nth-child(11) > li:nth-child(1)"
+            ],
+            [
+              "ul:nth-child(11) > li:nth-child(2)"
+            ],
+            [
+              "#撤销授权"
+            ],
+            [
+              "#control > .prose > p:nth-child(13)"
+            ],
+            [
+              "#update > h2"
+            ],
+            [
+              "#update > .muted"
+            ],
+            [
+              "#检查更新"
+            ],
+            [
+              "#update > .prose > p:nth-child(2)"
+            ],
+            [
+              "p:nth-child(2) > strong"
+            ],
+            [
+              "#update > .prose > p:nth-child(3)"
+            ],
+            [
+              "#update > .prose > ul:nth-child(4) > li:nth-child(1)"
+            ],
+            [
+              "#update > .prose > ul:nth-child(4) > li:nth-child(2)"
+            ],
+            [
+              "#update > .prose > ul:nth-child(4) > li:nth-child(3)"
+            ],
+            [
+              "#手动安装新版本"
+            ],
+            [
+              "#update > .prose > p:nth-child(6)"
+            ],
+            [
+              "#卸载"
+            ],
+            [
+              "#update > .prose > p:nth-child(8)"
+            ],
+            [
+              "ul:nth-child(9) > li:nth-child(1)"
+            ],
+            [
+              "ul:nth-child(9) > li:nth-child(1) > strong"
+            ],
+            [
+              "ul:nth-child(9) > li:nth-child(2)"
+            ],
+            [
+              "ul:nth-child(9) > li:nth-child(3)"
+            ],
+            [
+              "#文件位置"
+            ],
+            [
+              "th:nth-child(1)"
+            ],
+            [
+              "th:nth-child(2)"
+            ],
+            [
+              "tr:nth-child(1) > td:nth-child(1)"
+            ],
+            [
+              "tr:nth-child(2) > td:nth-child(1)"
+            ],
+            [
+              "tr:nth-child(2) > td:nth-child(2)"
+            ],
+            [
+              "tr:nth-child(3) > td:nth-child(1)"
+            ],
+            [
+              "tr:nth-child(4) > td:nth-child(1)"
+            ],
+            [
+              "#limits > h2"
+            ],
+            [
+              "#limits > .muted"
+            ],
+            [
+              ".prose > p:nth-child(1)"
+            ],
+            [
+              "#播放进度与拖动"
+            ],
+            [
+              "#limits > .prose > p:nth-child(3)"
+            ],
+            [
+              "p:nth-child(3) > strong"
+            ],
+            [
+              "#循环与随机"
+            ],
+            [
+              "p:nth-child(5)"
+            ],
+            [
+              "#播放器内部音量"
+            ],
+            [
+              "#limits > .prose > p:nth-child(7)"
+            ],
+            [
+              "#专辑信息"
+            ],
+            [
+              "#limits > .prose > p:nth-child(9)"
+            ],
+            [
+              "#播放器兼容性"
+            ],
+            [
+              "#limits > .prose > p:nth-child(11)"
+            ],
+            [
+              "#limits > .prose > p:nth-child(11) > strong"
+            ],
+            [
+              "#手机系统"
+            ],
+            [
+              "#limits > .prose > p:nth-child(13)"
+            ],
+            [
+              "#电脑睡眠与关机"
+            ],
+            [
+              "p:nth-child(15)"
+            ],
+            [
+              "#安装包签名"
+            ],
+            [
+              "p:nth-child(17)"
+            ],
+            [
+              "#账号与多设备"
+            ],
+            [
+              "p:nth-child(19)"
+            ],
+            [
+              "#faq > h2"
+            ],
+            [
+              "details:nth-child(1) > summary"
+            ],
+            [
+              "details:nth-child(2) > summary"
+            ],
+            [
+              "details:nth-child(3) > summary"
+            ],
+            [
+              "details:nth-child(4) > summary"
+            ],
+            [
+              "details:nth-child(5) > summary"
+            ],
+            [
+              "details:nth-child(6) > summary"
+            ],
+            [
+              "details:nth-child(7) > summary"
+            ],
+            [
+              "details:nth-child(8) > summary"
+            ],
+            [
+              "details:nth-child(9) > summary"
+            ],
+            [
+              "details:nth-child(10) > summary"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "label": "/changelog@390",
+      "engine": {
+        "name": "axe-core",
+        "version": "4.14.1"
+      },
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "targets": [
+            [
+              "a[aria-label=\"Orange Remote 首页\"] > .brand-name"
+            ],
+            [
+              ".eyebrow"
+            ],
+            [
+              "h1"
+            ],
+            [
+              ".lead"
+            ],
+            [
+              "#v0-4-3 > .release-meta > strong"
+            ],
+            [
+              "#v0-4-3 > .release-meta > time[datetime=\"2026-12-11\"]"
+            ],
+            [
+              "#v0-4-3 > .release-body > h2"
+            ],
+            [
+              "#v0-4-3 > .release-body > .release-group:nth-child(2) > h3"
+            ],
+            [
+              "#v0-4-3 > .release-body > .release-group:nth-child(2) > .release-notes > li:nth-child(1)"
+            ],
+            [
+              "#v0-4-3 > .release-body > .release-group:nth-child(2) > .release-notes > li:nth-child(2)"
+            ],
+            [
+              "#v0-4-3 > .release-body > .release-group:nth-child(2) > .release-notes > li:nth-child(3)"
+            ],
+            [
+              ".release-notes > li:nth-child(4)"
+            ],
+            [
+              "li:nth-child(5)"
+            ],
+            [
+              "#v0-4-3 > .release-body > .release-group:nth-child(3) > h3"
+            ],
+            [
+              "#v0-4-3 > .release-body > .release-group:nth-child(3) > .release-notes > .is-limit:nth-child(1)"
+            ],
+            [
+              ".is-limit:nth-child(2)"
+            ],
+            [
+              "#v0-4-1 > .release-meta > strong"
+            ],
+            [
+              "#v0-4-1 > .release-meta > time[datetime=\"2026-12-11\"]"
+            ],
+            [
+              "#v0-4-1 > .release-body > h2"
+            ],
+            [
+              "#v0-4-1 > .release-body > .release-group > h3"
+            ],
+            [
+              "#v0-4-1 > .release-body > .release-group > .release-notes > li:nth-child(1)"
+            ],
+            [
+              "#v0-4-1 > .release-body > .release-group > .release-notes > li:nth-child(2)"
+            ],
+            [
+              "#v0-3-2 > .release-meta > strong"
+            ],
+            [
+              "#v0-3-2 > .release-meta > time[datetime=\"2026-12-11\"]"
+            ],
+            [
+              "#v0-3-2 > .release-body > h2"
+            ],
+            [
+              "#v0-3-2 > .release-body > .release-group:nth-child(2) > h3"
+            ],
+            [
+              "#v0-3-2 > .release-body > .release-group:nth-child(2) > .release-notes > li:nth-child(1)"
+            ],
+            [
+              "#v0-3-2 > .release-body > .release-group:nth-child(2) > .release-notes > li:nth-child(2)"
+            ],
+            [
+              "#v0-3-2 > .release-body > .release-group:nth-child(2) > .release-notes > li:nth-child(3)"
+            ],
+            [
+              "#v0-3-2 > .release-body > .release-group:nth-child(3) > h3"
+            ],
+            [
+              "#v0-3-2 > .release-body > .release-group:nth-child(3) > .release-notes > .is-limit"
+            ],
+            [
+              "#v0-2-4 > .release-meta > strong"
+            ],
+            [
+              "#v0-2-4 > .release-meta > time[datetime=\"2026-12-11\"]"
+            ],
+            [
+              "#v0-2-4 > .release-body > h2"
+            ],
+            [
+              "#v0-2-4 > .release-body > .release-group > h3"
+            ],
+            [
+              "#v0-2-4 > .release-body > .release-group > .release-notes > li:nth-child(1)"
+            ],
+            [
+              "#v0-2-4 > .release-body > .release-group > .release-notes > li:nth-child(2)"
+            ],
+            [
+              "#v0-2-1 > .release-meta > strong"
+            ],
+            [
+              "#v0-2-1 > .release-meta > time[datetime=\"2026-12-11\"]"
+            ],
+            [
+              "#v0-2-1 > .release-body > h2"
+            ],
+            [
+              "#v0-2-1 > .release-body > .release-group > h3"
+            ],
+            [
+              "#v0-2-1 > .release-body > .release-group > .release-notes > li:nth-child(1)"
+            ],
+            [
+              "#v0-2-1 > .release-body > .release-group > .release-notes > li:nth-child(2)"
+            ],
+            [
+              "#v0-1-9 > .release-meta > strong"
+            ],
+            [
+              "#v0-1-9 > .release-meta > time[datetime=\"2026-12-10\"]"
+            ],
+            [
+              "#v0-1-9 > .release-body > h2"
+            ],
+            [
+              "#v0-1-9 > .release-body > .release-group > h3"
+            ],
+            [
+              "#v0-1-9 > .release-body > .release-group > .release-notes > li"
+            ],
+            [
+              "#v0-1-6 > .release-meta > strong"
+            ],
+            [
+              "#v0-1-6 > .release-meta > time[datetime=\"2026-12-10\"]"
+            ],
+            [
+              "#v0-1-6 > .release-body > h2"
+            ],
+            [
+              "#v0-1-6 > .release-body > .release-group > h3"
+            ],
+            [
+              "#v0-1-6 > .release-body > .release-group > .release-notes > li:nth-child(1)"
+            ],
+            [
+              "#v0-1-6 > .release-body > .release-group > .release-notes > li:nth-child(2)"
+            ],
+            [
+              "#v0-1-6 > .release-body > .release-group > .release-notes > li:nth-child(3)"
+            ],
+            [
+              "#v0-1-3 > .release-meta > strong"
+            ],
+            [
+              "time[datetime=\"2026-12-08\"]"
+            ],
+            [
+              "#v0-1-3 > .release-body > h2"
+            ],
+            [
+              "#v0-1-3 > .release-body > .release-group > h3"
+            ],
+            [
+              "#v0-1-3 > .release-body > .release-group > .release-notes > li:nth-child(1)"
+            ],
+            [
+              "#v0-1-3 > .release-body > .release-group > .release-notes > li:nth-child(2)"
+            ],
+            [
+              ".muted"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "label": "/privacy@390",
+      "engine": {
+        "name": "axe-core",
+        "version": "4.14.1"
+      },
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "targets": [
+            [
+              "a[aria-label=\"Orange Remote 首页\"] > .brand-name"
+            ],
+            [
+              ".eyebrow"
+            ],
+            [
+              "h1"
+            ],
+            [
+              ".lead"
+            ],
+            [
+              ".privacy-item:nth-child(1) > h2"
+            ],
+            [
+              ".privacy-item:nth-child(1) > p"
+            ],
+            [
+              ".privacy-item:nth-child(2) > h2"
+            ],
+            [
+              ".privacy-item:nth-child(2) > p"
+            ],
+            [
+              ".privacy-item:nth-child(2) > ul > li:nth-child(1)"
+            ],
+            [
+              ".privacy-item:nth-child(2) > ul > li:nth-child(2)"
+            ],
+            [
+              ".privacy-item:nth-child(2) > ul > li:nth-child(3)"
+            ],
+            [
+              ".privacy-item:nth-child(2) > ul > li:nth-child(4)"
+            ],
+            [
+              ".privacy-item:nth-child(2) > ul > li:nth-child(5)"
+            ],
+            [
+              ".privacy-item:nth-child(3) > h2"
+            ],
+            [
+              ".privacy-item:nth-child(3) > p"
+            ],
+            [
+              ".privacy-item:nth-child(3) > ul > li:nth-child(1)"
+            ],
+            [
+              ".privacy-item:nth-child(3) > ul > li:nth-child(2)"
+            ],
+            [
+              ".privacy-item:nth-child(3) > ul > li:nth-child(3)"
+            ],
+            [
+              ".privacy-item:nth-child(3) > ul > li:nth-child(4)"
+            ],
+            [
+              ".privacy-item:nth-child(3) > ul > li:nth-child(5)"
+            ],
+            [
+              ".privacy-item:nth-child(4) > h2"
+            ],
+            [
+              ".privacy-item:nth-child(4) > p"
+            ],
+            [
+              ".privacy-item:nth-child(5) > h2"
+            ],
+            [
+              ".privacy-item:nth-child(5) > p"
+            ],
+            [
+              ".privacy-item:nth-child(5) > ul > li:nth-child(1)"
+            ],
+            [
+              ".privacy-item:nth-child(5) > ul > li:nth-child(2)"
+            ],
+            [
+              ".privacy-item:nth-child(5) > ul > li:nth-child(3)"
+            ],
+            [
+              ".privacy-item:nth-child(5) > ul > li:nth-child(4)"
+            ],
+            [
+              ".privacy-item:nth-child(6) > h2"
+            ],
+            [
+              ".privacy-item:nth-child(6) > p"
+            ],
+            [
+              ".prose > h2"
+            ],
+            [
+              ".prose > ul > li:nth-child(1)"
+            ],
+            [
+              ".prose > ul > li:nth-child(2)"
+            ],
+            [
+              ".prose > ul > li:nth-child(3)"
+            ],
+            [
+              ".muted"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "label": "interactive timer and scenario states",
+      "engine": {
+        "name": "axe-core",
+        "version": "4.14.1"
+      },
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "targets": [
+            [
+              "a[aria-label=\"Orange Remote 首页\"] > .brand-name"
+            ],
+            [
+              ".nav-links > li:nth-child(1) > a[href$=\"/#features\"]"
+            ],
+            [
+              "li:nth-child(2) > a[href$=\"guide\"]"
+            ],
+            [
+              "li:nth-child(3) > a[href$=\"changelog\"]"
+            ],
+            [
+              "li:nth-child(4) > a[href$=\"download\"]"
+            ],
+            [
+              ".btn-ghost[title=\"打开手机遥控器（需先在电脑端扫码绑定）\"][href$=\"music.orangestar.asia/\"]"
+            ],
+            [
+              ".hero-kicker"
+            ],
+            [
+              "h1"
+            ],
+            [
+              ".accent"
+            ],
+            [
+              ".hero-subtitle"
+            ],
+            [
+              ".btn-hero-remote"
+            ],
+            [
+              ".hero-fact:nth-child(1)"
+            ],
+            [
+              ".hero-fact:nth-child(2)"
+            ],
+            [
+              ".hero-fact:nth-child(3)"
+            ],
+            [
+              "span[data-phone-status=\"\"]"
+            ],
+            [
+              ".device"
+            ],
+            [
+              ".app-title"
+            ],
+            [
+              ".app-artist"
+            ],
+            [
+              ".app-player"
+            ],
+            [
+              ".app-vol-value"
+            ],
+            [
+              ".app-volume-note"
+            ],
+            [
+              ".app-timer-head > span:nth-child(1)"
+            ],
+            [
+              ".app-timer-remain"
+            ],
+            [
+              "button[data-timer-extend=\"\"]"
+            ],
+            [
+              "button[data-timer-cancel=\"\"]"
+            ],
+            [
+              ".app-footer"
+            ],
+            [
+              "span[data-stage-log=\"\"]"
+            ],
+            [
+              ".stage-caption > .mono"
+            ],
+            [
+              ".features-sticky > .eyebrow"
+            ],
+            [
+              ".features-sticky > .section-title"
+            ],
+            [
+              ".features-sticky > .section-desc"
+            ],
+            [
+              ".features-note"
+            ],
+            [
+              "article:nth-child(1) > .feature-num"
+            ],
+            [
+              "article:nth-child(1) > .feature-content > h3"
+            ],
+            [
+              "article:nth-child(1) > .feature-content > p"
+            ],
+            [
+              "article:nth-child(2) > .feature-num"
+            ],
+            [
+              "article:nth-child(2) > .feature-content > h3"
+            ],
+            [
+              "article:nth-child(2) > .feature-content > p"
+            ],
+            [
+              "article:nth-child(3) > .feature-num"
+            ],
+            [
+              "article:nth-child(3) > .feature-content > h3"
+            ],
+            [
+              "article:nth-child(3) > .feature-content > p"
+            ],
+            [
+              "article:nth-child(3) > .feature-content > .feature-limit"
+            ],
+            [
+              "article:nth-child(4) > .feature-num"
+            ],
+            [
+              "article:nth-child(4) > .feature-content > h3"
+            ],
+            [
+              "article:nth-child(4) > .feature-content > p"
+            ],
+            [
+              "article:nth-child(5) > .feature-num"
+            ],
+            [
+              "article:nth-child(5) > .feature-content > h3"
+            ],
+            [
+              "article:nth-child(5) > .feature-content > p"
+            ],
+            [
+              "article:nth-child(6) > .feature-num"
+            ],
+            [
+              "article:nth-child(6) > .feature-content > h3"
+            ],
+            [
+              "article:nth-child(6) > .feature-content > p"
+            ],
+            [
+              "article:nth-child(6) > .feature-content > .feature-limit"
+            ],
+            [
+              "article:nth-child(7) > .feature-num"
+            ],
+            [
+              "article:nth-child(7) > .feature-content > h3"
+            ],
+            [
+              "article:nth-child(7) > .feature-content > p"
+            ],
+            [
+              "article:nth-child(8) > .feature-num"
+            ],
+            [
+              "article:nth-child(8) > .feature-content > h3"
+            ],
+            [
+              "article:nth-child(8) > .feature-content > p"
+            ],
+            [
+              ".night-grid > .reveal.is-visible:nth-child(1) > .eyebrow"
+            ],
+            [
+              ".night-grid > .reveal.is-visible:nth-child(1) > .section-title"
+            ],
+            [
+              ".night-grid > .reveal.is-visible:nth-child(1) > .section-desc"
+            ],
+            [
+              ".night-point:nth-child(1) > strong"
+            ],
+            [
+              ".night-point:nth-child(1) > span"
+            ],
+            [
+              ".night-point:nth-child(2) > strong"
+            ],
+            [
+              ".night-point:nth-child(2) > span"
+            ],
+            [
+              ".night-point:nth-child(3) > strong"
+            ],
+            [
+              ".night-point:nth-child(3) > span"
+            ],
+            [
+              ".timer-console-head > span:nth-child(1)"
+            ],
+            [
+              ".timer-status"
+            ],
+            [
+              ".timer-digits"
+            ],
+            [
+              ".timer-note"
+            ],
+            [
+              "button[data-console-min=\"0\"]"
+            ],
+            [
+              "button[data-console-min=\"15\"]"
+            ],
+            [
+              "button[data-console-min=\"30\"]"
+            ],
+            [
+              "button[data-console-min=\"60\"]"
+            ],
+            [
+              "button[data-console-custom=\"\"]"
+            ],
+            [
+              ".timer-console-foot > span:nth-child(1)"
+            ],
+            [
+              ".timer-console-foot > .mono"
+            ],
+            [
+              ".section-head > .eyebrow"
+            ],
+            [
+              ".section-head > .section-title"
+            ],
+            [
+              ".section-head > .section-desc"
+            ],
+            [
+              ".btn-outline.btn[href$=\"guide\"]"
+            ],
+            [
+              "button[data-step=\"0\"] > .step-index-row > .step-index-num"
+            ],
+            [
+              "button[data-step=\"0\"] > h3"
+            ],
+            [
+              "button[data-step=\"0\"] > p"
+            ],
+            [
+              "button[data-step=\"1\"] > .step-index-row > .step-index-num"
+            ],
+            [
+              "button[data-step=\"1\"] > h3"
+            ],
+            [
+              "button[data-step=\"1\"] > p"
+            ],
+            [
+              "button[data-step=\"2\"] > .step-index-row > .step-index-num"
+            ],
+            [
+              "button[data-step=\"2\"] > h3"
+            ],
+            [
+              "button[data-step=\"2\"] > p"
+            ],
+            [
+              ".scenarios-top > div:nth-child(1) > .eyebrow"
+            ],
+            [
+              ".scenarios-top > div:nth-child(1) > .section-title"
+            ],
+            [
+              ".scenarios-top > div:nth-child(1) > .section-desc"
+            ],
+            [
+              "#scenario-sleep"
+            ],
+            [
+              "#scenario-room"
+            ],
+            [
+              ".compat-header > .eyebrow"
+            ],
+            [
+              ".muted"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(1) > .compat-cell-label"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(1) > h3"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(1) > p"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(2) > .compat-cell-label"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(2) > h3"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(2) > p"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(3) > .compat-cell-label"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(3) > h3"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(3) > p"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(4) > .compat-cell-label"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(4) > h3"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(4) > p"
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "label": "expanded mobile navigation",
+      "engine": {
+        "name": "axe-core",
+        "version": "4.14.1"
+      },
+      "violations": [],
+      "incomplete": [
+        {
+          "id": "color-contrast",
+          "targets": [
+            [
+              "a[aria-label=\"Orange Remote 首页\"] > .brand-name"
+            ],
+            [
+              ".hero-kicker"
+            ],
+            [
+              "h1"
+            ],
+            [
+              ".accent"
+            ],
+            [
+              ".hero-subtitle"
+            ],
+            [
+              ".btn-hero-download"
+            ],
+            [
+              ".hero-fact:nth-child(1)"
+            ],
+            [
+              ".hero-fact:nth-child(2)"
+            ],
+            [
+              ".hero-fact:nth-child(3)"
+            ],
+            [
+              "span[data-phone-status=\"\"]"
+            ],
+            [
+              ".device"
+            ],
+            [
+              ".app-title"
+            ],
+            [
+              ".app-artist"
+            ],
+            [
+              ".app-player"
+            ],
+            [
+              ".app-vol-value"
+            ],
+            [
+              ".app-volume-note"
+            ],
+            [
+              ".app-timer-head > span:nth-child(1)"
+            ],
+            [
+              "button[data-timer-min=\"15\"]"
+            ],
+            [
+              "button[data-timer-min=\"30\"]"
+            ],
+            [
+              "button[data-timer-min=\"60\"]"
+            ],
+            [
+              "button[data-timer-custom=\"\"]"
+            ],
+            [
+              "span[data-stage-log=\"\"]"
+            ],
+            [
+              ".stage-caption > .mono"
+            ],
+            [
+              ".features-sticky > .eyebrow"
+            ],
+            [
+              ".features-sticky > .section-title"
+            ],
+            [
+              ".features-sticky > .section-desc"
+            ],
+            [
+              ".features-note"
+            ],
+            [
+              "article:nth-child(1) > .feature-num"
+            ],
+            [
+              "article:nth-child(1) > .feature-content > h3"
+            ],
+            [
+              "article:nth-child(1) > .feature-content > p"
+            ],
+            [
+              "article:nth-child(2) > .feature-num"
+            ],
+            [
+              "article:nth-child(2) > .feature-content > h3"
+            ],
+            [
+              "article:nth-child(2) > .feature-content > p"
+            ],
+            [
+              "article:nth-child(3) > .feature-num"
+            ],
+            [
+              "article:nth-child(3) > .feature-content > h3"
+            ],
+            [
+              "article:nth-child(3) > .feature-content > p"
+            ],
+            [
+              "article:nth-child(3) > .feature-content > .feature-limit"
+            ],
+            [
+              "article:nth-child(4) > .feature-num"
+            ],
+            [
+              "article:nth-child(4) > .feature-content > h3"
+            ],
+            [
+              "article:nth-child(4) > .feature-content > p"
+            ],
+            [
+              "article:nth-child(5) > .feature-num"
+            ],
+            [
+              "article:nth-child(5) > .feature-content > h3"
+            ],
+            [
+              "article:nth-child(5) > .feature-content > p"
+            ],
+            [
+              "article:nth-child(6) > .feature-num"
+            ],
+            [
+              "article:nth-child(6) > .feature-content > h3"
+            ],
+            [
+              "article:nth-child(6) > .feature-content > p"
+            ],
+            [
+              "article:nth-child(6) > .feature-content > .feature-limit"
+            ],
+            [
+              "article:nth-child(7) > .feature-num"
+            ],
+            [
+              "article:nth-child(7) > .feature-content > h3"
+            ],
+            [
+              "article:nth-child(7) > .feature-content > p"
+            ],
+            [
+              "article:nth-child(8) > .feature-num"
+            ],
+            [
+              "article:nth-child(8) > .feature-content > h3"
+            ],
+            [
+              "article:nth-child(8) > .feature-content > p"
+            ],
+            [
+              ".night-grid > .reveal:nth-child(1) > .eyebrow"
+            ],
+            [
+              ".night-grid > .reveal:nth-child(1) > .section-title"
+            ],
+            [
+              ".night-grid > .reveal:nth-child(1) > .section-desc"
+            ],
+            [
+              ".night-point:nth-child(1) > strong"
+            ],
+            [
+              ".night-point:nth-child(1) > span"
+            ],
+            [
+              ".night-point:nth-child(2) > strong"
+            ],
+            [
+              ".night-point:nth-child(2) > span"
+            ],
+            [
+              ".night-point:nth-child(3) > strong"
+            ],
+            [
+              ".night-point:nth-child(3) > span"
+            ],
+            [
+              ".timer-console-head > span:nth-child(1)"
+            ],
+            [
+              ".timer-status"
+            ],
+            [
+              ".timer-digits"
+            ],
+            [
+              ".timer-note"
+            ],
+            [
+              "button[data-console-min=\"0\"]"
+            ],
+            [
+              "button[data-console-min=\"15\"]"
+            ],
+            [
+              "button[data-console-min=\"30\"]"
+            ],
+            [
+              "button[data-console-min=\"60\"]"
+            ],
+            [
+              "button[data-console-custom=\"\"]"
+            ],
+            [
+              ".timer-console-foot > span:nth-child(1)"
+            ],
+            [
+              ".timer-console-foot > .mono"
+            ],
+            [
+              ".section-head > .eyebrow"
+            ],
+            [
+              ".section-head > .section-title"
+            ],
+            [
+              ".section-head > .section-desc"
+            ],
+            [
+              ".btn-outline.btn[href$=\"guide\"]"
+            ],
+            [
+              "button[data-step=\"0\"] > .step-index-row > .step-index-num"
+            ],
+            [
+              "button[data-step=\"0\"] > h3"
+            ],
+            [
+              "button[data-step=\"0\"] > p"
+            ],
+            [
+              "button[data-step=\"1\"] > .step-index-row > .step-index-num"
+            ],
+            [
+              "button[data-step=\"1\"] > h3"
+            ],
+            [
+              "button[data-step=\"1\"] > p"
+            ],
+            [
+              "button[data-step=\"2\"] > .step-index-row > .step-index-num"
+            ],
+            [
+              "button[data-step=\"2\"] > h3"
+            ],
+            [
+              "button[data-step=\"2\"] > p"
+            ],
+            [
+              ".scenarios-top > div:nth-child(1) > .eyebrow"
+            ],
+            [
+              ".scenarios-top > div:nth-child(1) > .section-title"
+            ],
+            [
+              ".scenarios-top > div:nth-child(1) > .section-desc"
+            ],
+            [
+              "#scenario-room"
+            ],
+            [
+              "#scenario-network"
+            ],
+            [
+              ".compat-header > .eyebrow"
+            ],
+            [
+              ".muted"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(1) > .compat-cell-label"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(1) > h3"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(1) > p"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(2) > .compat-cell-label"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(2) > h3"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(2) > p"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(3) > .compat-cell-label"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(3) > h3"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(3) > p"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(4) > .compat-cell-label"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(4) > h3"
+            ],
+            [
+              ".compat-cell.is-verified:nth-child(4) > p"
+            ]
+          ]
+        }
+      ]
+    }
+  ],
+  "resources": [
+    {
+      "path": "/",
+      "width": 1440,
+      "transferredBytes": 16939,
+      "requests": [
+        {
+          "path": "/_astro/BaseLayout.C08kZwKE.css",
+          "bytes": 8969
+        },
+        {
+          "path": "/brand/logo.svg",
+          "bytes": 299
+        },
+        {
+          "path": "/covers/citrus.svg",
+          "bytes": 798
+        },
+        {
+          "path": "/_astro/ScenarioTabs.astro_astro_type_script_index_0_lang.DJwR7YFu.js",
+          "bytes": 663
+        },
+        {
+          "path": "/_astro/index.astro_astro_type_script_index_0_lang.Cm4S7Ubf.js",
+          "bytes": 3574
+        },
+        {
+          "path": "/_astro/tabs.DZtvrPL5.js",
+          "bytes": 306
+        },
+        {
+          "path": "/favicon.svg",
+          "bytes": 230
+        }
+      ],
+      "domNodes": 507
+    },
+    {
+      "path": "/download",
+      "width": 1440,
+      "transferredBytes": 600,
+      "requests": [
+        {
+          "path": "/_astro/BaseLayout.C08kZwKE.css",
+          "bytes": 0
+        },
+        {
+          "path": "/brand/logo.svg",
+          "bytes": 0
+        }
+      ],
+      "domNodes": 188
+    },
+    {
+      "path": "/guide",
+      "width": 1440,
+      "transferredBytes": 600,
+      "requests": [
+        {
+          "path": "/_astro/BaseLayout.C08kZwKE.css",
+          "bytes": 0
+        },
+        {
+          "path": "/brand/logo.svg",
+          "bytes": 0
+        }
+      ],
+      "domNodes": 340
+    },
+    {
+      "path": "/changelog",
+      "width": 1440,
+      "transferredBytes": 600,
+      "requests": [
+        {
+          "path": "/_astro/BaseLayout.C08kZwKE.css",
+          "bytes": 0
+        },
+        {
+          "path": "/brand/logo.svg",
+          "bytes": 0
+        }
+      ],
+      "domNodes": 212
+    },
+    {
+      "path": "/privacy",
+      "width": 1440,
+      "transferredBytes": 600,
+      "requests": [
+        {
+          "path": "/_astro/BaseLayout.C08kZwKE.css",
+          "bytes": 0
+        },
+        {
+          "path": "/brand/logo.svg",
+          "bytes": 0
+        }
+      ],
+      "domNodes": 144
+    },
+    {
+      "path": "/",
+      "width": 390,
+      "transferredBytes": 1800,
+      "requests": [
+        {
+          "path": "/_astro/BaseLayout.C08kZwKE.css",
+          "bytes": 0
+        },
+        {
+          "path": "/brand/logo.svg",
+          "bytes": 0
+        },
+        {
+          "path": "/covers/citrus.svg",
+          "bytes": 0
+        },
+        {
+          "path": "/_astro/ScenarioTabs.astro_astro_type_script_index_0_lang.DJwR7YFu.js",
+          "bytes": 663
+        },
+        {
+          "path": "/_astro/index.astro_astro_type_script_index_0_lang.Cm4S7Ubf.js",
+          "bytes": 3574
+        },
+        {
+          "path": "/_astro/tabs.DZtvrPL5.js",
+          "bytes": 306
+        }
+      ],
+      "domNodes": 507
+    },
+    {
+      "path": "/download",
+      "width": 390,
+      "transferredBytes": 600,
+      "requests": [
+        {
+          "path": "/_astro/BaseLayout.C08kZwKE.css",
+          "bytes": 0
+        },
+        {
+          "path": "/brand/logo.svg",
+          "bytes": 0
+        }
+      ],
+      "domNodes": 188
+    },
+    {
+      "path": "/guide",
+      "width": 390,
+      "transferredBytes": 600,
+      "requests": [
+        {
+          "path": "/_astro/BaseLayout.C08kZwKE.css",
+          "bytes": 0
+        },
+        {
+          "path": "/brand/logo.svg",
+          "bytes": 0
+        }
+      ],
+      "domNodes": 340
+    },
+    {
+      "path": "/changelog",
+      "width": 390,
+      "transferredBytes": 600,
+      "requests": [
+        {
+          "path": "/_astro/BaseLayout.C08kZwKE.css",
+          "bytes": 0
+        },
+        {
+          "path": "/brand/logo.svg",
+          "bytes": 0
+        }
+      ],
+      "domNodes": 212
+    },
+    {
+      "path": "/privacy",
+      "width": 390,
+      "transferredBytes": 600,
+      "requests": [
+        {
+          "path": "/_astro/BaseLayout.C08kZwKE.css",
+          "bytes": 0
+        },
+        {
+          "path": "/brand/logo.svg",
+          "bytes": 0
+        }
+      ],
+      "domNodes": 144
+    }
+  ],
+  "scriptErrors": [],
+  "externalRequests": [],
+  "badResponses": [],
+  "interactionChecks": "tabs, playback, volume, timer, navigation, narrow header, reduced motion, blocked scripts, links"
+}

@@ -79,6 +79,7 @@ for (const path of paths) {
 await browser.close();
 
 if (problems.length > 0) {
+  process.exitCode = 1;
   console.log('发现问题：');
   for (const p of problems) console.log(' - ' + p);
 } else {

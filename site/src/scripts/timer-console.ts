@@ -41,6 +41,7 @@ if (root) {
     presets.forEach((button) => {
       const minutes = Number(button.dataset.consoleMin);
       button.classList.toggle('is-active', minutes === (active ? state.timerMinutes : 0));
+      button.setAttribute('aria-pressed', String(minutes === (active ? state.timerMinutes : 0)));
     });
   });
 
@@ -48,6 +49,7 @@ if (root) {
     button.addEventListener('click', () => {
       const minutes = Number(button.dataset.consoleMin);
       if (form) form.hidden = true;
+      customButton?.setAttribute('aria-expanded', 'false');
       if (minutes === 0) actions.cancelTimer();
       else actions.setTimer(minutes);
     });
@@ -56,6 +58,7 @@ if (root) {
   customButton?.addEventListener('click', () => {
     if (!form) return;
     form.hidden = !form.hidden;
+    customButton.setAttribute('aria-expanded', String(!form.hidden));
     if (!form.hidden) input?.focus();
   });
 
@@ -68,5 +71,7 @@ if (root) {
     }
     if (error) error.textContent = '';
     form.hidden = true;
+    customButton?.setAttribute('aria-expanded', 'false');
+    customButton?.focus();
   });
 }

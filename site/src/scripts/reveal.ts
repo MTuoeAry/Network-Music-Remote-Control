@@ -12,6 +12,9 @@ if (items.length > 0) {
   if (reduced || !('IntersectionObserver' in window)) {
     showAll();
   } else {
+    // Enable hiding only after this module has loaded. A blocked bundle leaves
+    // normal HTML visible instead of hiding the whole page indefinitely.
+    window.setTimeout(showAll, 2500);
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
@@ -23,6 +26,7 @@ if (items.length > 0) {
       { rootMargin: '0px 0px -12% 0px', threshold: 0.08 },
     );
 
+    document.documentElement.classList.add('js-ready');
     items.forEach((el) => observer.observe(el));
 
     // 兜底：无论如何都不让内容因为脚本或滚动异常而长期不可见

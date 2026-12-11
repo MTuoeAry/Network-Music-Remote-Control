@@ -22,7 +22,8 @@ const sections = [
     title: '保存了什么',
     body: '云端只做鉴权与转发，保存的内容限于让功能正常工作所必需的部分：',
     items: [
-      '电脑与手机的授权关系、绑定时间',
+      '电脑与手机的名称、授权关系、绑定及最近活跃时间、凭证哈希',
+      '短期配对请求、确认状态与防滥用计数',
       '撤销记录（用于保证撤销后不能恢复）',
       '指令回执，用于避免重复执行',
       '按需缓存的封面图片，缓存淘汰后可以重新获取',
@@ -78,7 +79,7 @@ const hosting = [
         {
           sections.map((section) => (
             <div class="privacy-item">
-              <h3>{section.title}</h3>
+              <h2>{section.title}</h2>
               <p>{section.body}</p>
               {section.items.length > 0 && (
                 <ul>

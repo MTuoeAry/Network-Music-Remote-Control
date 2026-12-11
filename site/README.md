@@ -70,5 +70,34 @@ node tools/shot-site.mjs http://127.0.0.1:4321 .temp/site-shots /
 
 ## 部署
 
+**域名尚未确定，当前没有部署官网。** `music.orangestar.asia` 和历史 staging 别名均属于手机 PWA，不能覆盖。
+
+构建时通过环境变量设置独立官网域名（目前仅支持域名根路径）：
+
+```powershell
+$env:SITE_URL = 'https://www.example.com' # 替换为所有者确认的官网域名
+npm run build
+```
+
+未设置时为本地预览构建：不生成 canonical / `og:url`，并输出 `noindex, follow`。
+设置后五个页面生成各自的正式链接；配置为现有 PWA 域名会直接拒绝构建。
+此设置只决定静态元信息，不会执行部署、修改 DNS 或访问手机服务。
+
+依赖使用 `npm ci` 按 `site/package-lock.json` 安装，静态托管输出目录为 `dist/`。
+
 产物是纯静态文件，可以放到 Cloudflare Pages、任意对象存储或自己的 Web 服务器。
 注意不要和 `music.orangestar.asia` 上的手机遥控器入口冲突——那是应用本身的 PWA，不是官网。
+
+## 回归检查
+
+在仓库根目录执行（先按上文启动本地预览）：
+
+```powershell
+npm install --prefix .temp/site-audit --no-save --package-lock=false axe-core
+node tools/check-site.mjs
+```
+
+axe 仅安装在忽略的临时目录，不进入官网依赖、源码或构建产物。
+也可以用 `SITE_AXE_PATH` 指向已安装的 `axe.min.js`。
+脚本只接受本机地址，检查五页、链接与锚点、键盘导航、演示联动、定时、窄屏页头、减少动效及脚本加载失败；包含默认页与展开状态的 axe 检查。
+自动检查不能替代真机/屏幕阅读器验证，详细结果与截图见[本轮记录](../doc/evidence/site-20261212/README.md)。

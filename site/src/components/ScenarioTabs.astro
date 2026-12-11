@@ -25,6 +25,8 @@ const { items } = Astro.props;
             role="tab"
             class:list={['scenario-tab', index === 0 && 'is-active']}
             aria-selected={index === 0 ? 'true' : 'false'}
+            id={`scenario-${item.key}`}
+            tabindex={index === 0 ? 0 : -1}
             aria-controls="scenarioPanel"
             data-scenario={item.key}
             data-title={item.title}
@@ -38,7 +40,7 @@ const { items } = Astro.props;
     </div>
   </div>
 
-  <div class="scenario-box" id="scenarioPanel" role="tabpanel" aria-live="polite">
+  <div class="scenario-box" id="scenarioPanel" role="tabpanel" aria-labelledby={`scenario-${items[0].key}`} tabindex="0">
     <h3 class="scenario-quote" data-scenario-title>{items[0].title}</h3>
     <p class="scenario-desc" data-scenario-body>{items[0].body}</p>
     <div class="scenario-foot">
