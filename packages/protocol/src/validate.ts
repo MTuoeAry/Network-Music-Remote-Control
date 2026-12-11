@@ -140,11 +140,11 @@ export function validateCommand(raw: unknown): ValidationResult<Command> {
     return ok({ commandId, name, volume, issuedAt });
   }
 
-  if (name === 'setSleepTimer') {
+  if (name === 'setSleepTimer' || name === 'extendSleepTimer') {
     if (!isSafeInt(minutes) || minutes < 1 || minutes > 180) {
-      return fail('setSleepTimer 的 minutes 必须为 1-180 的整数');
+      return fail(`${name} 的 minutes 必须为 1-180 的整数`);
     }
-    if (volume !== undefined) return fail('setSleepTimer 不接受 volume 参数');
+    if (volume !== undefined) return fail(`${name} 不接受 volume 参数`);
     return ok({ commandId, name, minutes, issuedAt });
   }
 
@@ -221,7 +221,7 @@ export function validatePlaybackState(raw: unknown): ValidationResult<PlaybackSt
   if (!isRecord(raw)) return fail('state 必须为对象');
 
   const { status, player, track, volume, muted, position, duration, capabilities, updatedAt, seq, sleepTimerRemainingSec,
-    repeatMode, shuffleEnabled } =
+    repeatMode, shuffleEnabled, sleepTimerCanExtend } =
     raw;
 
   if (typeof status !== 'string' || !STATUS_SET.has(status)) {
@@ -253,6 +253,7 @@ export function validatePlaybackState(raw: unknown): ValidationResult<PlaybackSt
   if (!isSafeInt(seq) || seq < 0) return fail('state.seq 非法');
   if (repeatMode != null && !isRepeatMode(repeatMode)) return fail('state.repeatMode 非法');
   if (shuffleEnabled != null && typeof shuffleEnabled !== 'boolean') return fail('state.shuffleEnabled 非法');
+  if (sleepTimerCanExtend !== undefined && typeof sleepTimerCanExtend !== 'boolean') return fail('state.sleepTimerCanExtend 非法');
 
   // 兼容旧客户端：缺省视为未设定定时
   const timerRaw = sleepTimerRemainingSec ?? null;
@@ -274,6 +275,7 @@ export function validatePlaybackState(raw: unknown): ValidationResult<PlaybackSt
     ...(repeatMode !== undefined ? { repeatMode: repeatMode as RepeatMode | null } : {}),
     ...(shuffleEnabled !== undefined ? { shuffleEnabled: shuffleEnabled as boolean | null } : {}),
     sleepTimerRemainingSec: timerRaw,
+    ...(sleepTimerCanExtend !== undefined ? { sleepTimerCanExtend } : {}),
   });
 }
 

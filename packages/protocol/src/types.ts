@@ -96,6 +96,8 @@ export interface PlaybackState {
    * 由桌面端计算，计时也跑在桌面端，因此手机锁屏或断网仍然生效。
    */
   sleepTimerRemainingSec: number | null;
+  /** 旧客户端缺省为 false；延长在桌面端按原截止时间原子计算。 */
+  sleepTimerCanExtend?: boolean;
 }
 
 /** 可下发控制指令。仅允许这些值，服务端做白名单校验。 */
@@ -110,6 +112,7 @@ export type CommandName =
   | 'setRepeatMode'
   | 'setShuffle'
   | 'setSleepTimer'
+  | 'extendSleepTimer'
   | 'cancelSleepTimer';
 
 /** 控制指令。 */
@@ -119,7 +122,7 @@ export interface Command {
   name: CommandName;
   /** setVolume 时必填，0-100 的整数。 */
   volume?: number;
-  /** setSleepTimer 时必填，1-180 分钟。 */
+  /** setSleepTimer / extendSleepTimer 时必填，1-180 分钟。 */
   minutes?: number;
   repeatMode?: RepeatMode;
   shuffleEnabled?: boolean;
@@ -496,6 +499,7 @@ export const COMMAND_NAMES: readonly CommandName[] = Object.freeze([
   'setRepeatMode',
   'setShuffle',
   'setSleepTimer',
+  'extendSleepTimer',
   'cancelSleepTimer',
 ]);
 

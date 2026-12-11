@@ -81,6 +81,7 @@ public partial class MainWindow : Window
         {
             // The monitor updates Current even when its state stays unchanged and no event is raised.
             ApplyEntryHealth(_service.CurrentEntryHealth);
+            if (NavSettings.IsChecked == true) RefreshPlayerChoices();
             if (NavDevices.IsChecked == true && !_bindingsBusy && _service.ConnectionState == ConnectionState.Connected)
                 _service.RefreshBindings();
         };
@@ -99,6 +100,7 @@ public partial class MainWindow : Window
         ApplySnapshot(_service.LatestSnapshot);
         ApplyConnection(_service.ConnectionState);
         ApplyEntryHealth(_service.CurrentEntryHealth);
+        RefreshPlayerChoices();
         _loadingSettings = false;
         _bindingRefreshTimer.Start();
     }
@@ -133,7 +135,7 @@ public partial class MainWindow : Window
         {
             _service.RefreshBindings();
         }
-        if (NavSettings.IsChecked == true && IsLoaded) RefreshDiagnostic();
+        if (NavSettings.IsChecked == true && IsLoaded) { RefreshDiagnostic(); RefreshPlayerChoices(); }
         if (NavStatus.IsChecked == true && IsLoaded) _service.RefreshEntryHealth();
     }
 

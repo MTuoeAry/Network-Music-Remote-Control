@@ -181,6 +181,7 @@ HTTP 提供注册、媒体资源、授权恢复与客户端更新；不提供任
 | `updatedAt` | 桌面端生成该快照的 Unix 毫秒 |
 | `seq` | 非负整数，递增 |
 | `sleepTimerRemainingSec` | 定时暂停剩余秒数；未设定为 `null`（旧客户端缺省按 `null` 处理） |
+| `sleepTimerCanExtend` | 可选布尔；`true` 才显示延长入口，旧客户端缺省按不支持延长处理 |
 
 ### 3.2 `command` 结构
 
@@ -190,7 +191,7 @@ HTTP 提供注册、媒体资源、授权恢复与客户端更新；不提供任
 
 | 指令 | 参数 | 说明 |
 | --- | --- | --- |
-| `playPause` | — | 切换播放/暂停。**慢**：走媒体键，需播放器内部处理（实测 650–1170 ms） |
+| `playPause` | — | 切换播放/暂停；跟随系统保留媒体键兼容路径，固定播放器则向指定会话发送精确播放/暂停 |
 | `play` | — | **精确播放**（SMTC `TryPlayAsync`）；播放中重复下发保持播放 |
 | `pause` | — | **精确暂停**（SMTC `TryPauseAsync`）；暂停中重复下发保持暂停 |
 | `next` / `previous` | — | 切歌 |
@@ -199,10 +200,12 @@ HTTP 提供注册、媒体资源、授权恢复与客户端更新；不提供任
 | `setVolume` | `volume` 0–100 整数 | 系统主音量；**仅此指令允许 volume 字段** |
 | `toggleMute` | — | 切换系统静音 |
 | `setSleepTimer` | `minutes` 1–180 整数 | 定时暂停；计时在桌面端，手机断网仍生效 |
+| `extendSleepTimer` | `minutes` 1–180 整数 | 从电脑端现有截止时间增加时长；没有活动定时、已到期或延长后剩余超过 180 分钟则拒绝，不重置原定时 |
 | `cancelSleepTimer` | — | 取消定时暂停 |
 
 > 移动端界面按当前状态下发 `pause` / `play`，不使用 `playPause`。
-> `playPause` 保留兼容，但延迟明显更高（见 TESTING 1.15）。
+> 跟随系统的 `playPause` 保留原兼容行为（历史耗时见 TESTING 1.15）。固定目标的 `next` / `previous` 也使用指定会话，不向其他播放器回退。
+> 定时相关命令等待匹配的 `command.result`，倒计时仍只展示桌面端上报值。活动期间约每秒上报，网络发送与本机截止执行分开。
 
 - `commandId` 非空、≤64；服务端按 `bindingId + commandId` 去重。
 - `issuedAt` 必须为正整数毫秒；与服务端时钟偏差超过 **30 秒** 即拒绝（防重放）。

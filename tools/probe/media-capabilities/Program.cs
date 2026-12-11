@@ -1,0 +1,36 @@
+using System.Text.Json;
+using Windows.Media.Control;
+using Nmrc.Desktop.Players;
+
+if (args.Contains("--verify-pin")) { await VerifyPin.RunAsync(); return; }
+
+// Read only: never change a user's playback mode or position when its current value cannot be restored.
+var manager = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
+var samples = new List<object>();
+for (int sample = 0; sample < 3; sample++)
+{
+    var sessions = new List<object>();
+    foreach (var session in manager.GetSessions())
+    {
+        var info = session.GetPlaybackInfo();
+        var timeline = session.GetTimelineProperties();
+        sessions.Add(new
+        {
+            source = session.SourceAppUserModelId,
+            status = info.PlaybackStatus.ToString(),
+            repeatEnabled = info.Controls.IsRepeatEnabled,
+            repeatMode = info.AutoRepeatMode?.ToString(),
+            shuffleEnabled = info.Controls.IsShuffleEnabled,
+            shuffleActive = info.IsShuffleActive,
+            seekEnabled = info.Controls.IsPlaybackPositionEnabled,
+            positionSec = timeline.Position.TotalSeconds,
+            startSec = timeline.StartTime.TotalSeconds,
+            endSec = timeline.EndTime.TotalSeconds,
+            nextEnabled = info.Controls.IsNextEnabled,
+            previousEnabled = info.Controls.IsPreviousEnabled,
+        });
+    }
+    samples.Add(new { checkedAt = DateTimeOffset.Now, current = manager.GetCurrentSession()?.SourceAppUserModelId, sessions });
+    if (sample < 2) await Task.Delay(1000);
+}
+Console.WriteLine(JsonSerializer.Serialize(samples, new JsonSerializerOptions { WriteIndented = true }));

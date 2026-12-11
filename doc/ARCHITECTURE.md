@@ -165,6 +165,7 @@ SMTC 事件 + 300ms 轮询兜底 → SmtcPlayerAdapter.GetSnapshotAsync()
 `IPlayerAdapter` 定义统一能力：状态快照、执行指令、读取封面、能力声明。
 
 - 当前实现：`SmtcPlayerAdapter`（Windows SMTC + 全局媒体键 + CoreAudio）。
+- 可选 `IPlayerSelection` 提供会话来源列表与固定目标，配置 `PreferredPlayerId=null` 保持跟随系统。固定来源采用精确 app ID 匹配、缺失时等待，切歌不走全局媒体键；切换目标期间丢弃过期的异步元数据结果。
 - 能力**不写死**：按 SMTC 的 `IsPlayEnabled` / `IsPauseEnabled` / `IsPreviousEnabled` /
   `IsNextEnabled` / `IsPlaybackPositionEnabled` / `IsShuffleEnabled` / `IsRepeatEnabled`
   动态生成 `capabilities`。
@@ -173,6 +174,9 @@ SMTC 事件 + 300ms 轮询兜底 → SmtcPlayerAdapter.GetSnapshotAsync()
 
 已知边界：网易云 3.1.43 的 `seek` / `playMode` / 专辑信息不可用；
 音量只能改 Windows 系统主音量（界面已明示）。
+0.3.2 已复核本机网易云 3.1.45 的循环/进度同样不可用；Orpheus 仅为未交付的候选，不能用启动协议成功代替模式或进度读回。
+
+定时仍由 `AppService` 管理，沿用 `sleep-timer.txt` 截止时间格式；设置、延长、取消与到期使用同一状态锁排序，延长不使用手机快照估算。正常退出取消运行中的任务但保留未来截止时间；启动丢弃已过期记录。活动定时周期性发送剩余值，发送不阻塞本机到点暂停，同一时刻最多一个倒计时发送任务。
 
 ---
 

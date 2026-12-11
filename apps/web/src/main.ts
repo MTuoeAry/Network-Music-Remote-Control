@@ -96,6 +96,7 @@ function buildRenderKey(): string {
           repeatMode: state.playback.repeatMode,
           shuffleEnabled: state.playback.shuffleEnabled,
           sleepTimerRemainingSec: state.playback.sleepTimerRemainingSec,
+          sleepTimerCanExtend: state.playback.sleepTimerCanExtend,
         }
       : null,
   });

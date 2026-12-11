@@ -163,6 +163,84 @@ try {
   assert.equal(await page.evaluate(() => window.saved.timer === document.querySelector('.timer-remain')), true);
   console.log('PASS: timer-only snapshots update the same countdown node');
 
+  await page.click('.ctrl-primary');
+  const pendingBeforeCachedTick = await page.$eval('.ctrl-primary', el => el.getAttribute('data-pending'));
+  assert.equal(pendingBeforeCachedTick, 'true');
+  desktop.send(JSON.stringify({ type: 'desktop.state', state: { ...state, sleepTimerRemainingSec: 58 } }));
+  await waitFor(page, () => document.querySelector('.timer-remain')?.textContent === '58 秒 后暂停');
+  assert.equal(await page.$eval('.ctrl-primary', el => el.getAttribute('data-pending')), 'true', 'cached playback plus timer tick cannot confirm a new playback command');
+  report({ status: 'playing' });
+  await waitFor(page, () => !document.querySelector('.ctrl-primary')?.hasAttribute('data-pending'));
+
+  assert.equal(await page.evaluate(() => [...document.querySelectorAll('.timer button')].some(el => el.textContent === '再加 10 分钟')), false,
+    'old desktop snapshots must not expose unsupported extension');
+  await page.click('.timer-custom summary');
+  const timerCount = commands.length;
+  for (const invalid of ['0', '181', '1.5', '']) {
+    await page.evaluate(value => { document.querySelector('.timer-form input').value = value; document.querySelector('.timer-form').requestSubmit(); }, invalid);
+    assert.equal(await page.$eval('.timer-error', el => el.textContent), '请输入 1–180 的整数');
+  }
+  assert.equal(commands.length, timerCount, 'invalid custom durations must never send a command');
+  const submitCustom = () => page.evaluate(() => {
+    document.querySelector('.timer-form input').value = '37';
+    document.querySelector('.timer-form').requestSubmit();
+  });
+  await submitCustom();
+  await waitForCommand(timerCount + 1);
+  assert.equal(commands.at(-1).minutes, 37);
+  report({ volume: state.volume });
+  await sleep(100);
+  assert.equal(await page.$eval('.timer-form button', el => el.disabled), true, 'unrelated state must not confirm timer setting');
+  assert.equal(await page.evaluate(() => localStorage.getItem('nmrc.sleepTimerMinutes.v1')), null);
+  desktop.send(JSON.stringify({ type: 'desktop.command.result', result: {
+    commandId: commands.at(-1).commandId, ok: false, error: '隔离测试：定时未接受', executedAt: Date.now(),
+  } }));
+  await waitFor(page, () => !document.querySelector('.timer-form button')?.disabled);
+  assert.equal(await page.evaluate(() => localStorage.getItem('nmrc.sleepTimerMinutes.v1')), null);
+  await submitCustom();
+  await waitForCommand(timerCount + 2);
+  assert.equal(await page.$eval('.toast', el => el.textContent.includes('隔离测试：定时未接受')), false, 'retry must replace a stale failure with its own pending feedback');
+  desktop.send(JSON.stringify({ type: 'desktop.command.result', result: {
+    commandId: commands.at(-1).commandId, ok: true, executedAt: Date.now(),
+  } }));
+  report({ sleepTimerRemainingSec: 37 * 60, sleepTimerCanExtend: true });
+  await waitFor(page, () => document.querySelector('.timer-remain')?.textContent === '37 分钟 后暂停');
+  assert.equal(await page.evaluate(() => localStorage.getItem('nmrc.sleepTimerMinutes.v1')), '37');
+  console.log('PASS: custom timer validates bounds, waits for desktop confirmation and remembers only successful choices');
+
+  mkdirSync('.temp/listening-layouts', { recursive: true });
+  for (const [width, height] of [[390, 844], [360, 640], [844, 390]]) {
+    await page.setViewport({ width, height });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    assert.equal(await page.$eval('.statusbar', el => el.getBoundingClientRect().top >= 0), true);
+    await page.screenshot({ path: `.temp/listening-layouts/custom-${width}x${height}.png`, fullPage: true });
+  }
+  await page.setViewport({ width: 390, height: 844 });
+  console.log('PASS: custom timer stays within portrait and landscape layouts at narrow sizes');
+
+  await page.reload({ waitUntil: 'networkidle2' });
+  await waitFor(page, () => document.querySelector('.timer-form input')?.value === '37');
+  await page.evaluate(() => {
+    window.saved = { root: document.querySelector('#app > .screen'), slider: document.querySelector('input[type="range"]'),
+      previous: document.querySelector('[aria-label="上一首"]'), next: document.querySelector('[aria-label="下一首"]') };
+  });
+  await clickText(page, '再加 10 分钟');
+  await waitForCommand(timerCount + 3);
+  assert.equal(commands.at(-1).name, 'extendSleepTimer');
+  assert.equal(commands.at(-1).minutes, 10);
+  assert.equal(await page.$eval('.timer-remain', el => el.textContent), '37 分钟 后暂停', 'extension cannot optimistically alter countdown');
+  desktop.send(JSON.stringify({ type: 'desktop.command.result', result: {
+    commandId: commands.at(-1).commandId, ok: true, executedAt: Date.now(),
+  } }));
+  report({ sleepTimerRemainingSec: 47 * 60 });
+  await waitFor(page, () => document.querySelector('.timer-remain')?.textContent === '47 分钟 后暂停');
+  report({ sleepTimerRemainingSec: 171 * 60 });
+  await waitFor(page, () => [...document.querySelectorAll('.timer button')].find(el => el.textContent === '再加 10 分钟')?.disabled);
+  report({ sleepTimerRemainingSec: null });
+  await waitFor(page, () => !document.querySelector('.timer-remain'));
+  assert.equal(await page.evaluate(() => [...document.querySelectorAll('.timer button')].some(el => el.textContent === '再加 10 分钟')), false);
+  console.log('PASS: remembered custom timer survives reopening; extension follows confirmed state, respects maximum and hides when inactive');
+
   assert.equal(await page.$('.play-modes'), null, 'unsupported player must have no mode controls');
   report({ capabilities: { ...state.capabilities, playMode: true, repeatMode: true, shuffle: true },
     repeatMode: 'off', shuffleEnabled: false });

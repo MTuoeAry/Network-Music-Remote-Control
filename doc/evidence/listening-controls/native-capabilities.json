@@ -1,0 +1,62 @@
+[
+  {
+    "checkedAt": "2026-12-11T08:49:15.5381983+08:00",
+    "current": "cloudmusic.exe",
+    "sessions": [
+      {
+        "source": "cloudmusic.exe",
+        "status": "Paused",
+        "repeatEnabled": false,
+        "repeatMode": null,
+        "shuffleEnabled": false,
+        "shuffleActive": null,
+        "seekEnabled": false,
+        "positionSec": 0,
+        "startSec": 0,
+        "endSec": 0,
+        "nextEnabled": true,
+        "previousEnabled": true
+      }
+    ]
+  },
+  {
+    "checkedAt": "2026-12-11T08:49:16.5664157+08:00",
+    "current": "cloudmusic.exe",
+    "sessions": [
+      {
+        "source": "cloudmusic.exe",
+        "status": "Paused",
+        "repeatEnabled": false,
+        "repeatMode": null,
+        "shuffleEnabled": false,
+        "shuffleActive": null,
+        "seekEnabled": false,
+        "positionSec": 0,
+        "startSec": 0,
+        "endSec": 0,
+        "nextEnabled": true,
+        "previousEnabled": true
+      }
+    ]
+  },
+  {
+    "checkedAt": "2026-12-11T08:49:17.5781866+08:00",
+    "current": "cloudmusic.exe",
+    "sessions": [
+      {
+        "source": "cloudmusic.exe",
+        "status": "Paused",
+        "repeatEnabled": false,
+        "repeatMode": null,
+        "shuffleEnabled": false,
+        "shuffleActive": null,
+        "seekEnabled": false,
+        "positionSec": 0,
+        "startSec": 0,
+        "endSec": 0,
+        "nextEnabled": true,
+        "previousEnabled": true
+      }
+    ]
+  }
+]

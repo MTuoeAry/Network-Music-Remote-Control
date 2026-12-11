@@ -30,6 +30,9 @@ public sealed class ClientConfig
     /// <summary>开机自启。</summary>
     public bool AutoStart { get; set; }
 
+    /// <summary>SMTC source app ID to pin; null preserves the existing follow-system behavior.</summary>
+    public string? PreferredPlayerId { get; set; }
+
     [JsonIgnore]
     public string? RecoveryNotice { get; private set; }
 
@@ -120,6 +123,7 @@ public sealed class ClientConfig
 
     private void Validate()
     {
+        if (PreferredPlayerId is { Length: > 512 }) throw new InvalidDataException("播放器标识过长。");
         ValidateServerUrl(ServerUrl);
         if (string.IsNullOrWhiteSpace(DeviceName) || DeviceName.Length > 64)
             throw new InvalidDataException("电脑名称应为 1 至 64 个字符。");

@@ -399,6 +399,18 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+.timer-custom { position: relative; }
+.timer-custom > summary { list-style: none; display: flex; align-items: center; }
+.timer-custom > summary::-webkit-details-marker { display: none; }
+.timer-custom[open] { flex-basis: 100%; }
+.timer-custom[open] > summary { width: fit-content; margin: 0 auto 10px; }
+.timer-form { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 13px; }
+.timer-form input { width: 72px; min-height: 36px; padding: 4px 8px; box-sizing: border-box; border: 1px solid var(--border);
+  border-radius: 8px; background: var(--surface-hi); color: var(--text-primary); font: inherit; font-size: 16px; }
+.timer-help { color: var(--text-tertiary); font-size: 12px; }
+.timer-error { color: var(--error); flex-basis: 100%; font-size: 12px; text-align: center; }
+.timer-error:empty { display: none; }
+
 .chip {
   height: 28px;
   padding: 0 12px;

@@ -1,0 +1,15 @@
+{
+  "Version": "0.3.2",
+  "HashMatches": true,
+  "ClientCount": 1,
+  "StableProcess": true,
+  "PinnedPlayer": "cloudmusic.exe",
+  "AutoStartStable": true,
+  "LocalHealth": 200,
+  "PublicHealth": 200,
+  "PublicHasNewAsset": true,
+  "PublicAssetStatus": 200,
+  "OriginalIdentityPreserved": true,
+  "OriginalAuthorizationPreserved": true,
+  "AuthorizationCount": 1
+}

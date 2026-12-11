@@ -1,0 +1,14 @@
+{
+  "missingPinRejected": true,
+  "pinnedNextChangedTrack": true,
+  "pinnedPreviousRestoredTrack": true,
+  "pinnedPlayConfirmed": true,
+  "playingCapabilities": {
+    "repeatEnabled": false,
+    "repeatMode": null,
+    "seekEnabled": false,
+    "positionSec": 0,
+    "endSec": 0
+  }
+}
+Original playback status restored; system volume was unchanged.

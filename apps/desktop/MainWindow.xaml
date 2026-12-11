@@ -295,6 +295,19 @@
                             <CheckBox x:Name="AutoStartCheck" Grid.Column="1" Style="{StaticResource Switch}" Checked="OnAutoStartChanged" Unchecked="OnAutoStartChanged" AutomationProperties.Name="开机自动启动" VerticalAlignment="Center" />
                         </Grid>
                         <Border Style="{StaticResource Divider}" />
+                        <TextBlock Text="控制的播放器" Style="{StaticResource TextSection}" Margin="0,0,0,14" />
+                        <Grid>
+                            <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
+                            <ComboBox x:Name="PlayerSelector" Style="{StaticResource PlayerComboBox}" SelectedValuePath="SourceId"
+                                      SelectionChanged="OnPlayerSelectionChanged" AutomationProperties.Name="控制的播放器">
+                                <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" /></DataTemplate></ComboBox.ItemTemplate>
+                            </ComboBox>
+                            <Button x:Name="ApplyPlayerButton" Grid.Column="1" Content="应用" Style="{StaticResource ButtonSecondary}"
+                                    IsEnabled="False" Click="OnApplyPlayerClick" Margin="10,0,0,0" />
+                        </Grid>
+                        <TextBlock Text="先在目标播放器中播放音乐，再选择并固定。音量仍控制 Windows 系统音量。" Style="{StaticResource TextCaption}" TextWrapping="Wrap" Margin="0,10,0,0" />
+                        <TextBlock x:Name="PlayerSelectionFeedback" Style="{StaticResource NoticeCaption}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                        <Border Style="{StaticResource Divider}" />
                         <Grid>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
