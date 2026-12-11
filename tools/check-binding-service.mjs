@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import { WebSocket } from 'ws';
 import { startServer } from '../apps/server/dist/index.js';
 
-const binary = resolve('tests/desktop/bin/Debug/net8.0-windows10.0.19041.0/win-x64/Nmrc.Desktop.Checks.exe');
+const binary = resolve('tests/desktop/bin/Debug/net10.0-windows10.0.19041.0/win-x64/Nmrc.Desktop.Checks.exe');
 assert.ok(existsSync(binary), 'Build tests/desktop before running the isolated binding-service check');
 const temporary = resolve('.temp/binding-service-checks');
 mkdirSync(temporary, { recursive: true });

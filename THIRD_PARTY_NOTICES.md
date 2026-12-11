@@ -1,8 +1,14 @@
 # 第三方代码与资源
 
-本文件记录当前依赖及资源来源，**不把第三方作品重新许可为 MIT**。Orange Remote 自有代码的 MIT 方案尚待所有者确认，根包仍标记为 `UNLICENSED`。
+本文件记录当前依赖及资源来源，**不把第三方作品重新许可为 MIT**。Orange Remote 自有代码已由所有者授权采用根目录 [MIT License](LICENSE)。
 
-## 实际分发内容
+## 本地 0.4.4 修复状态（尚未发布）
+
+桌面改为 .NET / WindowsDesktop 10.0.16，仅保留实际使用的 QRCoder。未使用的 Windows.Compatibility、Hosting、System.Text.Json 包引用已移除，因而不再打包旧 SNI、旧 Pkcs/Xml 包和其他无用传递依赖。Windows SDK .NET 投影仍按 Microsoft SDK 条款分发，并不因此改为 MIT；保留[官方许可原文 RTF](licenses/desktop/Windows-SDK-LICENSE.rtf)与[转换后的可读文本](licenses/desktop/Windows-SDK-LICENSE.txt)。来源是 NuGet 包 licenseUrl 指向的 https://aka.ms/WinSDKLicenseURL 。
+
+`scripts/generate-desktop-notices.mjs` 在打包前按真实还原结果收集适用声明，生成 `apps/desktop/Assets/THIRD-PARTY-NOTICES.txt`，作为资源嵌入 EXE。用户在“设置 → 开源许可”读取当前 EXE 的声明；安装器也展示项目 MIT。内置更新只替换同一个 EXE，声明随包更新，不依赖可能过期的安装目录旁置文件。尚未替换线上 0.4.3 文件。
+
+## 原始 0.4.3 审计清单（历史，不是 0.4.4 包内容）
 
 | 内容 | 来源与许可证 | 当前处理 |
 | --- | --- | --- |
@@ -14,6 +20,8 @@
 | Inno Setup 7.1.1 安装器 | [Inno Setup License](https://jrsoftware.org/files/is/license.txt) | 使用未修改安装工具；保留其现有版权和网站信息，不声称为 Orange Remote 原创 |
 
 ## 构建与开发工具
+
+本地补丁已经更新存在公告的开发依赖；官网 css-what 通过显式 override 到 8.1+ 修复，保持 Astro 7，不接受 audit 建议的框架降级。具体新版本及扫描见[本地修复记录](doc/PUBLIC_RELEASE_HARDENING.md)。下文数量是原始审计时的锁文件快照，不代表新锁文件总数。
 
 2026-12-12 对锁文件逐项检查：根工程 312 条外部 npm 包记录，官网 341 条（包括可选平台包；不代表均被安装或分发）。许可字段未缺失。主要为 MIT、ISC、Apache、BSD，也包含 LGPL 的 libvips/sharp 原生组件以及官网工具链 MPL-2.0 的 lightningcss。
 
@@ -29,4 +37,4 @@
 - 历史实测截图可能包含第三方界面、封面及私人内容，不能笼统许可为 MIT；一张涉及私人桌面的截图已从本分支当前树移除，历史处理仍待所有者决定。
 - 未发现将 SMTCPlayer/NeteaseWatcher 等竞品实现复制到当前业务源码的证据；调研文档引用链接不等于代码再分发。AI 辅助产生代码的独创性、外部原型和资源权利仍需所有者确认，本次静态检查不能证明完整版权链。
 
-自有源代码可以在上述第三方例外保留的前提下考虑 MIT。完整结论、未完成项和发行限制见 [公开前审计](doc/PUBLIC_RELEASE_AUDIT.md)。
+自有代码已采用 MIT；第三方例外继续有效。原始问题见 [公开前审计](doc/PUBLIC_RELEASE_AUDIT.md)，本地处理及尚未执行的远端操作见 [修复记录](doc/PUBLIC_RELEASE_HARDENING.md)。

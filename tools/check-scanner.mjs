@@ -10,7 +10,7 @@ import { hashToken } from '../apps/server/dist/security/tokens.js';
 const code = 'ABCDEFGHJKLMNPQRST';
 assert.equal(code.length, 18);
 mkdirSync('.temp/scanner-checks', { recursive: true });
-const generator = resolve('tests/desktop/bin/Debug/net8.0-windows10.0.19041.0/win-x64/Nmrc.Desktop.Checks.exe');
+const generator = resolve('tests/desktop/bin/Debug/net10.0-windows10.0.19041.0/win-x64/Nmrc.Desktop.Checks.exe');
 const validQr = resolve('.temp/scanner-checks/valid.png');
 const foreignQr = resolve('.temp/scanner-checks/foreign.png');
 for (const [text, path] of [[code, validQr], [`https://untrusted.invalid/?pair=${code}`, foreignQr]]) {

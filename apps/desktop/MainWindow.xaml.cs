@@ -112,6 +112,8 @@ public partial class MainWindow : Window
         _bindingRefreshTimer.Start();
     }
 
+    private void OnLicensesClick(object sender, RoutedEventArgs e) => new UI.LicenseWindow { Owner = this }.ShowDialog();
+
     private void OnClosed(object? sender, EventArgs e)
     {
         _expiryTimer.Stop();

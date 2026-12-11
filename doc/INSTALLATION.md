@@ -2,6 +2,8 @@
 
 当前稳定版：**0.4.3**。正式手机入口：<https://music.orangestar.asia/>。
 
+本地候选 **0.4.4** 已补齐 MIT/第三方许可并升级运行时，暂未发布；不要把旧下载链接或已有安装误认成已升级。候选的验证和路径见[本地修复记录](PUBLIC_RELEASE_HARDENING.md)。
+
 ## 日常使用
 
 1. 从[官方 GitHub Release](https://github.com/MTuoeAry/Network-Music-Remote-Control/releases/tag/v0.4.3) 下载 `OrangeRemote-Setup-0.4.3.exe`，按默认选项安装。程序和运行所需组件一起提供，安装到当前用户目录，无需另外配置 .NET、Node、Tunnel 或管理员 PowerShell。

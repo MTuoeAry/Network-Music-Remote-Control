@@ -4,6 +4,8 @@
 
 当前稳定版 **0.4.3**，支持 Windows 10（19041+）/ Windows 11 x64。
 
+本地待发布的 **0.4.4** 完成运行时安全升级与许可补齐，尚未上传。当前链接仍对应线上 0.4.3；验证记录见 [本地安全修复](doc/PUBLIC_RELEASE_HARDENING.md)。
+
 - [下载 Windows 安装包](https://github.com/MTuoeAry/Network-Music-Remote-Control/releases/download/v0.4.3/OrangeRemote-Setup-0.4.3.exe)（51.5 MiB，自带运行所需组件）
 - [打开手机遥控器](https://music.orangestar.asia/) · [安装与更新说明](doc/INSTALLATION.md) · [版本发行页](https://github.com/MTuoeAry/Network-Music-Remote-Control/releases)
 
@@ -36,7 +38,7 @@
 ├── packages/protocol/     跨端共享协议（消息定义、能力检测、运行时校验）
 ├── apps/cloud/            正式 Worker + SQLite Durable Object
 ├── apps/server/           旧 Node 中转及兼容/回滚实现
-├── apps/desktop/          Windows 客户端（C#/.NET 8 WPF，SMTC + 媒体键）
+├── apps/desktop/          Windows 客户端（C#/.NET 10 WPF，SMTC + 媒体键）
 ├── apps/web/              移动端 PWA
 ├── installer/             当前用户 Windows 安装包脚本
 └── tools/                 协议、恢复、安装与播放器探针
@@ -46,6 +48,7 @@
 
 ```powershell
 npm ci
+# 开发需要 global.json 指定的 .NET 10 SDK；安装用户不需要 SDK。
 npm run build:cloud
 node scripts/cloud-admin.mjs init-local # 已有 .dev.vars 时跳过，不能覆盖凭据
 npm run dev:cloud
@@ -59,7 +62,7 @@ dotnet run --project apps/desktop -- --profile $devProfile
 
 ## 许可证与安全
 
-项目自身目前仍为 `UNLICENSED`；MIT 是拟采用方案，尚待所有者确认。仓库可见性与授予开源许可是两件事。依赖、图标及运行时分别遵循原许可证，见 [第三方说明](THIRD_PARTY_NOTICES.md) 与 [公开审计报告](doc/PUBLIC_RELEASE_AUDIT.md)。
+项目自有代码采用 [MIT License](LICENSE)，Copyright (c) 2026 MTuoeAry。第三方依赖、图标、运行时及 Windows SDK 组件分别遵循原许可证；MIT 不覆盖它们。见 [第三方说明](THIRD_PARTY_NOTICES.md)、[原始审计](doc/PUBLIC_RELEASE_AUDIT.md) 和 [本地修复记录](doc/PUBLIC_RELEASE_HARDENING.md)。
 
 不要在 Issue、截图或提交中公开设备文件、配置备份、手机授权、Cookie、Token 或未脱敏日志。发现安全问题请先私下联系维护者；更多说明见 [SECURITY.md](SECURITY.md)。
 

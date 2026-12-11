@@ -1,5 +1,7 @@
 # Orange Remote 公开源码与下载审计
 
+> **后续已授权并在本地修复**：所有者确认采用 MIT、清理历史隐私并处理许可和依赖。当前结果以 [PUBLIC_RELEASE_HARDENING.md](PUBLIC_RELEASE_HARDENING.md) 为准。本页保留原始审计证据，以下“待确认/未修复”指审计当时；远端尚未推送或部署。
+
 日期：2026-12-12（北京时间）。工作分支：`codex/public-release-audit`，审计基线 `7978fed`。
 
 ## 结论
@@ -58,7 +60,7 @@
 
 ## 3. 许可证与 MIT 可行性
 
-**自有代码采用 MIT 有可行性；不能把整个仓库/安装包全部重新标为 MIT。** 已准备 [MIT 草案](MIT-LICENSE.DRAFT.txt)，没有在根目录添加生效的 LICENSE，也没有改 `UNLICENSED`。生效前请确认自有代码、AI 辅助输出、原型及资源的授权来源；本次扫描无法代替版权链确认。
+**自有代码采用 MIT 有可行性；不能把整个仓库/安装包全部重新标为 MIT。** 审计时仅有草案，根包为 `UNLICENSED`；后续所有者已确认，现已启用[根目录 MIT](../LICENSE)。第三方例外保留；本次扫描不能代替完整版权链确认。
 
 检查了两个 npm 锁文件（312 / 341 条外部包记录，含平台可选包），86 个 NuGet 包的 nuspec/随包原文、实际 bundle、jsQR、SVG/封面资源和安装工具。具体来源、例外与原文见 [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md)。
 

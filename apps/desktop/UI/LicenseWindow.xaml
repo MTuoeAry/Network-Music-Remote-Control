@@ -1,0 +1,19 @@
+<Window x:Class="Nmrc.Desktop.UI.LicenseWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Orange Remote · 开源许可" Width="760" Height="600" MinWidth="480" MinHeight="360"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Background="{StaticResource BrushBackground}" Foreground="{StaticResource BrushTextPrimary}"
+        FontFamily="{StaticResource FontUI}" FontSize="14">
+    <Grid Margin="24">
+        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+        <TextBlock Text="开源许可与第三方声明" Style="{StaticResource TextSection}" Margin="0,0,0,16"/>
+        <TextBox x:Name="NoticeText" Grid.Row="1" IsReadOnly="True" TextWrapping="Wrap"
+                 VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                 Background="{StaticResource BrushSurface}" Foreground="{StaticResource BrushTextPrimary}"
+                 BorderBrush="{StaticResource BrushBorder}" Padding="16" FontSize="13"
+                 AutomationProperties.Name="当前版本的开源许可与第三方声明"/>
+        <Button Grid.Row="2" Content="关闭" HorizontalAlignment="Right" Margin="0,16,0,0"
+                Style="{StaticResource ButtonSecondary}" IsCancel="True" Click="OnClose"/>
+    </Grid>
+</Window>

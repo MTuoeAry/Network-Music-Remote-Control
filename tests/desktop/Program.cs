@@ -49,6 +49,16 @@ if (args.Length == 3 && args[0] == "--qr")
     return;
 }
 
+if (args.Length == 3 && args[0] == "--local-package-update")
+{
+    var job = Path.GetFullPath(Path.Combine(".temp", "release-hardening", "update-regression", Guid.NewGuid().ToString("N")));
+    Directory.CreateDirectory(job);
+    using var package = File.OpenRead(args[2]);
+    var digest = Convert.ToHexString(await SHA256.HashDataAsync(package));
+    await CloudUpdateChecks.CheckReplacementAsync(job, args[1], args[2], digest);
+    return;
+}
+
 var checksRoot = Path.GetFullPath(Path.Combine(".temp", "desktop-checks"));
 var directory = Path.Combine(checksRoot, Guid.NewGuid().ToString("N"));
 Directory.CreateDirectory(directory);
@@ -59,6 +69,14 @@ byte[] updated = { 8, 7, 6, 5, 4 };
 var hash = Convert.ToHexString(SHA256.HashData(updated));
 try
 {
+    var notices = Nmrc.Desktop.Licenses.Read();
+    Require(notices.Contains("Orange Remote 0.4.4") && notices.Contains("Copyright (c) 2026 MTuoeAry")
+        && notices.Contains("QRCoder/1.6.0") && notices.Contains("Microsoft.NETCore.App.Runtime.win-x64/10.0.16")
+        && notices.Contains("MICROSOFT WINDOWS SOFTWARE DEVELOPMENT KIT") && notices.Length > 10000,
+        "the application embeds its own MIT and the resolved runtime, QR and Windows SDK notices");
+    Require(!notices.Contains("System.Data.SqlClient.sni"), "unused proprietary SNI is absent from the new distribution");
+    Console.WriteLine("PASS: complete versioned licenses are embedded with the application and available without sidecars");
+    LicenseViewChecks.Run();
     PlaybackPresentationChecks.Run();
     ClientStatusPresentationChecks.Run();
     ListeningChecks.Run(directory);

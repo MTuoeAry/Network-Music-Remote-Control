@@ -8,7 +8,7 @@ const server = await startServer({ port: 0, host: '127.0.0.1', dbPath: ':memory:
 server.store.createDevice('dev_listening', 'Listening fixture', 'listening-desktop-fixture', Date.now());
 server.store.createBinding('bnd_listening', 'dev_listening', 'listening-mobile-fixture', 'Fixture mobile', Date.now());
 try {
-  const binary = resolve('tests/desktop/bin/Release/net8.0-windows10.0.19041.0/win-x64/Nmrc.Desktop.Checks.exe');
+  const binary = resolve('tests/desktop/bin/Release/net10.0-windows10.0.19041.0/win-x64/Nmrc.Desktop.Checks.exe');
   await new Promise((done, reject) => {
     const child = spawn(binary, ['--listening-service', `ws://127.0.0.1:${server.port}/ws`], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
     let output = '';

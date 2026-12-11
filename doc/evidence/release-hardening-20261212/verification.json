@@ -1,0 +1,38 @@
+{
+  "npm": {
+    "info": 0,
+    "low": 0,
+    "moderate": 0,
+    "high": 0,
+    "critical": 0,
+    "total": 0
+  },
+  "site": {
+    "info": 0,
+    "low": 0,
+    "moderate": 0,
+    "high": 0,
+    "critical": 0,
+    "total": 0
+  },
+  "nugetVulnerablePackages": [],
+  "desktopPassCount": 42,
+  "cloudPassCount": 21,
+  "protocolPassCount": 41,
+  "legacyServerPassCount": 54,
+  "nativeTransportPassCount": 4,
+  "siteA11yScenarios": 13,
+  "installer": {
+    "version": "0.4.4",
+    "file": "OrangeRemote-Setup-0.4.4.exe",
+    "sizeBytes": 55431631,
+    "sha256": "0376ee2cddd4b71d3fbecd805ad9c5072e12588cc01e155e05d9cf405ccdef06"
+  },
+  "update": {
+    "version": "0.4.4",
+    "sha256": "879b28026f741be513e86901aebf752a7e9eec98a1230ca442e66566e218e8bd",
+    "sizeBytes": 198999048
+  },
+  "licensesEmbedded": true,
+  "installedOrDeployed": false
+}

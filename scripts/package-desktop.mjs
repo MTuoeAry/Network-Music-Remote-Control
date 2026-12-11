@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { createReadStream, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { generateDesktopNotices } from './generate-desktop-notices.mjs';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const configuredVersion = /<Version>([^<]+)<\/Version>/.exec(readFileSync(join(root, 'apps/desktop/Nmrc.Desktop.csproj'), 'utf8'))?.[1];
@@ -12,6 +13,10 @@ if (!version || !/^\d{1,4}\.\d{1,4}\.\d{1,4}$/.test(version)) throw new Error('I
 const releaseRoot = join(root, 'artifacts/desktop-release');
 if (existsSync(join(releaseRoot, `${version}.json`))) throw new Error(`Version ${version} already exists; publish a new version instead`);
 const output = join(releaseRoot, version);
+const restored = spawnSync('dotnet', ['restore', join(root, 'apps/desktop'), '-r', 'win-x64'], { stdio: 'inherit' });
+if (restored.status !== 0) process.exit(restored.status ?? 1);
+const notices = generateDesktopNotices(root);
+if (notices.version !== version) throw new Error('Release version must match the project and embedded notices');
 const result = spawnSync('dotnet', ['publish', join(root, 'apps/desktop'), '-c', 'Release', '-r', 'win-x64', '--self-contained', 'true',
   '-p:PublishSingleFile=true', '-p:IncludeNativeLibrariesForSelfExtract=true', '-p:DebugType=none', `-p:Version=${version}`, '-o', output], { stdio: 'inherit' });
 if (result.status !== 0) process.exit(result.status ?? 1);

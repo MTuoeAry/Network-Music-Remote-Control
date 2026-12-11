@@ -48,7 +48,7 @@ internal static class CloudUpdateChecks
         }
     }
 
-    private static async Task CheckReplacementAsync(string job, string baseline, string payload, string digest)
+    internal static async Task CheckReplacementAsync(string job, string baseline, string payload, string digest)
     {
         // Read the installed image only; all replacements stay inside this
         // invocation's owned directory. No process or production IPC is used.

@@ -9,11 +9,14 @@
     "typecheck": "tsc --noEmit",
     "test": "node --test test/*.test.mjs"
   },
-  "dependencies": { "@nmrc/protocol": "*" },
+  "dependencies": {
+    "@nmrc/protocol": "*"
+  },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.0.0",
-    "miniflare": "^4.0.0",
-    "wrangler": "^4.0.0",
-    "esbuild": "^0.25.0"
-  }
+    "esbuild": "^0.25.0",
+    "miniflare": "^5.20261208.1",
+    "wrangler": "^4.0.0"
+  },
+  "license": "MIT"
 }

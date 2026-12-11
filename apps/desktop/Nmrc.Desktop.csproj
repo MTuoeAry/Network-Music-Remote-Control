@@ -3,7 +3,8 @@
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <!-- 需要 Windows 10 1903+ 才能访问 SMTC（GlobalSystemMediaTransportControls） -->
-    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
+    <TargetLatestRuntimePatch>true</TargetLatestRuntimePatch>
     <SupportedOSPlatformVersion>10.0.19041.0</SupportedOSPlatformVersion>
     <Nullable>enable</Nullable>
     <!-- 关闭隐式 using：启用 WinForms 后其命名空间会与 WPF 冲突（Application/MessageBox/Brush 等） -->
@@ -13,7 +14,9 @@
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>Nmrc.Desktop</RootNamespace>
     <AssemblyName>Nmrc.Desktop</AssemblyName>
-    <Version>0.4.3</Version>
+    <Version>0.4.4</Version>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <Copyright>Copyright (c) 2026 MTuoeAry</Copyright>
     <ApplicationIcon>Assets/OrangeRemote.ico</ApplicationIcon>
     <!-- 单文件发布，便于分发安装包 -->
     <PublishSingleFile>true</PublishSingleFile>
@@ -27,10 +30,8 @@
 
   <ItemGroup>
     <Resource Include="Assets/OrangeRemote.ico" />
-    <PackageReference Include="Microsoft.Windows.Compatibility" Version="8.0.10" />
-    <PackageReference Include="Microsoft.Extensions.Hosting" Version="8.0.1" />
     <PackageReference Include="QRCoder" Version="1.6.0" />
-    <PackageReference Include="System.Text.Json" Version="8.0.5" />
+    <EmbeddedResource Include="Assets/THIRD-PARTY-NOTICES.txt" LogicalName="Nmrc.Desktop.ThirdPartyNotices" />
   </ItemGroup>
 
 </Project>

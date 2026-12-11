@@ -34,6 +34,7 @@ RestartApplications=no
 UninstallDisplayName=Orange Remote
 VersionInfoVersion={#ReleaseVersion}
 WizardSizePercent=110
+LicenseFile=..\LICENSE
 
 [Languages]
 Name: "chinesesimp"; MessagesFile: "compiler:Languages\ChineseSimplified.isl"

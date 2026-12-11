@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomBytes, createHash, randomUUID } from 'node:crypto';
 import { build } from 'esbuild';
-import { Miniflare, Log, LogLevel } from 'miniflare';
+import { Miniflare, Log, LogLevel, convertV4MiniflareOptions } from 'miniflare';
 import { idleState } from '@nmrc/protocol';
 
 const script = (
@@ -24,7 +24,7 @@ async function harness(t, options = {}) {
   const token = secret();
   const mobileToken = secret();
   const revokedToken = secret();
-  const mf = new Miniflare({
+  const mf = new Miniflare(convertV4MiniflareOptions({
     modules: true,
     script,
     compatibilityDate: '2026-07-01',
@@ -44,7 +44,7 @@ async function harness(t, options = {}) {
     },
     log: new Log(LogLevel.ERROR),
     ...(options.outboundService ? { outboundService: options.outboundService } : {}),
-  });
+  }));
   const sockets = [];
   t.after(async () => {
     for (const s of sockets) {
@@ -562,12 +562,12 @@ test('a restricted draft reports repository access separately without widening t
 
 test('disabled maintenance is denied before any durable object lookup', async (t) => {
   // Intentionally no RELAY binding: a closed gate must not contact an old DO.
-  const mf = new Miniflare({
+  const mf = new Miniflare(convertV4MiniflareOptions({
     modules: true, script, compatibilityDate: '2026-07-01', compatibilityFlags: ['nodejs_compat'],
     bindings: { MAINTENANCE_ENABLED: 'false', MAINTENANCE_TOKEN: 'fixture-maintenance-token' },
     serviceBindings: { ASSETS: () => new Response(null, { status: 404 }) },
     log: new Log(LogLevel.ERROR),
-  });
+  }));
   t.after(() => mf.dispose());
   for (const [path, method] of [['/api/admin/export', 'GET'], ['/api/admin/device', 'POST']]) {
     const response = await mf.dispatchFetch(origin + path, {

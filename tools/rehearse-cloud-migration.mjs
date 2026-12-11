@@ -1,7 +1,7 @@
 /** Read-only source -> owned SQLite copy -> local workerd -> rollback copy.
  * No production writes, external network, player commands or credential output. */
 import { build } from 'esbuild';
-import { Miniflare, Log, LogLevel } from 'miniflare';
+import { Miniflare, Log, LogLevel, convertV4MiniflareOptions } from 'miniflare';
 import Database from 'better-sqlite3';
 import { randomBytes } from 'node:crypto';
 import { readFileSync, writeFileSync, mkdirSync, mkdtempSync } from 'node:fs';
@@ -58,9 +58,9 @@ async function main() {
     })).outputFiles[0].text;
     const admin = randomBytes(32).toString('base64url');
     const origin = 'https://migration-rehearsal.test';
-    mf = new Miniflare({
-      // Match the existing local integration suite. The Windows workerd binary
-      // is older than the deployed runtime; this does not change deployment.
+    mf = new Miniflare(convertV4MiniflareOptions({
+      // Keep the existing test compatibility date; the official v4 adapter
+      // preserves isolated test behavior without changing deployment.
       modules: true, script, compatibilityDate: '2026-07-01', compatibilityFlags: ['nodejs_compat'],
       durableObjects: { RELAY: { className: 'RelayHub', useSQLite: true } },
       bindings: { HUB_NAME: 'rehearsal', PUBLIC_ORIGIN: origin,
@@ -68,7 +68,7 @@ async function main() {
       serviceBindings: { ASSETS: () => new Response(null, { status: 404 }) },
       outboundService: () => { throw new Error('Local rehearsal must not access external network'); },
       log: new Log(LogLevel.ERROR),
-    });
+    }));
     const api = async (path, data) => {
       const response = await mf.dispatchFetch(origin + path, {
         method: data ? 'POST' : 'GET',

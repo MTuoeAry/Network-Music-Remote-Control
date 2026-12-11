@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "description": "跨网络电脑音乐遥控器 — 手机扫码绑定电脑，异网控制 Windows 音乐播放",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "workspaces": [
     "packages/*",
     "apps/server",
@@ -11,7 +11,7 @@
     "apps/cloud"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=22.23.4"
   },
   "scripts": {
     "build:cloud": "npm run build --workspace=@nmrc/protocol && npm run build:cloud --workspace=@nmrc/web && npm run build --workspace=@nmrc/cloud",
