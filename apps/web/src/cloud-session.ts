@@ -1,4 +1,4 @@
-import { loadBinding, saveCloudBinding, clearBinding } from './storage';
+import { legacyBindingTokens, saveCloudBinding, clearBinding } from './storage';
 
 export async function cloudRequest(base: string,path: string,init?: RequestInit): Promise<any> {
   const response=await fetch(base+path,{...init,credentials:'same-origin',signal:AbortSignal.timeout(10_000),headers:{'Content-Type':'application/json',...init?.headers}});
@@ -12,10 +12,16 @@ export async function restoreCloudSession(base: string): Promise<boolean> {
     const session=await cloudRequest(base,'/api/session');saveCloudBinding(session.deviceName);return true;
   } catch(error:any) {
     if(error.status!==401)throw error;
-    const old=loadBinding();
-    if(old&&old.token!=='@cookie') {
-      try {const session=await cloudRequest(base,'/api/session',{method:'POST',body:JSON.stringify({bindingToken:old.token})});saveCloudBinding(session.deviceName);return true;}
-      catch(migration:any){if(migration.status!==401)throw migration;}
+    for(const token of legacyBindingTokens()) {
+      try {
+        await cloudRequest(base,'/api/session',{method:'POST',body:JSON.stringify({bindingToken:token})});
+      } catch(migration:any) { if(migration.status===401)continue; throw migration; }
+      // Only retire legacy recovery data after the browser actually sends back
+      // the new HttpOnly cookie. A successful POST alone is not persistence.
+      let session:any;
+      try { session=await cloudRequest(base,'/api/session'); }
+      catch { throw new Error('浏览器尚未保存新授权，请关闭页面后重新打开。原授权已保留，无需解绑。'); }
+      saveCloudBinding(session.deviceName);return true;
     }
     clearBinding();return false;
   }
