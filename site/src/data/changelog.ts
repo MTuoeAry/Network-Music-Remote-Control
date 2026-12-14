@@ -27,10 +27,31 @@ export interface ReleaseEntry {
 
 export const releases: ReleaseEntry[] = [
   {
+    version: '0.4.4',
+    date: '2026-12-14',
+    channel: 'stable',
+    title: '安全与许可更新',
+    groups: [
+      {
+        name: '改进',
+        items: [
+          { text: '升级至 .NET 10.0.16，移除未使用的旧依赖，并修复开发和官网依赖的已知安全问题。' },
+          { text: '项目自有代码采用 MIT；客户端内可查看当前版本的开源许可与第三方声明。' },
+          { text: '官网直接下载官方 GitHub Release 安装包，校验信息默认折叠。' },
+          { text: '保留原配置、设备与手机授权、扫码绑定及内置更新方式，无需重新配对。' },
+        ],
+      },
+      {
+        name: '限制',
+        items: [{ text: '安装包仍未做发行代码签名。', limit: true }],
+      },
+    ],
+  },
+  {
     version: '0.4.3',
     date: '2026-12-11',
     channel: 'stable',
-    title: '当前稳定版：云端中转、安装包与更新链路收尾',
+    title: '云端中转、安装包与更新链路收尾',
     groups: [
       {
         name: '新增与改进',

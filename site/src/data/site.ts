@@ -11,7 +11,7 @@ export const site = {
   /** 正式手机遥控器入口（真实线上地址） */
   remoteUrl: 'https://music.orangestar.asia/',
   locale: 'zh-CN',
-  updatedAt: '2026-12-12',
+  updatedAt: '2026-12-14',
 } as const;
 
 export interface NavItem {

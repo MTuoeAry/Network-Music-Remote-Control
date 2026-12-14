@@ -1,12 +1,12 @@
 # 安装、更新与少量分享
 
-当前稳定版：**0.4.3**。正式手机入口：<https://music.orangestar.asia/>。
+当前稳定版：**0.4.4**。正式手机入口：<https://music.orangestar.asia/>。
 
-本地候选 **0.4.4** 已补齐 MIT/第三方许可并升级运行时，暂未发布；不要把旧下载链接或已有安装误认成已升级。候选的验证和路径见[本地修复记录](PUBLIC_RELEASE_HARDENING.md)。
+**0.4.4** 已补齐 MIT/第三方许可并升级运行时，旧版本可继续通过“设置 → 检查更新”升级；不需要重新导入设备文件或绑定手机。验证见[安全修复记录](PUBLIC_RELEASE_HARDENING.md)。
 
 ## 日常使用
 
-1. 从[官方 GitHub Release](https://github.com/MTuoeAry/Network-Music-Remote-Control/releases/tag/v0.4.3) 下载 `OrangeRemote-Setup-0.4.3.exe`，按默认选项安装。程序和运行所需组件一起提供，安装到当前用户目录，无需另外配置 .NET、Node、Tunnel 或管理员 PowerShell。
+1. 从[官方 GitHub Release](https://github.com/MTuoeAry/Network-Music-Remote-Control/releases/tag/v0.4.4) 下载 `OrangeRemote-Setup-0.4.4.exe`，按默认选项安装。程序和运行所需组件一起提供，安装到当前用户目录，无需另外配置 .NET、Node、Tunnel 或管理员 PowerShell。
 2. 已有配置会自动沿用。新电脑首次打开时，选择维护者单独提供的 `*.device.json` 设备授权文件；每台电脑使用独立文件，请勿公开分享。
 3. 在桌面“设备管理”生成二维码，用手机扫描，并在电脑上核对确认。配对码 5 分钟一次性有效；绑定后日常使用原主屏幕图标，不需要反复配对。
 
