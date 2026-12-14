@@ -1,0 +1,61 @@
+{
+  "release": {
+    "assets": [
+      {
+        "digest": "sha256:99391c348a322f29819f3cdecc26b4f97ba48fdb1a6998ffe1438a1a894b9f79",
+        "id": 879433978,
+        "name": "installer-0.4.4.json",
+        "size": 172
+      },
+      {
+        "digest": "sha256:3afdc6a4321ac44b535067c6a511fec61594eeb9650ae2e0195831f895090201",
+        "id": 879433974,
+        "name": "latest.json",
+        "size": 130
+      },
+      {
+        "digest": "sha256:879b28026f741be513e86901aebf752a7e9eec98a1230ca442e66566e218e8bd",
+        "id": 879433972,
+        "name": "Nmrc.Desktop.exe",
+        "size": 198999048
+      },
+      {
+        "digest": "sha256:0376ee2cddd4b71d3fbecd805ad9c5072e12588cc01e155e05d9cf405ccdef06",
+        "id": 879433973,
+        "name": "OrangeRemote-Setup-0.4.4.exe",
+        "size": 55431631
+      }
+    ],
+    "draft": false,
+    "html_url": "https://github.com/MTuoeAry/Network-Music-Remote-Control/releases/tag/v0.4.4",
+    "id": 481564203,
+    "prerelease": false,
+    "published_at": "2026-12-14T11:56:02Z",
+    "tag_name": "v0.4.4"
+  },
+  "remoteHistory": {
+    "objectsChecked": 1147,
+    "privacyMatches": 0,
+    "refs": [
+      "refs/heads/codex/cloud-relay 3a7752bb3b9c8ad027a5b0e51ab01c6b0df00487",
+      "refs/heads/main 8dab07e211c6c5f5476805ae02f8336d6435871a",
+      "refs/tags/v0.4.1 7b9f58ede7358021954a6ec7bfd47f27080876da",
+      "refs/tags/v0.4.3 08ce0476eca3b0408401c1eb3ccfc06542a54c70",
+      "refs/tags/v0.4.4 8dab07e211c6c5f5476805ae02f8336d6435871a"
+    ]
+  },
+  "oldUpdaterVerifiedVersion": "0.4.4",
+  "oldUpdaterDownloadBytes": 198999048,
+  "existingConfigByteIdentical": true,
+  "temporaryCredentialsRemoved": true,
+  "anonymousInstallerDownloadVerified": true,
+  "anonymousSessionStatus": 401,
+  "anonymousUpdateStatus": 401,
+  "maintenanceStatus": 404,
+  "productionPwaBytesUnchanged": true,
+  "cloudOrDnsDeployed": false,
+  "oldShaCacheStillAccessible": true,
+  "cacheSupportRequestSubmitted": false,
+  "websiteHosted": false,
+  "websitePreview": "http://127.0.0.1:4321/"
+}
