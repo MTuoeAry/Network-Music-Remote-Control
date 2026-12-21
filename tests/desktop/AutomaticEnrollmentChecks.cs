@@ -81,6 +81,43 @@ internal static class AutomaticEnrollmentChecks
             Require(File.ReadAllText(file) == json, "corrupted pending identity is retained, never replaced");
         }
         Console.WriteLine("PASS: damaged pending registrations fail closed instead of creating duplicate devices");
+
+        var recovery = Path.Combine(root, "recover-instead-of-enrolling");
+        var waiting = ClientConfig.Load(recovery);
+        var obsolete = waiting.PrepareAutomaticEnrollment();
+        var pendingPath = Path.Combine(recovery, "enrollment.pending.json");
+        var originalPending = File.ReadAllBytes(pendingPath);
+        var backupPath = Path.Combine(recovery, "original.device.json");
+        File.WriteAllText(backupPath, "{}");
+        try { ClientConfig.ImportEnrollment(backupPath, recovery); throw new Exception("Expected invalid file rejection"); }
+        catch (InvalidDataException) { }
+        Require(originalPending.SequenceEqual(File.ReadAllBytes(pendingPath)), "failed recovery preserves the pending identity");
+        File.WriteAllBytes(backupPath, original);
+        ClientConfig.ImportEnrollment(backupPath, recovery);
+        Require(!File.Exists(pendingPath), "successful file recovery retires the abandoned pending identity");
+        try { waiting.CompleteAutomaticEnrollment(obsolete); throw new Exception("Expected stale confirmation rejection"); }
+        catch (InvalidDataException) { }
+        File.Delete(Path.Combine(recovery, "config.json"));
+        var restored = ClientConfig.Load(recovery);
+        await DeviceEnrollmentClient.EnrollAsync(restored, default, forbiddenNetwork);
+        Require(restored.DeviceId == firstId && restored.DeviceToken == firstToken, "recovered backup wins over a late confirmation");
+        Console.WriteLine("PASS: file recovery preserves retry data on failure and supersedes pending enrollment only after a successful save");
+
+        var isolated = Path.Combine(root, "isolated-profile");
+        ClientConfig.ProfileDirectory = isolated;
+        try
+        {
+            foreach (string endpoint in new[] { ClientConfig.PublicServerUrl, "wss://orange-remote-staging.orangestar.asia/ws" })
+            {
+                var profile = ClientConfig.Load();
+                profile.ServerUrl = endpoint;
+                try { await DeviceEnrollmentClient.EnrollAsync(profile, default, forbiddenNetwork); throw new Exception("Expected production rejection"); }
+                catch (InvalidDataException) { }
+            }
+            Require(!Directory.Exists(isolated), "no new test identity on a production route");
+        }
+        finally { ClientConfig.ProfileDirectory = null; }
+        Console.WriteLine("PASS: isolated first starts never enroll against the production default or its historic staging alias");
     }
 
     public static async Task ConnectActualAsync(string endpoint, string directory)
@@ -89,8 +126,12 @@ internal static class AutomaticEnrollmentChecks
         bool local = uri.IsLoopback && uri.Scheme == "ws" && uri.Port != 8787;
         bool staging = uri.Scheme == "wss" && uri.Host == "orange-remote-enrollment-test.network-music-remote-control.workers.dev";
         if (!local && !staging) throw new Exception("An explicitly isolated enrollment test relay is required");
-        ClientConfig.ProfileDirectory = directory;
+        var path = Path.GetFullPath(directory);
+        if (!path.StartsWith(Path.GetFullPath(".temp") + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            throw new Exception("Use a disposable test profile under .temp");
+        ClientConfig.ProfileDirectory = path;
         var config = ClientConfig.Load();
+        if (config.IsRegistered && new Uri(config.ServerUrl) != uri) throw new Exception("Test profile belongs to another relay");
         if (!config.IsRegistered) { config.ServerUrl = endpoint; config.DeviceName = "自动连接验收电脑"; }
         await DeviceEnrollmentClient.EnrollAsync(config, default);
         using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(15));

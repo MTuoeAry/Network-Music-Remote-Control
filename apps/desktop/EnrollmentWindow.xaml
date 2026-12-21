@@ -11,8 +11,8 @@
             <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/><RowDefinition Height="Auto"/>
         </Grid.RowDefinitions>
-        <TextBlock Text="连接这台电脑" Style="{StaticResource TextTitle}"/>
-        <TextBlock Grid.Row="1" Margin="0,12,0,0" TextWrapping="Wrap" LineHeight="24"
+        <TextBlock x:Name="Heading" Text="连接这台电脑" Style="{StaticResource TextTitle}"/>
+        <TextBlock x:Name="Instructions" Grid.Row="1" Margin="0,12,0,0" TextWrapping="Wrap" LineHeight="24"
                    Foreground="{StaticResource BrushTextSecondary}"
                    Text="连接完成后，用手机扫码并在电脑上确认。"/>
         <StackPanel Grid.Row="2" VerticalAlignment="Center" Margin="0,20,0,16">

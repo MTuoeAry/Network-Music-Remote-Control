@@ -14,11 +14,25 @@ public partial class EnrollmentWindow : Window
     private readonly CancellationTokenSource _lifetime = new();
     private bool _connecting;
 
-    public EnrollmentWindow()
+    public bool EnrolledAutomatically { get; private set; }
+
+    public EnrollmentWindow(bool restore)
     {
         InitializeComponent();
-        if (ClientConfig.IsIsolatedProfile) Title = "Orange Remote · 首次连接（测试）";
-        Loaded += async (_, _) => await ConnectAsync();
+        if (restore)
+        {
+            // Give an existing owner a deterministic path before any new identity is issued.
+            Title = "Orange Remote · 恢复授权";
+            Heading.Text = "恢复这台电脑的授权";
+            Instructions.Text = "请选择这台电脑原来的 .device.json 文件。恢复后可以继续使用原手机授权。";
+            ConnectionProgress.Visibility = Visibility.Collapsed;
+            ImportError.Text = "此窗口不会自动申请新身份。若要新建，请关闭窗口后正常打开 Orange Remote。";
+            RecoveryOptions.IsExpanded = true;
+            ImportButton.Style = (Style)FindResource("ButtonPrimary");
+            Loaded += (_, _) => ImportButton.Focus();
+        }
+        else Loaded += async (_, _) => await ConnectAsync();
+        if (ClientConfig.IsIsolatedProfile) Title += "（测试）";
         Closed += (_, _) => _lifetime.Cancel();
     }
 
@@ -35,7 +49,11 @@ public partial class EnrollmentWindow : Window
         try
         {
             await DeviceEnrollmentClient.EnrollAsync(ClientConfig.Load(), _lifetime.Token);
-            if (!_lifetime.IsCancellationRequested) DialogResult = true;
+            if (!_lifetime.IsCancellationRequested)
+            {
+                EnrolledAutomatically = true;
+                DialogResult = true;
+            }
         }
         catch (OperationCanceledException)
         {

@@ -42,6 +42,7 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "创建桌面快捷方式"; GroupDescription: "快捷方式："
+Name: "restore"; Description: "安装后从已有授权文件恢复（仅限原电脑）"; GroupDescription: "已有授权文件？新电脑无需勾选。"; Flags: unchecked checkedonce
 
 [Files]
 Source: "{#PublishDir}\Nmrc.Desktop.exe"; DestDir: "{app}"; Flags: ignoreversion
@@ -51,7 +52,8 @@ Name: "{autoprograms}\Orange Remote"; Filename: "{app}\Nmrc.Desktop.exe"
 Name: "{autodesktop}\Orange Remote"; Filename: "{app}\Nmrc.Desktop.exe"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\Nmrc.Desktop.exe"; Description: "打开 Orange Remote"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Nmrc.Desktop.exe"; Description: "打开 Orange Remote"; Tasks: not restore; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Nmrc.Desktop.exe"; Parameters: "--restore"; Description: "打开 Orange Remote 恢复已有授权"; Tasks: restore; Flags: nowait postinstall skipifsilent
 
 [UninstallDelete]
 Type: files; Name: "{app}\Nmrc.Desktop.exe.previous-*"

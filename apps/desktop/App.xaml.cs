@@ -32,7 +32,8 @@ public partial class App : WpfApplication
         base.OnStartup(e);
 
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
-        if (e.Args.Length == 2 && e.Args[0] == "--profile")
+        bool restore = e.Args is ["--restore"] or ["--profile", _, "--restore"];
+        if (e.Args is ["--profile", _] or ["--profile", _, "--restore"])
             ClientConfig.ProfileDirectory = System.IO.Path.GetFullPath(e.Args[1]);
         if (e.Args.Length == 2 && e.Args[0] == "--apply-update")
         {
@@ -59,15 +60,17 @@ public partial class App : WpfApplication
             return;
         }
 
-        bool firstConnection = false;
+        bool showPairing = false;
         try
         {
             _config = ClientConfig.Load();
-            firstConnection = !_config.IsRegistered;
-            if (!_config.IsRegistered && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("NMRC_REGISTRATION_TOKEN")))
+            if (!_config.IsRegistered && (restore || string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("NMRC_REGISTRATION_TOKEN"))))
             {
-                if (new EnrollmentWindow().ShowDialog() != true) { Shutdown(); return; }
+                var enrollment = new EnrollmentWindow(restore);
+                if (enrollment.ShowDialog() != true) { Shutdown(); return; }
                 _config = ClientConfig.Load();
+                if (!_config.IsRegistered) throw new InvalidOperationException("未能读取刚保存的电脑授权，请检查配置目录后重试。");
+                showPairing = enrollment.EnrolledAutomatically;
             }
             var adapter = new SmtcPlayerAdapter(_config.PreferredPlayerId);
             _service = new AppService(_config, adapter, ClientConfig.ProfileDirectory);
@@ -86,7 +89,7 @@ public partial class App : WpfApplication
             return;
         }
 
-        var window = new MainWindow(_config, _service, firstConnection);
+        var window = new MainWindow(_config, _service, showPairing);
         _tray = new TrayIcon(window, _service, ExitAsync);
         if (_config.RecoveryNotice is not null) _tray.ShowNotification("配置恢复", _config.RecoveryNotice);
 

@@ -140,6 +140,7 @@ public sealed class ClientConfig
             imported.AutoStart = current.AutoStart;
             imported.PreferredPlayerId = current.PreferredPlayerId;
             imported.Save();
+            imported.ClearPendingEnrollment();
             return imported;
         }
     }
@@ -168,6 +169,8 @@ public sealed class ClientConfig
             }
             Validate();
             var server = new Uri(ServerUrl);
+            if (IsIsolatedProfile && (server.Host == new Uri(PublicServerUrl).Host || server.Host == "orange-remote-staging.orangestar.asia"))
+                throw new InvalidDataException("测试配置需要指定独立测试服务，不能在正式服务上自动登记。");
             if (ServerUrl != PublicServerUrl && !(IsIsolatedProfile && (server.Scheme == "wss" || server.IsLoopback)))
                 throw new InvalidDataException("自动连接仅用于正式服务；其他服务请使用明确的测试配置。");
             string path = Path.Combine(storage, "enrollment.pending.json");
@@ -208,9 +211,15 @@ public sealed class ClientConfig
                 try { Save(); }
                 catch { DeviceId = null; DeviceToken = null; throw; }
             }
-            try { File.Delete(Path.Combine(_storageDirectory ?? ConfigDirectory, "enrollment.pending.json")); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* Active config and backup already safely persisted. */ }
+            ClearPendingEnrollment();
         }
+    }
+
+    private void ClearPendingEnrollment()
+    {
+        // Only after saving the active identity and its backup, including explicit file recovery.
+        try { File.Delete(Path.Combine(_storageDirectory ?? ConfigDirectory, "enrollment.pending.json")); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* The active config takes precedence. */ }
     }
 
     private void Validate()
