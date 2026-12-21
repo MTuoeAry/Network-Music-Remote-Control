@@ -3,6 +3,8 @@ using System.IO;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 
 namespace Nmrc.Desktop;
 
@@ -147,6 +149,68 @@ public sealed class ClientConfig
         if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) || uri.Scheme is not ("ws" or "wss")
             || string.IsNullOrWhiteSpace(uri.Host) || !string.IsNullOrEmpty(uri.UserInfo) || !string.IsNullOrEmpty(uri.Fragment))
             throw new InvalidDataException("服务器地址应为有效的 ws:// 或 wss:// 地址，且不能包含用户名、密码或片段。");
+    }
+
+    /// <summary>Persist a fresh identity BEFORE its first network request; retries reuse it.</summary>
+    public DeviceEnrollmentIdentity PrepareAutomaticEnrollment()
+    {
+        lock (StorageLock)
+        {
+            string storage = _storageDirectory ?? ConfigDirectory;
+            var saved = Load(storage);
+            if (saved.IsRegistered)
+            {
+                // Also handles a successful backup write followed by a failed primary write.
+                ServerUrl = saved.ServerUrl; DeviceName = saved.DeviceName;
+                AutoStart = saved.AutoStart; PreferredPlayerId = saved.PreferredPlayerId;
+                DeviceId = saved.DeviceId; DeviceToken = saved.DeviceToken;
+                return new DeviceEnrollmentIdentity { ServerUrl = saved.ServerUrl, DeviceId = saved.DeviceId!, DeviceToken = saved.DeviceToken! };
+            }
+            Validate();
+            var server = new Uri(ServerUrl);
+            if (ServerUrl != PublicServerUrl && !(IsIsolatedProfile && (server.Scheme == "wss" || server.IsLoopback)))
+                throw new InvalidDataException("自动连接仅用于正式服务；其他服务请使用明确的测试配置。");
+            string path = Path.Combine(storage, "enrollment.pending.json");
+            if (File.Exists(path))
+            {
+                if (new FileInfo(path).Length > 16 * 1024) throw new InvalidDataException("首次连接记录无法读取，请保留文件并联系维护者。");
+                DeviceEnrollmentIdentity? pending;
+                try { pending = JsonSerializer.Deserialize<DeviceEnrollmentIdentity>(File.ReadAllText(path)); }
+                catch (JsonException) { throw new InvalidDataException("首次连接记录无法读取，请保留文件并联系维护者。"); }
+                if (pending is null || pending.ServerUrl != ServerUrl
+                    || pending.DeviceId is null || !Regex.IsMatch(pending.DeviceId, "^dev_[a-f0-9]{32}$")
+                    || pending.DeviceToken is null || !Regex.IsMatch(pending.DeviceToken, "^[A-Za-z0-9_-]{43}$"))
+                    throw new InvalidDataException("首次连接记录与当前服务不一致，请保留文件并联系维护者。");
+                return pending;
+            }
+            var identity = new DeviceEnrollmentIdentity
+            {
+                ServerUrl = ServerUrl,
+                DeviceId = "dev_" + Guid.NewGuid().ToString("N"),
+                DeviceToken = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)).TrimEnd('=').Replace('+', '-').Replace('/', '_'),
+            };
+            AtomicWrite(path, JsonSerializer.Serialize(identity, JsonOptions));
+            return identity;
+        }
+    }
+
+    /// <summary>Called only after the server confirms the pending identity.</summary>
+    public void CompleteAutomaticEnrollment(DeviceEnrollmentIdentity identity)
+    {
+        lock (StorageLock)
+        {
+            var pending = PrepareAutomaticEnrollment();
+            if (pending.ServerUrl != identity.ServerUrl || pending.DeviceId != identity.DeviceId || pending.DeviceToken != identity.DeviceToken)
+                throw new InvalidDataException("首次连接身份发生变化，已停止保存，原配置保持不变。");
+            if (!IsRegistered)
+            {
+                DeviceId = identity.DeviceId; DeviceToken = identity.DeviceToken;
+                try { Save(); }
+                catch { DeviceId = null; DeviceToken = null; throw; }
+            }
+            try { File.Delete(Path.Combine(_storageDirectory ?? ConfigDirectory, "enrollment.pending.json")); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* Active config and backup already safely persisted. */ }
+        }
     }
 
     private void Validate()

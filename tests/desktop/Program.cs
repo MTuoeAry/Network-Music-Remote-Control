@@ -3,6 +3,12 @@ using Nmrc.Desktop.Net;
 using Nmrc.Desktop.Updates;
 using QRCoder;
 
+if (args.Length == 3 && args[0] == "--automatic-enrollment")
+{
+    await AutomaticEnrollmentChecks.ConnectActualAsync(args[1], args[2]);
+    return;
+}
+
 if (args.Length == 3 && args[0] == "--enrollment-file")
 {
     Nmrc.Desktop.ClientConfig.ImportEnrollment(args[1], args[2]);
@@ -84,6 +90,7 @@ try
     await ArtworkChecks.RunAsync(directory);
     ConfigChecks.Run(directory);
     EnrollmentChecks.Run(directory);
+    await AutomaticEnrollmentChecks.RunAsync(directory);
     BindingManagementChecks.Run();
     await UpdateUsabilityChecks.RunAsync();
     await File.WriteAllBytesAsync(target, original);

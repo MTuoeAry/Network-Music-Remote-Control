@@ -57,13 +57,16 @@ public partial class MainWindow : Window
     private bool _bindingsBusy;
     private DateTimeOffset? _bindingsReceivedAt;
     private bool _bindingsCurrent;
+    private readonly bool _showPairingOnStart;
+    private bool _firstPairingRequested;
 
-    public MainWindow(ClientConfig config, AppService service)
+    public MainWindow(ClientConfig config, AppService service, bool showPairingOnStart = false)
     {
         InitializeComponent();
 
         _config = config;
         _service = service;
+        _showPairingOnStart = showPairingOnStart;
         _runningServerUrl = config.ServerUrl;
         _updater = new ClientUpdater(config, updateRoot: ClientConfig.IsIsolatedProfile ? Path.Combine(ClientConfig.ProfileDirectory!, "updates") : null);
         if (ClientConfig.IsIsolatedProfile)
@@ -110,6 +113,8 @@ public partial class MainWindow : Window
         RefreshPlayerChoices();
         _loadingSettings = false;
         _bindingRefreshTimer.Start();
+        if (_showPairingOnStart) NavDevices.IsChecked = true;
+        BeginFirstPairing();
     }
 
     private void OnLicensesClick(object sender, RoutedEventArgs e) => new UI.LicenseWindow { Owner = this }.ShowDialog();
@@ -256,7 +261,14 @@ public partial class MainWindow : Window
     }
 
     private void OnConnectionChanged(object? sender, ConnectionState state)
-        => Dispatcher.Invoke(() => ApplyConnection(state));
+        => Dispatcher.Invoke(() => { ApplyConnection(state); if (IsLoaded) BeginFirstPairing(); });
+
+    private void BeginFirstPairing()
+    {
+        if (!_showPairingOnStart || _firstPairingRequested || _service.ConnectionState != ConnectionState.Connected) return;
+        _firstPairingRequested = true;
+        OnGenerateQrClick(this, new RoutedEventArgs());
+    }
 
     private void ApplyConnection(ConnectionState state)
     {

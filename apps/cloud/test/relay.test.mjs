@@ -93,14 +93,14 @@ async function harness(t, options = {}) {
     },
   });
   assert.equal(imported.status, 200, await imported.text());
-  async function socket(desktop = false, cookieToken = mobileToken) {
+  async function socket(desktop = false, cookieToken = mobileToken, identity = { deviceId: 'pc', deviceToken: token }) {
     const response = await mf.dispatchFetch(origin + '/ws', {
       headers: {
         Upgrade: 'websocket',
         'Sec-WebSocket-Protocol': 'nmrc.v1',
         Origin: origin,
         ...(desktop
-          ? { Authorization: 'Bearer ' + token, 'X-Nmrc-Device-Id': 'pc' }
+          ? { Authorization: 'Bearer ' + identity.deviceToken, 'X-Nmrc-Device-Id': identity.deviceId }
           : { Cookie: '__Host-orange_session=' + cookieToken }),
       },
     });
@@ -149,8 +149,8 @@ async function harness(t, options = {}) {
         ? {
             type: 'desktop.hello',
             protocolVersion: 1,
-            deviceId: 'pc',
-            deviceToken: token,
+            deviceId: identity.deviceId,
+            deviceToken: identity.deviceToken,
             clientVersion: '0.4.0',
             deviceName: '测试电脑',
           }
@@ -161,6 +161,125 @@ async function harness(t, options = {}) {
   }
   return { mf, api, socket, token, mobileToken, revokedToken };
 }
+
+const freshIdentity = () => ({ deviceId: 'dev_' + randomUUID().replaceAll('-', ''), deviceToken: secret() });
+const enrollmentHeaders = (identity, ip = '192.0.2.10') => ({
+  Authorization: 'Bearer ' + identity.deviceToken, 'X-Nmrc-Device-Id': identity.deviceId,
+  'CF-Connecting-IP': ip,
+});
+const enroll = (h, identity, ip) => h.api('/api/device/register', {
+  method: 'POST', data: { deviceName: '新安装电脑' }, headers: enrollmentHeaders(identity, ip),
+});
+const enrollingHarness = (t) => harness(t, { bindings: { SELF_ENROLLMENT_ENABLED: 'true' } });
+
+test('self-enrollment is closed by default and rejects cross-origin, malformed and oversized requests', async (t) => {
+  const closed = await harness(t);
+  assert.equal((await enroll(closed, freshIdentity())).status, 404);
+  const h = await enrollingHarness(t);
+  const identity = freshIdentity();
+  assert.equal((await h.api('/api/device/register', { method: 'POST', data: { deviceName: 'x' } })).status, 400);
+  assert.equal((await h.api('/api/device/register', { method: 'POST', data: { deviceName: 'x' },
+    headers: { ...enrollmentHeaders(identity), Origin: 'https://untrusted.test' } })).status, 403);
+  assert.equal((await h.api('/api/device/register', { method: 'POST', data: { deviceName: 'x' },
+    headers: { ...enrollmentHeaders(identity), 'Content-Type': 'text/plain' } })).status, 415);
+  assert.equal((await h.api('/api/device/register', { method: 'POST', data: { deviceName: 'x'.repeat(2048) },
+    headers: enrollmentHeaders(identity) })).status, 413);
+  const exported = await (await h.api('/api/admin/export', { adminAuth: true })).json();
+  assert.equal(exported.devices.length, 1);
+});
+
+test('native enrollment stores only a hash, requires no admin and preserves existing devices and phones', async (t) => {
+  const h = await enrollingHarness(t);
+  const identity = freshIdentity();
+  const response = await h.mf.dispatchFetch(origin + '/api/device/register', { method: 'POST',
+    headers: { ...enrollmentHeaders(identity), 'Content-Type': 'application/json' },
+    body: JSON.stringify({ deviceName: '新安装电脑' }) });
+  assert.equal(response.status, 201);
+  const raw = await response.text();
+  assert.equal(JSON.parse(raw).deviceId, identity.deviceId);
+  assert.ok(!raw.includes(identity.deviceToken));
+  const exported = await (await h.api('/api/admin/export', { adminAuth: true })).json();
+  assert.equal(exported.devices.length, 2);
+  assert.equal(exported.devices.find(d => d.id === identity.deviceId).token_hash, hash(identity.deviceToken));
+  assert.equal(exported.devices.find(d => d.id === 'pc').token_hash, hash(h.token));
+  assert.equal(exported.bindings.length, 2);
+  assert.equal((await h.api('/api/session', { cookie: '__Host-orange_session=' + h.mobileToken })).status, 200);
+  assert.ok(!JSON.stringify(exported).includes(identity.deviceToken));
+});
+
+test('concurrent retries reuse one identity, cannot change its secret and cannot reuse a different device secret', async (t) => {
+  const h = await enrollingHarness(t);
+  const identity = freshIdentity();
+  const responses = await Promise.all(Array.from({ length: 6 }, () => enroll(h, identity)));
+  assert.equal(responses.filter(r => r.status === 201).length, 1);
+  assert.equal(responses.filter(r => r.status === 200).length, 5);
+  assert.equal((await enroll(h, { ...identity, deviceToken: secret() })).status, 409);
+  assert.equal((await enroll(h, { ...freshIdentity(), deviceToken: identity.deviceToken })).status, 409);
+  const exported = await (await h.api('/api/admin/export', { adminAuth: true })).json();
+  assert.equal(exported.devices.length, 2);
+});
+
+test('new enrollments are rate limited per network, while a successful identity can safely retry', async (t) => {
+  const h = await enrollingHarness(t);
+  const first = freshIdentity();
+  assert.equal((await enroll(h, first)).status, 201);
+  for (let i = 0; i < 2; i++) assert.equal((await enroll(h, freshIdentity())).status, 201);
+  const limited = await enroll(h, freshIdentity());
+  assert.equal(limited.status, 429);
+  assert.equal(limited.headers.get('Retry-After'), '1200');
+  assert.equal((await enroll(h, first)).status, 200);
+  assert.equal((await enroll(h, freshIdentity(), '192.0.2.20')).status, 201);
+});
+
+test('daily issuance is bounded across networks without denying retries of already issued identities', async (t) => {
+  const h = await enrollingHarness(t);
+  const first = freshIdentity();
+  assert.equal((await enroll(h, first)).status, 201);
+  for (let i = 1; i < 10; i++) assert.equal((await enroll(h, freshIdentity(), `192.0.2.${20 + i}`)).status, 201);
+  const denied = await enroll(h, freshIdentity(), '198.51.100.1');
+  assert.equal(denied.status, 429);
+  assert.equal((await denied.json()).error, 'ENROLLMENT_DAILY_LIMIT');
+  assert.equal((await enroll(h, first)).status, 200);
+});
+
+test('registration capacity includes revocation tombstones and cannot resurrect a revoked computer', async (t) => {
+  const h = await enrollingHarness(t);
+  const identity = freshIdentity();
+  assert.equal((await enroll(h, identity)).status, 201);
+  assert.equal((await h.api('/api/admin/device/revoke', { method: 'POST', adminAuth: true, data: { deviceId: identity.deviceId } })).status, 200);
+  assert.equal((await enroll(h, identity)).status, 403);
+  const devices = Array.from({ length: 98 }, (_, i) => ({
+    id: `capacity_${i}`, name: '历史电脑', token_hash: hash(secret()), created_at: 1, revoked_at: 2,
+  }));
+  assert.equal((await h.api('/api/admin/import', { method: 'POST', adminAuth: true, data: { format: 1, devices, bindings: [] } })).status, 200);
+  const denied = await enroll(h, freshIdentity(), '198.51.100.9');
+  assert.equal(denied.status, 503);
+  assert.equal((await denied.json()).error, 'ENROLLMENT_CAPACITY');
+});
+
+test('an automatically enrolled computer still requires desktop approval and is isolated from the old phone', async (t) => {
+  const h = await enrollingHarness(t);
+  const identity = freshIdentity();
+  assert.equal((await enroll(h, identity)).status, 201);
+  const pc = await h.socket(true, undefined, identity);
+  assert.ok(pc.hello.epoch > 0);
+  pc.send({ type: 'desktop.pair.request' });
+  const offer = await pc.take('pair.offer');
+  const begin = await h.api('/api/pair', { method: 'POST', data: { pairingCode: offer.pairingCode, clientName: '新手机' } });
+  assert.equal(begin.status, 202);
+  const provisional = begin.headers.get('Set-Cookie').split(';')[0];
+  const pending = await pc.take('pair.pending');
+  assert.equal((await (await h.api('/api/pair/status', { cookie: provisional })).json()).status, 'pending');
+  pc.send({ type: 'desktop.pair.confirm', requestId: pending.requestId, approve: true });
+  await pc.take('bindings.list');
+  const approved = await h.api('/api/pair/status', { cookie: provisional });
+  assert.equal((await approved.json()).status, 'approved');
+  const sessionCookie = approved.headers.get('Set-Cookie').split(';')[0];
+  const session = await (await h.api('/api/session', { cookie: sessionCookie })).json();
+  assert.equal(session.deviceId, identity.deviceId);
+  const oldSession = await (await h.api('/api/session', { cookie: '__Host-orange_session=' + h.mobileToken })).json();
+  assert.equal(oldSession.deviceId, 'pc');
+});
 
 test('cloud page remains accessible without a desktop, mobile sees offline; API never falls back to HTML', async (t) => {
   const h = await harness(t);

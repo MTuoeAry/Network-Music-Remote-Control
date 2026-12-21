@@ -1,4 +1,4 @@
-Orange Remote 0.4.4 — Licenses and third-party notices
+Orange Remote 0.4.5 — Licenses and third-party notices
 
 The project code is MIT licensed. Dependencies retain their own terms.
 These notices are embedded in this executable and remain available after in-app updates.

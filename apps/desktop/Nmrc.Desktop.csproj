@@ -14,7 +14,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>Nmrc.Desktop</RootNamespace>
     <AssemblyName>Nmrc.Desktop</AssemblyName>
-    <Version>0.4.4</Version>
+    <Version>0.4.5</Version>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
     <Copyright>Copyright (c) 2026 MTuoeAry</Copyright>
     <ApplicationIcon>Assets/OrangeRemote.ico</ApplicationIcon>

@@ -36,6 +36,7 @@ import {
   HttpError,
 } from './security';
 import type { Env } from './index';
+import { enrollDevice } from './enrollment';
 
 interface Attachment {
   role: 'desktop' | 'mobile';
@@ -120,6 +121,8 @@ export class RelayHub extends DurableObject<Env> {
     const url = new URL(req.url);
     try {
       if (url.pathname.startsWith('/api/admin/')) return await this.admin(req, url.pathname);
+      if (url.pathname === '/api/device/register')
+        return await enrollDevice(req, this.store, this.ctx.storage, this.env.SELF_ENROLLMENT_ENABLED === 'true');
       if (url.pathname === '/api/internal/device-auth')
         return json({ ok: !!this.device(req) }, this.device(req) ? 200 : 401);
       if (url.pathname === '/ws') return this.upgrade(req);

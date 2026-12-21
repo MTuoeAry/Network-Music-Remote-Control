@@ -58,6 +58,7 @@ artifacts/
 *.p12
 secrets/
 *.device.json
+enrollment.pending.json
 .dev.vars
 .dev.vars.*
 .wrangler/

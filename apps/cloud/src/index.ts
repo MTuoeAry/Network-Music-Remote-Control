@@ -11,6 +11,7 @@ export interface Env {
   LEGACY_EXCHANGE_UNTIL?: string;
   MAINTENANCE_ENABLED?: string;
   MAINTENANCE_TOKEN?: string;
+  SELF_ENROLLMENT_ENABLED?: string;
   RELEASE_REPOSITORY?: string;
   RELEASE_TAG?: string;
   RELEASE_ID?: string;
@@ -36,6 +37,9 @@ export default {
         if (url.pathname === '/api/health')
           return json({ ok: true, time: Date.now(), publicBaseUrl: origin, cloudVersion: 1 });
         if (url.pathname.startsWith('/api/internal/'))
+          throw new HttpError(404, 'NOT_FOUND', '接口不存在');
+        // Enforce the current switch here even if a hibernating DO has older vars.
+        if (url.pathname === '/api/device/register' && env.SELF_ENROLLMENT_ENABLED !== 'true')
           throw new HttpError(404, 'NOT_FOUND', '接口不存在');
         // Deferred DO updates can retain an older env while sockets are active.
         // Enforce the current kill switch before contacting that instance.

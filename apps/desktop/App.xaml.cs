@@ -59,9 +59,11 @@ public partial class App : WpfApplication
             return;
         }
 
+        bool firstConnection = false;
         try
         {
             _config = ClientConfig.Load();
+            firstConnection = !_config.IsRegistered;
             if (!_config.IsRegistered && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("NMRC_REGISTRATION_TOKEN")))
             {
                 if (new EnrollmentWindow().ShowDialog() != true) { Shutdown(); return; }
@@ -84,7 +86,7 @@ public partial class App : WpfApplication
             return;
         }
 
-        var window = new MainWindow(_config, _service);
+        var window = new MainWindow(_config, _service, firstConnection);
         _tray = new TrayIcon(window, _service, ExitAsync);
         if (_config.RecoveryNotice is not null) _tray.ShowNotification("配置恢复", _config.RecoveryNotice);
 
