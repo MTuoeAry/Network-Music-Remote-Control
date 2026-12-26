@@ -151,7 +151,9 @@ try {
  const previous=await checkCoverSync('previous');assert.equal(previous.phoneCover,initial.phoneCover);
  await page.click('[data-phone-play]');await page.waitForFunction(()=>document.querySelector('[data-win-status]').textContent.includes('暂停'));
  assert.equal(await page.$eval('[data-phone-play]',n=>n.getAttribute('aria-label')),'播放');
+ assert.equal(await page.$eval('.sound-field svg',n=>getComputedStyle(n).animationPlayState),'paused');
  await page.click('[data-phone-play]');await page.waitForFunction(()=>document.querySelector('[data-phone-play]').getAttribute('aria-label')==='暂停');
+ assert.equal(await page.$eval('.sound-field svg',n=>getComputedStyle(n).animationPlayState),'running');
  assert.ok(await page.$eval('[data-win-status]',n=>n.textContent.includes('播放')));
  await page.click('[data-phone-mute]');await page.waitForFunction(()=>document.querySelector('[data-win-vol-text]').textContent==='已静音');
  assert.equal(await page.$eval('[data-phone-mute]',n=>n.getAttribute('aria-label')),'取消静音');
@@ -159,6 +161,15 @@ try {
  await page.waitForFunction(()=>/^30\s*%?$/.test(document.querySelector('[data-win-vol-text]').textContent.trim()));
  assert.equal(await page.$eval('[data-phone-volume]',n=>n.value),'30');
  await audit('interactive playback and volume');
+ await page.click('.sleep-preview');
+ await page.waitForFunction(()=>document.querySelector('.sleep-time').textContent!=='15:00');
+ await page.click('.sleep-preview');
+ assert.equal(await page.$eval('.sleep-time',n=>n.textContent),'15:00');
+ await page.click('.sleep-preview');
+ await page.waitForSelector('.sleep-preview.finished',{timeout:8000});
+ assert.equal(await page.$eval('.sleep-time',n=>n.textContent),'00:00');
+ assert.equal(await page.$eval('[data-phone-play]',n=>n.getAttribute('aria-label')),'播放');
+ assert.equal(await page.$eval('[data-win-status]',n=>n.textContent),'已暂停');
  await visit('/',390,844);await page.click('#menuBtn');
  assert.equal(await page.$eval('#mobileDrawer',n=>n.hidden),false);
  await audit('expanded mobile navigation');
@@ -229,6 +240,7 @@ try {
  assert.equal(await page.$eval('#mobileDrawer',n=>n.hidden),true);
  await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);await visit('/');
  assert.equal(await page.$eval('html',n=>getComputedStyle(n).scrollBehavior),'auto');
+ assert.equal(await page.$eval('.sound-field svg',n=>getComputedStyle(n).animationName),'none');
  // Disable document JS before navigation: blocking external requests alone
  // does not cover the inline modules emitted by this static build.
  await page.setJavaScriptEnabled(false);
@@ -238,6 +250,7 @@ try {
  await checkHomeStructure();
  assert.equal(await page.$$eval('[data-stage] button, [data-stage] input',controls=>controls.every(c=>c.disabled)),true);
  assert.equal(await page.$eval('.demo-static',n=>n.getBoundingClientRect().height>0),true);
+ assert.equal(await page.$eval('.sleep-preview',n=>n.hidden),true);
  const staticTitle=await page.$eval('[data-phone-title]',n=>n.textContent);
  await page.click('[data-phone-next]');await pause(250);
  assert.equal(await page.$eval('[data-phone-title]',n=>n.textContent),staticTitle,'disabled document scripts must leave the demo static');

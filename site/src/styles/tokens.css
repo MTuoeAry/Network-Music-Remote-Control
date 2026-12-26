@@ -159,12 +159,6 @@
   --home-heading: clamp(30px, 3.3vw, 50px);
   --home-action: clamp(16px, 1.46vw, 23px);
   --home-caption: clamp(15px, 1.34vw, 21px);
-  /* 三个场景共用天空，避开在海平线高度突然截断渐变。 */
-  --home-sky: linear-gradient(to bottom, var(--home-paper) 14%, #ffebda 33%,
-    #ffdfc5e0 40%, #ffbe9180 50%, #ffac7138 56%, #ffa6670e 62%, transparent 68%);
-  --home-evening: #c5cef4bb;
-  --home-morning: #e1efc7b8;
-  --home-fade: linear-gradient(transparent 75%, #09111675 90%, var(--home-night) 100%);
   --home-photo-shadow: 0 2px 12px #0009;
 
   /* 相对于双端演示区宽度缩放，文字和交互区域保留最小尺寸。 */

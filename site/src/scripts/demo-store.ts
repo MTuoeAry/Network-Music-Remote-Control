@@ -1,8 +1,7 @@
 /**
  * 演示状态的唯一来源。
  *
- * 当前首页只呈现播放、切歌、系统音量与静音；计时/视图 API 仅保留旧组件兼容，
- * 不在首页加载相应控件或启动计时。所有状态只存在于页面内存中，
+ * 首页定时预览使用加速时钟。所有状态只存在于页面内存中，
  * 不发起网络请求，不连接真实设备。
  */
 
@@ -59,11 +58,14 @@ const stopTicker = () => {
   ticker = undefined;
 };
 
-const startTicker = () => {
+const startTicker = (speed = 1) => {
   stopTicker();
+  let last = performance.now();
   ticker = window.setInterval(() => {
-    if (state.timerRemaining <= 0) return;
-    state.timerRemaining -= 1;
+    const elapsed = Math.floor((performance.now() - last) * speed / 1000);
+    if (!elapsed) return;
+    last += elapsed * 1000 / speed;
+    state.timerRemaining -= elapsed;
     if (state.timerRemaining <= 0) {
       state.timerRemaining = 0;
       state.timerMinutes = 0;
@@ -74,7 +76,7 @@ const startTicker = () => {
       return;
     }
     emit('timer');
-  }, 1000);
+  }, speed === 1 ? 1000 : 100);
 };
 
 export function subscribe(listener: Listener): () => void {
@@ -114,12 +116,13 @@ export const actions = {
     emit('mute');
   },
 
-  setTimer(minutes: number) {
+  setTimer(minutes: number, speed = 1) {
+    if (!Number.isFinite(speed) || speed <= 0) return false;
     if (!Number.isInteger(minutes) || minutes < 1 || minutes > MAX_TIMER_MINUTES) return false;
     state.timerMinutes = minutes;
     state.timerRemaining = minutes * 60;
     state.message = `演示：已设定 ${minutes} 分钟后暂停。`;
-    startTicker();
+    startTicker(speed);
     emit('timer');
     return true;
   },

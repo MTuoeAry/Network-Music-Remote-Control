@@ -1,4 +1,4 @@
-/* 海岸首屏。标题、导航和按钮始终在浅色天空上。 */
+/* 首页布局。首屏场景配色及交互动效见 motion.css。 */
 .homepage {
   background: var(--home-paper);
   color: var(--home-ink);
@@ -9,7 +9,6 @@
 }
 
 .homepage .site-header {
-  background: var(--home-paper);
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
@@ -107,7 +106,6 @@
 .hero-landscape::after {
   content: '';
   z-index: 2;
-  background: var(--home-sky), var(--home-fade);
 }
 
 /* 切歌时只给天空着色，导航与首屏之间不留色带。 */
@@ -115,15 +113,6 @@
   content: '';
   z-index: 3;
   mask-image: linear-gradient(transparent, black 34%, transparent 64%);
-  transition: background-color var(--dur-slow) var(--ease-standard);
-}
-
-.hero-landscape:has([data-scene="evening"][data-active="true"])::before {
-  background-color: var(--home-evening);
-}
-
-.hero-landscape:has([data-scene="woodland"][data-active="true"])::before {
-  background-color: var(--home-morning);
 }
 
 @media (prefers-reduced-motion: reduce) {

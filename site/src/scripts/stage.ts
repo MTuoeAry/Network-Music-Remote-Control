@@ -19,6 +19,7 @@ if (root) {
   };
   let feedbackTimer: number | undefined;
   subscribe((state, event) => {
+    if (event === 'timer') return;
     const track = demoTracks[state.trackIndex];
     for (const side of ['phone', 'win']) {
       text(`[data-${side}-title]`, track.title);
@@ -27,6 +28,7 @@ if (root) {
       if (image && image.getAttribute('src') !== track.cover) image.src = track.cover;
     }
     if (event === 'track') {
+      root.classList.toggle('alternate');
       scenes?.forEach(scene => {
         scene.dataset.active = String(scene.dataset.scene === track.scene);
       });
