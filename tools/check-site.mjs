@@ -169,6 +169,9 @@ try {
  await page.waitForFunction(()=>/^30\s*%?$/.test(document.querySelector('[data-win-vol-text]').textContent.trim()));
  assert.equal(await page.$eval('[data-phone-volume]',n=>n.value),'30');
  await audit('interactive playback and volume');
+ // 模拟浏览器给 SVG 改色，复核 125% 缩放下文字没有被进度图层遮住。
+ await page.setViewport({width:1521,height:703,deviceScaleFactor:1.25});
+ const recolor=await page.addStyleTag({content:'.sleep-preview svg {background-color:#181a1b !important}'});
  // 滚动至表盘，确认可交互位置与唱片转场的落点一致。
  await page.$eval('.night',n=>n.scrollIntoView({block:'center',behavior:'instant'}));
  await page.waitForFunction(()=>{
@@ -177,6 +180,15 @@ try {
     return getComputedStyle(document.querySelector('.platter')).opacity==='0' &&
       dial.contains(document.elementFromPoint(x+width/2,y+height/2));
  },{timeout:3000});
+ const checkTimerText=async()=>{
+   const visible=await page.$$eval('.sleep-time, .sleep-action',labels=>labels.map(label=>{
+     const {x,y,width,height}=label.getBoundingClientRect();
+     return label.contains(document.elementFromPoint(x+width/2,y+height/2));
+   }));
+   assert.deepEqual(visible,[true,true],'timer text must be in front of the progress ring');
+ };
+ await checkTimerText();
+ await page.screenshot({path:resolve(output,'dial-recolor.png')});
  await page.click('.sleep-preview');
  await page.waitForFunction(()=>document.querySelector('.sleep-time').textContent!=='15:00');
  await page.click('.sleep-preview');
@@ -184,6 +196,8 @@ try {
  await page.click('.sleep-preview');
  await page.waitForSelector('.sleep-preview.finished',{timeout:8000});
  assert.equal(await page.$eval('.sleep-time',n=>n.textContent),'00:00');
+ await checkTimerText();
+ await recolor.evaluate(style=>style.remove());
  assert.equal(await page.$eval('[data-phone-play]',n=>n.getAttribute('aria-label')),'播放');
  assert.equal(await page.$eval('[data-win-status]',n=>n.textContent),'已暂停');
  await visit('/',390,844);await page.click('#menuBtn');
