@@ -193,6 +193,22 @@ try {
  assert.ok(await page.evaluate(()=>document.querySelector('.spectrum').getBoundingClientRect().top >=
    document.querySelector('#siteHeader').getBoundingClientRect().bottom),'spectrum clears navigation at 125%');
  await page.screenshot({path:resolve(output,'hero-recolor.png')});
+ // 唱片越过定时区边缘的中间帧。临时允许命中装饰层，验证实际绘制顺序。
+ const probeDisc=await page.addStyleTag({content:'.vinyl {pointer-events:auto !important}'});
+ for (const y of [300,350,300]) {
+   await page.evaluate(top=>window.scrollTo({top,behavior:'instant'}),y);
+   await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+   const result=await page.evaluate(()=>{
+     const disc=document.querySelector('.vinyl');
+     const rect=disc.getBoundingClientRect();
+     const edge=document.querySelector('.night').getBoundingClientRect().top;
+     const x=rect.left+rect.width/2;
+     return [-8,8,40].map(dy=>disc.contains(document.elementFromPoint(x,edge+dy)));
+   });
+   assert.deepEqual(result,[true,true,true],`vinyl crosses the opaque section edge at scrollY=${y}`);
+ }
+ await page.screenshot({path:resolve(output,'record-crossing.png')});
+ await probeDisc.evaluate(style=>style.remove());
  // 滚动至表盘，确认可交互位置与唱片转场的落点一致。
  await page.$eval('.night',n=>n.scrollIntoView({block:'center',behavior:'instant'}));
  await page.waitForFunction(()=>{

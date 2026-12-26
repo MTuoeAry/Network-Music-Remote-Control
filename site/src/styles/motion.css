@@ -168,6 +168,10 @@
   .dial:has(.finished)::after { opacity: 0; animation-play-state: paused; }
 }
 @media (min-width: 901px) and (prefers-reduced-motion: no-preference) {
+  /* 唱片跨过两个区块时，定时区的底色必须在唱片后，表盘在唱片前。
+     .night 只提供定位基准，不创建独立层叠上下文。 */
+  .showcase { z-index: 1; }
+  .dial { z-index: 2; }
   .dial:not(:has(:focus-visible)) {
     opacity: var(--merge, 1);
     transform: var(--approach, none);
