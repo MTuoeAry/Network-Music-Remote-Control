@@ -226,7 +226,8 @@ test('new enrollments are rate limited per network, while a successful identity 
   for (let i = 0; i < 2; i++) assert.equal((await enroll(h, freshIdentity())).status, 201);
   const limited = await enroll(h, freshIdentity());
   assert.equal(limited.status, 429);
-  assert.equal(limited.headers.get('Retry-After'), '1200');
+  const retrySeconds = Number(limited.headers.get('Retry-After'));
+  assert.ok(Number.isInteger(retrySeconds) && retrySeconds > 0 && retrySeconds <= 1200);
   assert.equal((await enroll(h, first)).status, 200);
   assert.equal((await enroll(h, freshIdentity(), '192.0.2.20')).status, 201);
 });

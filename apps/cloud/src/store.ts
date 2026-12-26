@@ -97,6 +97,11 @@ export class CloudStore {
   }
   // Persistent buckets prevent hibernation/restarts from resetting pairing and command limits.
   allow(key: string, rate: number, burst: number, now = Date.now()): boolean {
+    return this.takeOrRetryAfter(key, rate, burst, now) === 0;
+  }
+  // Zero consumes one token. A refusal reports the remaining whole seconds
+  // without resetting partial credit when someone retries early.
+  takeOrRetryAfter(key: string, rate: number, burst: number, now = Date.now()): number {
     const old = this.first<{ tokens: number; updated_at: number }>(
       'SELECT tokens,updated_at FROM buckets WHERE key=?',
       key,
@@ -105,13 +110,14 @@ export class CloudStore {
       burst,
       (old?.tokens ?? burst) + (Math.max(0, now - (old?.updated_at ?? now)) * rate) / 1000,
     );
+    if (tokens < 1) return Math.ceil((1 - tokens) / rate);
     this.sql.exec(
       'INSERT INTO buckets VALUES(?,?,?) ON CONFLICT(key) DO UPDATE SET tokens=excluded.tokens,updated_at=excluded.updated_at',
       key,
-      Math.max(0, tokens - 1),
+      tokens - 1,
       now,
     );
-    return tokens >= 1;
+    return 0;
   }
   revoke(id: string, deviceId: string, now: number): void {
     this.sql.exec(

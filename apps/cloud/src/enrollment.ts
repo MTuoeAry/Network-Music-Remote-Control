@@ -48,9 +48,10 @@ export async function enrollDevice(
     // Cloudflare supplies this header at the edge. Do not use forwarded-for or a
     // client-selected bucket. Store a hash, not the visitor's raw address.
     const ipKey = 'enroll:ip:' + hashToken(req.headers.get('CF-Connecting-IP') ?? 'local');
-    if (!store.allow(ipKey, 3 / 3600, 3, now))
+    const retryAfter = store.takeOrRetryAfter(ipKey, 3 / 3600, 3, now);
+    if (retryAfter > 0)
       return json({ error: 'RATE_LIMITED', message: '此网络首次连接过于频繁，请稍后重试' }, 429,
-        { 'Retry-After': '1200' });
+        { 'Retry-After': String(retryAfter) });
     store.sql.exec('INSERT INTO devices(id,name,token_hash,created_at) VALUES(?,?,?,?)',
       id, name, tokenHash, now);
     store.sql.exec("INSERT INTO meta VALUES('enroll:day',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
