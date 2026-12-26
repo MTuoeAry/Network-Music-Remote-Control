@@ -52,22 +52,141 @@
 }
 .sleep-action { font-size: 13px; color: var(--home-accent); }
 
+
+.spectrum {
+  position: absolute;
+  inset: -18%;
+  width: 136%;
+  max-width: none;
+  color: var(--light);
+  transition: color .65s;
+}
+.showcase {
+  --light: #99e7d1;
+  --side: 1;
+}
+.showcase:has([data-scene="evening"][data-active="true"]) { --light: #efc092; }
+.showcase:has([data-scene="woodland"][data-active="true"]) { --light: #badb8d; }
+.showcase[data-direction="-1"] { --side: -1; }
+.showcase figcaption { position: relative; }
+.dial { isolation: isolate; }
 @media (prefers-reduced-motion: no-preference) {
-  .home-intro, .showcase, .arrived { animation: rise .7s cubic-bezier(.2,.75,.2,1) backwards; }
-  .showcase, .arrived:nth-child(2) { animation-delay: .1s; }
-  .arrived:nth-child(3) { animation-delay: .2s; }
-  .vinyl { translate: 0 calc(8% * var(--travel, 0)); }
-  .is-interactive .record-label { animation: play-record 20s linear infinite; }
+  .homepage { --lift: cubic-bezier(.18,.76,.21,1); }
+  .home-intro .section-label, .home-lead, .home-actions, .home-access, .showcase figcaption {
+    animation: lift-copy .8s var(--lift) backwards;
+  }
+  .home-intro h1 span { animation: reveal-line .85s var(--lift) backwards; }
+  .home-intro h1 span + span { animation-delay: .14s; }
+  .home-lead { animation-delay: .26s; }
+  .home-actions, .home-access { animation-delay: .28s; }
+  .showcase figcaption { animation-delay: .4s; opacity: var(--hint, 1); }
+  .record-slot { animation: drop-record 1.25s var(--lift) backwards; }
+  .demo-phone { animation: place-phone .88s var(--lift) backwards; }
+  .demo-desktop { animation: rise .9s .24s var(--lift) backwards; }
+  .demo-phone-screen { position: relative; overflow: hidden; }
+  .demo-phone-screen::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    background: linear-gradient(112deg, transparent 28%, #ffffff24 43%, transparent 54%);
+    animation: glint 1.5s .3s backwards;
+    translate: 105%;
+  }
+  .platter::before, .platter::after {
+    content: '';
+    position: absolute;
+    border-radius: 50%;
+    inset: -28%;
+    color: var(--light);
+    background: radial-gradient(circle closest-side, transparent 35%, currentColor 58%, transparent);
+    opacity: 0;
+    transition: color .65s, opacity .5s;
+  }
+  .platter::before { translate: var(--depth, 0) 0; transition: translate .45s ease-out, color .6s, opacity .45s; }
+  .is-interactive:not(.is-paused) .platter::before {
+    opacity: calc(.08 + .28 * var(--energy));
+    animation: breathe 2.6s ease-in-out infinite alternate;
+  }
+  .platter::after {
+    inset: -2%;
+    background: transparent;
+    border: 2px solid;
+    box-shadow: inset 0 0 36px currentColor;
+  }
+  .is-interactive .record-label { animation: play-record 12s linear infinite; }
+  .is-interactive .vinyl::before { animation: play-record 6s linear infinite; }
+  .is-interactive .vinyl::after {
+    background: repeating-conic-gradient(from -30deg, transparent 0deg, #ccfff621 18deg, transparent 28deg 180deg);
+    transform: rotate(var(--tilt, 0deg));
+    transition: transform .65s ease-out;
+  }
   .is-interactive .demo-bars i { animation: meter .6s ease-in-out infinite alternate; }
   .is-interactive .demo-bars i:nth-child(2) { animation-delay: -.4s; }
   .is-interactive .demo-bars i:last-child { animation-delay: -.8s; }
-  .offscreen .record-label, .is-paused .record-label, .offscreen .demo-bars i,
-  .is-paused .demo-bars i, .is-muted .demo-bars i { animation-play-state: paused; }
-  .showcase.is-interactive :is(.demo-desktop-cover, .demo-phone-cover) { animation: cover-in .52s ease-out; }
-  .showcase.alternate :is(.demo-desktop-cover, .demo-phone-cover) { animation-name: cover-again; }
+  .offscreen .record-label, .is-paused .record-label,
+  .offscreen .vinyl::before, .is-paused .vinyl::before, .offscreen .is-interactive .platter::before,
+  .offscreen .demo-bars i, .is-paused .demo-bars i, .is-muted .demo-bars i { animation-play-state: paused; }
+
+  /* 每次切歌重播整组动画；上一首与下一首沿相反方向换片。 */
+  .showcase[data-direction] .platter::after { animation: echo .95s ease-out; }
+  .showcase[data-direction].alternate .platter::after { animation-name: echo-next; }
+  .showcase[data-direction] .vinyl { animation: switch-disc .88s var(--lift); }
+  .showcase[data-direction].alternate .vinyl { animation-name: switch-next; }
+  .showcase[data-direction] :is(.demo-phone-cover, .demo-desktop-cover, .demo-phone-track, .demo-desktop-meta h2) {
+    animation: slide-cover .62s var(--lift);
+  }
+  .showcase[data-direction].alternate :is(.demo-phone-cover, .demo-desktop-cover, .demo-phone-track, .demo-desktop-meta h2) {
+    animation-name: slide-next;
+  }
+  .night-copy.arrived, .home-feature-grid .arrived, .home-setup-head.arrived, .home-step.arrived {
+    animation: rise .9s var(--lift) backwards;
+  }
+  .home-feature-grid .arrived:nth-child(2), .home-step.arrived:nth-child(2) { animation-delay: .17s; }
+  .home-feature-grid .arrived:nth-child(3), .home-step.arrived:nth-child(3) { animation-delay: .34s; }
+  .home-step.arrived::after { transform-origin: top; animation: draw-step 1s ease-out backwards; }
+  .home-step.arrived:nth-child(2)::after { animation-delay: .28s; }
+  .dial.arrived::before { animation: set-dial 1.35s var(--lift); }
+  .dial::after {
+    content: '';
+    position: absolute;
+    inset: -8%;
+    pointer-events: none;
+    border-radius: 50%;
+    background: conic-gradient(transparent 70%, #a6dfc966 99%, #d6fff9 100%);
+    mask-image: radial-gradient(circle closest-side, transparent 69%, black 86%, transparent 87%);
+    animation: play-record 9s linear infinite;
+  }
+  .dial:has(.finished)::after { opacity: 0; animation-play-state: paused; }
 }
-@keyframes rise { from { opacity: 0; translate: 0 16px; } }
+@media (min-width: 901px) and (prefers-reduced-motion: no-preference) {
+  .dial:not(:has(:focus-visible)) {
+    opacity: var(--merge, 1);
+    transform: var(--approach, none);
+  }
+  .dial.in-transit:not(:has(:focus-visible)) { pointer-events: none; }
+  .night { position: relative; border-top: none; }
+}
+@media (max-width: 900px) and (prefers-reduced-motion: no-preference) {
+  .home-intro h1 span { display: inline-block; }
+  .dial.arrived { animation: drop-record 1s var(--lift) backwards; }
+}
+@keyframes lift-copy { from { clip-path: inset(0 0 98%); translate: 0 32px; } to { clip-path: inset(-15%); } }
+@keyframes rise { from { opacity: 0; translate: 0 54px; } }
+@keyframes reveal-line { from { clip-path: inset(0 0 100%); transform: translateY(58%); } to { clip-path: inset(-10%); } }
 @keyframes play-record { to { transform: rotate(1turn); } }
 @keyframes meter { from { transform: scaleY(.23); } to { transform: scaleY(1); } }
-@keyframes cover-in { from { opacity: .45; scale: .94; } }
-@keyframes cover-again { from { opacity: .45; scale: .94; } }
+@keyframes place-phone {
+  from { opacity: 0; transform: perspective(950px) translate3d(36%,10%,-150px) rotateY(-54deg) rotateZ(9deg); }
+}
+@keyframes drop-record { from { opacity: 0; transform: translateX(28%) scale(.5) rotate(-115deg); } }
+@keyframes glint { from { translate: -105%; } to { translate: 105%; } }
+@keyframes breathe { from { scale: .9; } to { scale: 1.08; } }
+@keyframes echo { from { opacity: .78; scale: .88; } to { opacity: 0; scale: 1.44; } }
+@keyframes echo-next { from { opacity: .78; scale: .88; } to { opacity: 0; scale: 1.44; } }
+@keyframes switch-disc { 30% { transform: translateX(calc(-10% * var(--side))) rotate(calc(62deg * var(--side))) scale(.87); } }
+@keyframes switch-next { 30% { transform: translateX(calc(-10% * var(--side))) rotate(calc(62deg * var(--side))) scale(.87); } }
+@keyframes slide-cover { from { opacity: 0; transform: translateX(calc(46% * var(--side))) scale(.78); } }
+@keyframes slide-next { from { opacity: 0; transform: translateX(calc(46% * var(--side))) scale(.78); } }
+@keyframes set-dial { from { transform: rotate(-166deg) scale(1.35); } }
+@keyframes draw-step { from { transform: scaleY(0); } }

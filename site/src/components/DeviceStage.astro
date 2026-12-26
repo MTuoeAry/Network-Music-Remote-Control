@@ -5,12 +5,19 @@ const first = demoTracks[0];
 ---
 <figure class="showcase" data-stage aria-label="手机与电脑联动演示，不连接真实设备">
   <div class="showcase-devices">
-    <div class="vinyl" aria-hidden="true">
-      <div class="record-label">
-        {demoTracks.map((track, index) => (
-          <img class="hero-scene" data-scene={track.scene} data-active={String(index === 0)}
-            src={track.cover} alt="" fetchpriority={index === 0 ? 'high' : 'low'} />
-        ))}
+    <div class="record-slot" aria-hidden="true">
+      <div class="platter">
+        <svg class="spectrum" viewBox="-340 -340 680 680" fill="none">
+          <path stroke="currentColor" stroke-width="2.5" stroke-linecap="round" />
+        </svg>
+        <div class="vinyl">
+          <div class="record-label">
+            {demoTracks.map((track, index) => (
+              <img class="hero-scene" data-scene={track.scene} data-active={String(index === 0)}
+                src={track.cover} alt="" fetchpriority={index === 0 ? 'high' : 'low'} />
+            ))}
+          </div>
+        </div>
       </div>
     </div>
     <div class="demo-desktop" role="group" aria-label="电脑端演示">

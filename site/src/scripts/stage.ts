@@ -17,6 +17,7 @@ if (root) {
     const node = find<HTMLElement>(selector);
     if (node) node.hidden = value;
   };
+  let previous = 0;
   let feedbackTimer: number | undefined;
   subscribe((state, event) => {
     if (event === 'timer') return;
@@ -29,6 +30,8 @@ if (root) {
     }
     if (event === 'track') {
       root.classList.toggle('alternate');
+      root.dataset.direction = state.trackIndex === (previous + 1) % demoTracks.length ? '1' : '-1';
+      previous = state.trackIndex;
       scenes?.forEach(scene => {
         scene.dataset.active = String(scene.dataset.scene === track.scene);
       });

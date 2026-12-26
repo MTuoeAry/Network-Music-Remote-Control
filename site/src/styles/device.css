@@ -20,14 +20,20 @@
   pointer-events: none;
 }
 
-/* 沟纹和高光留在原位，唱片标签随播放转动。 */
-.vinyl {
+.record-slot {
   position: absolute;
   left: 0;
   top: 0;
   width: 79%;
   aspect-ratio: 1;
+  pointer-events: none;
+}
+.platter, .vinyl {
+  position: absolute;
+  inset: 0;
   border-radius: 50%;
+}
+.vinyl {
   background: repeating-radial-gradient(circle closest-side, #0007 0 .5px, #fff1 1px, transparent 1.8px 3px),
     radial-gradient(circle closest-side, #121315 37%, transparent 38% 53%, #0008 53.5%, transparent 54% 69%, #0009 69.5%, transparent 70% 84%, #000a 84.5%, transparent 85% 96%, #101113 97%),
     repeating-conic-gradient(from -28deg, #101113, #26272a 26deg, #111214 48deg, #18191b 76deg,

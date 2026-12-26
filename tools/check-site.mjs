@@ -145,6 +145,13 @@ try {
  }
  await visit('/');
  const initial=await checkCoverSync('initial');
+ const wave=await page.$eval('.spectrum path',n=>n.getAttribute('d'));
+ assert.ok(wave && wave.split('M').length>100,'spectrum is drawn around the record');
+ await page.waitForFunction(first=>document.querySelector('.spectrum path').getAttribute('d')!==first,{},wave);
+ await page.evaluate(()=>window.scrollTo(0,document.querySelector('.home-hero').offsetHeight*.42));
+ await page.waitForFunction(()=>document.querySelector('.platter').getBoundingClientRect().top >
+   document.querySelector('.record-slot').getBoundingClientRect().top + 40);
+ await page.evaluate(()=>window.scrollTo(0,0));
  await page.click('[data-phone-next]');await page.waitForFunction(old=>document.querySelector('[data-phone-title]').textContent!==old,{},initial.phoneTitle);
  const next=await checkCoverSync('next');assert.notEqual(next.phoneCover,initial.phoneCover,'changing track changes both covers');
  await page.click('[data-phone-prev]');await page.waitForFunction(old=>document.querySelector('[data-phone-title]').textContent===old,{},initial.phoneTitle);
@@ -152,6 +159,7 @@ try {
  await page.click('[data-phone-play]');await page.waitForFunction(()=>document.querySelector('[data-win-status]').textContent.includes('暂停'));
  assert.equal(await page.$eval('[data-phone-play]',n=>n.getAttribute('aria-label')),'播放');
  assert.equal(await page.$eval('.record-label',n=>getComputedStyle(n).animationPlayState),'paused');
+ assert.equal(await page.$eval('.spectrum path',n=>n.hasAttribute('d')),false);
  await page.click('[data-phone-play]');await page.waitForFunction(()=>document.querySelector('[data-phone-play]').getAttribute('aria-label')==='暂停');
  assert.equal(await page.$eval('.record-label',n=>getComputedStyle(n).animationPlayState),'running');
  assert.ok(await page.$eval('[data-win-status]',n=>n.textContent.includes('播放')));
@@ -161,6 +169,14 @@ try {
  await page.waitForFunction(()=>/^30\s*%?$/.test(document.querySelector('[data-win-vol-text]').textContent.trim()));
  assert.equal(await page.$eval('[data-phone-volume]',n=>n.value),'30');
  await audit('interactive playback and volume');
+ // 滚动至表盘，确认可交互位置与唱片转场的落点一致。
+ await page.$eval('.night',n=>n.scrollIntoView({block:'center',behavior:'instant'}));
+ await page.waitForFunction(()=>{
+    const dial=document.querySelector('.sleep-preview');
+    const {x,y,width,height}=dial.getBoundingClientRect();
+    return getComputedStyle(document.querySelector('.platter')).opacity==='0' &&
+      dial.contains(document.elementFromPoint(x+width/2,y+height/2));
+ },{timeout:3000});
  await page.click('.sleep-preview');
  await page.waitForFunction(()=>document.querySelector('.sleep-time').textContent!=='15:00');
  await page.click('.sleep-preview');
@@ -241,6 +257,8 @@ try {
  await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);await visit('/');
  assert.equal(await page.$eval('html',n=>getComputedStyle(n).scrollBehavior),'auto');
  assert.equal(await page.$eval('.record-label',n=>getComputedStyle(n).animationName),'none');
+ assert.equal(await page.$eval('.spectrum path',n=>n.hasAttribute('d')),false);
+ assert.equal(await page.$eval('.platter',n=>getComputedStyle(n).transform),'none');
  await page.click('.nav-links a[href="/#workflow"]');
  await page.waitForFunction(()=>location.hash==='#workflow' &&
    document.querySelector('#setup-title').getBoundingClientRect().bottom < innerHeight);
