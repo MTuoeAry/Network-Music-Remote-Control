@@ -17,6 +17,7 @@ interface Props {
   /** 是否在首屏使用透明导航（首页） */
   transparentHeader?: boolean;
   home?: boolean;
+  noindex?: boolean;
 }
 
 const {
@@ -25,10 +26,12 @@ const {
   current = '',
   transparentHeader = false,
   home = false,
+  noindex = false,
 } = Astro.props;
 
 const pageTitle = title === site.name ? title : `${title} · ${site.name}`;
-const canonical = Astro.site ? new URL(Astro.url.pathname, Astro.site).href : undefined;
+const canonicalPath = Astro.url.pathname.replace(/\/+$/, '') || '/';
+const canonical = Astro.site && !noindex ? new URL(canonicalPath, Astro.site).href : undefined;
 ---
 
 <!doctype html>
@@ -39,7 +42,7 @@ const canonical = Astro.site ? new URL(Astro.url.pathname, Astro.site).href : un
     <title>{pageTitle}</title>
     <meta name="description" content={description} />
     {canonical && <link rel="canonical" href={canonical} />}
-    {!canonical && <meta name="robots" content="noindex, follow" />}
+    {(!canonical || noindex) && <meta name="robots" content="noindex, follow" />}
     <meta name="theme-color" content="#F5F3EC" />
     <meta name="format-detection" content="telephone=no" />
 

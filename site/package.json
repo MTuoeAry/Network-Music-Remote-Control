@@ -7,9 +7,12 @@
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
+    "build:production": "node scripts/build-production.mjs",
     "preview": "astro preview",
     "check": "astro check",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "deploy:check": "npm run build:production && node ../node_modules/wrangler/bin/wrangler.js deploy --config wrangler.production.jsonc --dry-run",
+    "deploy:production": "npm run build:production && node ../node_modules/wrangler/bin/wrangler.js deploy --config wrangler.production.jsonc"
   },
   "dependencies": {
     "astro": "^7.5.0"

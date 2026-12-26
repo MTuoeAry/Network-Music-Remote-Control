@@ -27,6 +27,20 @@ export interface ReleaseEntry {
 
 export const releases: ReleaseEntry[] = [
   {
+    version: '0.4.5',
+    date: '2026-12-26',
+    channel: 'stable',
+    title: '新电脑安装后即可扫码',
+    groups: [{
+      name: '首次连接与恢复',
+      items: [
+        { text: '新电脑首次联网自动登记并显示二维码。用手机扫码，在电脑上确认即可绑定。' },
+        { text: '连接中断后可以继续上次的登记，提前重试不会延长等待时间。' },
+        { text: '已有电脑保留原身份和手机授权。需要恢复时，可以在安装时选择原授权文件。' },
+      ],
+    }],
+  },
+  {
     version: '0.4.4',
     date: '2026-12-14',
     channel: 'stable',

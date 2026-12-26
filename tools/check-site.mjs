@@ -6,7 +6,8 @@ import puppeteer from 'puppeteer-core';
 
 const base = new URL(process.argv[2] ?? 'http://127.0.0.1:4321');
 assert.ok(['127.0.0.1','localhost','[::1]'].includes(base.hostname), 'Use the isolated local website preview');
-const output = resolve(process.argv[3] ?? 'doc/evidence/homepage-20261212');
+const output = resolve(process.argv[3] ?? '.temp/site-check');
+const expectedSiteOrigin = process.env.SITE_URL ? new URL(process.env.SITE_URL).origin : null;
 const axePath = resolve(process.env.SITE_AXE_PATH ?? '.temp/site-audit/node_modules/axe-core/axe.min.js');
 await access(axePath); // Optional dev tool installed outside the website's dependency tree.
 await mkdir(output,{recursive:true});
@@ -112,8 +113,13 @@ try {
   await audit(`${path}@${width}`);
   await layout(`${path}@${width}`);
   assert.equal(await page.$$eval('h1',nodes=>nodes.length),1);
-  assert.equal(await page.$('link[rel=canonical]'),null,'unconfirmed website domain must not emit a canonical');
-  assert.equal(await page.$eval('meta[name=robots]',n=>n.content),'noindex, follow');
+  if (expectedSiteOrigin) {
+    assert.equal(await page.$eval('link[rel=canonical]',n=>n.href),new URL(path,expectedSiteOrigin).href);
+    assert.equal(await page.$('meta[name=robots][content*="noindex"]'),null);
+  } else {
+    assert.equal(await page.$('link[rel=canonical]'),null,'unconfirmed website domain must not emit a canonical');
+    assert.equal(await page.$eval('meta[name=robots]',n=>n.content),'noindex, follow');
+  }
   const broken=await page.evaluate(async()=>{
     const links=[...document.querySelectorAll('a[href]')].map(a=>new URL(a.href)).filter(u=>u.origin===location.origin);
     const broken=[];

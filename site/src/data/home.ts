@@ -6,7 +6,7 @@ export const homeFeatures = [
   { icon: 'moon', title: '睡前设定，到点暂停', body: '计时交给电脑，手机熄屏也没关系。' },
 ] as const;
 export const homeSteps = [
-  { title: '下载安装', body: '获取 Windows 客户端，首次导入电脑授权。' },
+  { title: '下载安装', body: '安装 Windows 客户端，首次联网自动显示二维码。' },
   { title: '扫码绑定', body: '手机扫描电脑二维码，在电脑上确认。' },
   { title: '开始控制', body: '打开喜欢的音乐，剩下的交给手机。' },
 ] as const;

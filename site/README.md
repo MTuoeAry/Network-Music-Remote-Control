@@ -50,7 +50,7 @@ site/
 - 音量调节的是 **Windows 系统主音量**，文案必须写明；
 - 播放器兼容性只声明在网易云音乐上实测过；
 - 下载页直接链接本仓库的版本化 GitHub Release 安装包；版本、大小和校验值集中在 `src/data/download.ts`，发布新版本时一起核对更新。
-- 公开下载不替代新电脑的独立设备授权；云端登记、手机配对和客户端内置更新继续使用原来的鉴权机制。
+- 0.4.5 起新电脑首次联网自动登记，手机扫码后仍须电脑确认。原授权文件仅供恢复使用。
 
 ## 常用命令
 
@@ -76,16 +76,17 @@ node tools/shot-site.mjs http://127.0.0.1:4321 .temp/site-shots /
 
 ## 部署
 
-**域名尚未确定，当前没有部署官网。** `music.orangestar.asia` 和历史 staging 别名均属于手机 PWA，不能覆盖。
+正式官网为 `https://orangestar.asia`，静态资源由独立 Worker `orange-remote-site` 托管。`music.orangestar.asia` 和历史 staging 别名均属于手机 PWA，不能覆盖。
 
-构建时通过环境变量设置独立官网域名（目前仅支持域名根路径）：
+在 `site/` 下使用以下命令。前两条仅构建和检查，最后一条仅在获准发布官网时执行。
 
 ```powershell
-$env:SITE_URL = 'https://www.example.com' # 替换为所有者确认的官网域名
-npm run build
+npm run check
+npm run deploy:check
+npm run deploy:production
 ```
 
-未设置时为本地预览构建：不生成 canonical / `og:url`，并输出 `noindex, follow`。
+普通 `npm run build` 未设置 `SITE_URL` 时为本地预览构建，不生成 canonical / `og:url`，并输出 `noindex, follow`。
 设置后五个页面生成各自的正式链接；配置为现有 PWA 域名会直接拒绝构建。
 此设置只决定静态元信息，不会执行部署、修改 DNS 或访问手机服务。
 
