@@ -1,41 +1,65 @@
 ---
-/** A distilled, local-only demo, rather than a literal client screenshot. */
 import Icon from './Icon.astro';
 import { demoInitialVolume, demoTracks } from '../data/demo';
+import { site } from '../data/site';
 const first = demoTracks[0];
 ---
-<figure class="showcase" data-stage aria-label="手机与电脑联动演示">
+<figure class="showcase" data-stage aria-label="手机与电脑联动演示，不连接真实设备">
   <div class="showcase-devices">
     <div class="demo-desktop" role="group" aria-label="电脑端演示">
-      <div class="demo-window-bar"><span><img src="/brand/logo.svg" width="19" height="19" alt="" />Orange Remote</span><div class="demo-window-marks" aria-hidden="true"><i></i><i></i><i></i></div></div>
+      <div class="demo-window-bar">
+        <span><img src="/brand/logo.svg" width="24" height="24" alt="" />{site.name}</span>
+        <span class="demo-window-marks" aria-hidden="true"><i></i><i></i><Icon name="close" size={20} /></span>
+      </div>
       <div class="demo-desktop-body">
-        <div class="demo-desktop-track">
-          <img class="demo-desktop-cover" src={first.cover} alt="演示专辑封面" data-win-cover width="640" height="640" />
-          <div class="demo-desktop-meta"><p class="demo-player">网易云音乐</p><h2 data-win-title>{first.title}</h2><p data-win-artist>{first.artist}</p><span class="demo-playback"><i aria-hidden="true"></i><span data-win-status>正在播放</span></span></div>
+        <img class="demo-desktop-cover" src={first.cover} alt="" data-win-cover width="640" height="640" />
+        <div class="demo-desktop-meta">
+          <p class="demo-playback">
+            <span class="demo-bars" aria-hidden="true"><i></i><i></i><i></i></span>
+            <span data-win-status>正在播放</span>
+          </p>
+          <h2 data-win-title>{first.title}</h2>
+          <p data-win-artist>{first.artist}</p>
+          <div class="demo-desktop-volume">
+            <Icon name="speaker" size={24} /><span class="sr-only">Windows 系统音量</span>
+            <span class="demo-volume-track" aria-hidden="true"><i data-win-vol style={`width:${demoInitialVolume}%`}></i></span>
+            <span data-win-vol-text>{demoInitialVolume}%</span>
+          </div>
         </div>
-        <div class="demo-desktop-volume"><span>系统音量</span><span class="demo-volume-track" aria-hidden="true"><i data-win-vol style={`width:${demoInitialVolume}%`}></i></span><span data-win-vol-text>{demoInitialVolume}%</span></div>
       </div>
     </div>
+
     <div class="demo-phone" role="group" aria-label="可操作的手机遥控演示">
-      <div class="demo-phone-speaker" aria-hidden="true"></div>
       <div class="demo-phone-screen">
-        <div class="demo-phone-heading"><Icon name="monitor" size={13} /><span>我的电脑</span><span class="demo-phone-online" aria-hidden="true"></span></div>
+        <div class="demo-camera" aria-hidden="true"></div>
         <img class="demo-phone-cover" src={first.cover} alt="演示专辑封面" data-phone-cover width="640" height="640" />
-        <div class="demo-phone-track"><h2 data-phone-title>{first.title}</h2><p data-phone-artist>{first.artist}</p></div>
+        <div class="demo-phone-track">
+          <h2 data-phone-title>{first.title}</h2>
+          <p data-phone-artist>{first.artist}</p>
+        </div>
         <div class="demo-transport">
-          <button type="button" data-phone-prev aria-label="上一首"><Icon name="prev" size={19} solid /></button>
-          <button type="button" class="demo-play" data-phone-play aria-label="暂停"><span data-icon-pause><Icon name="pause" size={23} solid /></span><span data-icon-play hidden><Icon name="play" size={23} solid /></span></button>
-          <button type="button" data-phone-next aria-label="下一首"><Icon name="next" size={19} solid /></button>
+          <button type="button" disabled data-phone-prev aria-label="上一首"><Icon name="prev" size={31} solid /></button>
+          <button type="button" disabled class="demo-play" data-phone-play aria-label="暂停">
+            <span data-icon-pause><Icon name="pause" size={30} solid /></span>
+            <span data-icon-play hidden><Icon name="play" size={30} solid /></span>
+          </button>
+          <button type="button" disabled data-phone-next aria-label="下一首"><Icon name="next" size={31} solid /></button>
         </div>
         <div class="demo-phone-volume">
-          <button type="button" data-phone-mute aria-label="静音"><span data-icon-volume><Icon name="volume" size={18} /></span><span data-icon-muted hidden><Icon name="muted" size={18} /></span></button>
-          <input type="range" min="0" max="100" step="1" value={String(demoInitialVolume)} data-phone-volume aria-label="Windows 系统音量（演示）" style={`--fill:${demoInitialVolume}%`} />
-          <span data-phone-vol-text>{demoInitialVolume}</span>
+          <button type="button" disabled data-phone-mute aria-label="静音" aria-pressed="false">
+            <span data-icon-volume><Icon name="speaker" size={21} /></span>
+            <span data-icon-muted hidden><Icon name="muted" size={21} /></span>
+          </button>
+          <input type="range" disabled min="0" max="100" step="1" value={String(demoInitialVolume)} data-phone-volume
+            aria-label="Windows 系统音量（演示）" style={`--fill:${demoInitialVolume}%`} />
         </div>
         <p class="demo-volume-note">Windows 系统音量</p>
       </div>
     </div>
   </div>
-  <figcaption><span class="demo-label">互动演示</span><span>试试手机上的按钮，不连接真实设备。</span></figcaption>
+  <figcaption title="本页使用示例曲目，不连接真实设备">
+    <strong>互动演示</strong><span aria-hidden="true">·</span>
+    <span class="demo-invite">试试在手机上切歌</span><span class="demo-static">静态预览，未连接真实设备</span>
+  </figcaption>
   <span class="sr-only" data-stage-log role="status"></span>
 </figure>

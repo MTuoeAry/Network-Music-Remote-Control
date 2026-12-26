@@ -1,4 +1,5 @@
 ---
+import Icon from './Icon.astro';
 import { nav, site } from '../data/site';
 
 interface Props {
@@ -8,7 +9,7 @@ interface Props {
 }
 
 const { current = '', compact = false } = Astro.props;
-const visibleNav = compact ? nav.filter(item => item.href !== '/download') : nav;
+const visibleNav = compact ? nav.filter(item => item.href !== '/download' && item.href !== '/#features') : nav;
 ---
 
 <header class="site-header" id="siteHeader">
@@ -29,6 +30,13 @@ const visibleNav = compact ? nav.filter(item => item.href !== '/download') : nav
             </li>
           ))
         }
+        {compact && (
+          <li>
+            <a class="home-repository" href={site.repository} target="_blank" rel="noopener" aria-label="在 GitHub 查看源码（新窗口）">
+              <Icon name="github" size={25} solid />
+            </a>
+          </li>
+        )}
       </ul>
     </nav>
 
@@ -79,6 +87,7 @@ const visibleNav = compact ? nav.filter(item => item.href !== '/download') : nav
           </a>
         ))
       }
+      {compact && <a href={site.repository} data-drawer-link target="_blank" rel="noopener">GitHub <Icon name="external" size={16} /></a>}
       <a href="/privacy" data-drawer-link>隐私说明</a>
     </nav>
     <div class="mobile-drawer-actions">

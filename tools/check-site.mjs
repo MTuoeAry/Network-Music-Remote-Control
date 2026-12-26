@@ -114,8 +114,8 @@ try {
   await layout(`${path}@${width}`);
   assert.equal(await page.$$eval('h1',nodes=>nodes.length),1);
   if (expectedSiteOrigin) {
-    assert.equal(await page.$eval('link[rel=canonical]',n=>n.href),new URL(path,expectedSiteOrigin).href);
-    assert.equal(await page.$('meta[name=robots][content*="noindex"]'),null);
+    assert.equal(await page.$eval('link[rel=canonical]',n=>n.href),new URL(path,expectedSiteOrigin).href,'production canonical must match the confirmed website domain');
+    assert.equal(await page.$('meta[name=robots][content*="noindex"]'),null,'production pages must be indexable');
   } else {
     assert.equal(await page.$('link[rel=canonical]'),null,'unconfirmed website domain must not emit a canonical');
     assert.equal(await page.$eval('meta[name=robots]',n=>n.content),'noindex, follow');
@@ -130,7 +130,18 @@ try {
     }return broken;
   });assert.deepEqual(broken,[],'internal links and fragments must exist');
   if(path==='/') {await checkHomeStructure();await checkDemoControls(`controls@${width}`);await captureHome(width);}
-  else if(width===390&&path==='/download') await page.screenshot({path:resolve(output,'download-390.png'),fullPage:true});
+  else if(width===390&&path==='/download') {
+    await page.screenshot({path:resolve(output,'download-390.png'),fullPage:true});
+    // Test both clipboard outcomes without overwriting the user's clipboard.
+    await page.evaluate(()=>{navigator.clipboard.writeText=async()=>{throw new Error('denied')};});
+    await page.click('#copy-page');
+    await page.waitForSelector('#share-link',{visible:true,timeout:3000});
+    await layout('manual copy fallback');
+    await page.evaluate(()=>{navigator.clipboard.writeText=async text=>{window.copied=text};});
+    await page.click('#copy-page');
+    await page.waitForFunction(()=>document.querySelector('#share-link').hidden,{timeout:3000});
+    assert.equal(await page.evaluate(()=>window.copied),new URL('/download',base).href);
+  }
  }
  await visit('/');
  const initial=await checkCoverSync('initial');
@@ -166,6 +177,47 @@ try {
   await checkDemoControls(`controls@${width}`);await captureHome(width);
   if(width===820) await audit('tablet homepage');
  }
+ // The ordinary target checks scroll into view. Here the initial fold itself matters.
+ for (const [width,height] of [[1536,1024],[1280,720],[681,760],[390,844],[360,640],[320,568]]) {
+  await visit('/',width,height);
+  const fold=await page.evaluate(()=>{
+    const rect=selector=>document.querySelector(selector).getBoundingClientRect();
+    const next=rect('[data-phone-next]');
+    return {
+      captionBottom:rect('[data-stage] figcaption').bottom,
+      nextBottom:next.bottom,volumeBottom:rect('[data-phone-volume]').bottom,
+      desktopBottom:rect('[data-win-vol-text]').bottom,phoneTop:rect('.demo-phone').top,
+      phoneLeft:rect('.demo-phone').left,desktopRight:rect('[data-win-vol-text]').right,
+      canSkip:document.elementFromPoint(next.x+next.width/2,next.y+next.height/2)?.closest('[data-phone-next]')!=null,
+    };
+  });
+  assert.ok(fold.canSkip && fold.nextBottom<=height,`next on first screen @${width}x${height}`);
+  assert.ok(fold.desktopBottom<=fold.phoneTop || fold.desktopRight<=fold.phoneLeft,'volume must remain clear of phone');
+  if(width>=901 || width===390) assert.ok(fold.captionBottom<=height,`demo hint above fold @${width}`);
+  layouts.push({label:'first screen',width,height,...fold});
+  await page.screenshot({path:resolve(output,`fold-${width}x${height}.png`)});
+  if(width!==1536 && width!==390) continue;
+  for(const [index,scene] of ['coast','evening','woodland','coast'].entries()) {
+    if(index>0) await page.click('[data-phone-next]');
+    await page.waitForFunction(name=>{
+      const layer=document.querySelector('[data-scene][data-active="true"]');
+      return layer?.dataset.scene===name && layer.complete && layer.naturalWidth>0 &&
+        getComputedStyle(layer).opacity==='1' && layer.currentSrc===document.querySelector('[data-phone-cover]').currentSrc;
+    },{timeout:4000},scene);
+    await checkCoverSync(`${scene}@${width}`);
+    if(scene!=='coast') await page.screenshot({path:resolve(output,`scene-${scene}-${width}.png`)});
+  }
+  // Skip quickly, then step back before the first crossfade finishes.
+  await page.click('[data-phone-next]');await page.click('[data-phone-next]');await page.click('[data-phone-prev]');
+  await page.waitForFunction(()=>[...document.querySelectorAll('[data-scene]')].every(layer=>
+    getComputedStyle(layer).opacity===(layer.dataset.scene==='evening'?'1':'0')),{timeout:4000});
+  await page.click('[data-phone-mute]');
+  assert.equal(await page.$eval('[data-phone-volume]',n=>n.value),'0');
+  await page.click('[data-phone-mute]');
+  assert.equal(await page.$eval('[data-phone-volume]',n=>n.value),'64');
+  await page.focus('[data-phone-volume]');await page.keyboard.press('ArrowRight');
+  assert.equal(await page.$eval('[data-win-vol-text]',n=>n.textContent),'65%');
+ }
  await visit('/',844,390);await page.click('#menuBtn');
  const landscapeMenu=await page.evaluate(()=>({headerBottom:document.querySelector('.header-inner').getBoundingClientRect().bottom,
   drawerTop:document.querySelector('#mobileDrawer').getBoundingClientRect().top,drawerBottom:document.querySelector('#mobileDrawer').getBoundingClientRect().bottom,viewportHeight:innerHeight}));
@@ -184,6 +236,8 @@ try {
  assert.equal(await page.$eval('html',n=>n.classList.contains('js-ready')),false);
  assert.equal(await page.$$eval('.reveal',nodes=>nodes.every(n=>getComputedStyle(n).opacity==='1')),true);
  await checkHomeStructure();
+ assert.equal(await page.$$eval('[data-stage] button, [data-stage] input',controls=>controls.every(c=>c.disabled)),true);
+ assert.equal(await page.$eval('.demo-static',n=>n.getBoundingClientRect().height>0),true);
  const staticTitle=await page.$eval('[data-phone-title]',n=>n.textContent);
  await page.click('[data-phone-next]');await pause(250);
  assert.equal(await page.$eval('[data-phone-title]',n=>n.textContent),staticTitle,'disabled document scripts must leave the demo static');

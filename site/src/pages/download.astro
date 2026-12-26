@@ -9,7 +9,7 @@ import { formatBytes, installer, release } from '../data/download';
     <div class="container download-container">
       <div class="eyebrow">DOWNLOAD</div>
       <h1 class="section-title">下载 Orange Remote</h1>
-      <p class="lead">装在电脑上，用手机轻松控制音乐。</p>
+      <p class="lead">只需在电脑上安装，手机用相机扫码即可。</p>
     </div>
   </section>
 
@@ -30,10 +30,16 @@ import { formatBytes, installer, release } from '../data/download';
         <a class="btn btn-primary btn-lg download-primary" href={release.installerUrl}>
           <Icon name="download" size={20} />下载 Windows 安装包
         </a>
-        <p class="download-hint">自带运行所需组件，无需管理员权限。</p>
+        <p class="download-hint">无需管理员权限 · <a href="/changelog">查看更新内容</a></p>
+        <div class="download-share">
+          <span>正在用手机浏览？把下载页发到电脑。</span>
+          <button type="button" class="btn btn-outline btn-sm" id="copy-page" hidden>复制下载页链接</button>
+          <span id="copy-status" role="status"></span>
+          <a id="share-link" href="/download">orangestar.asia/download</a>
+        </div>
       </div>
 
-      <p class="download-help">新电脑首次联网后自动显示配对二维码。<a href="/guide#install">查看安装指南 <span aria-hidden="true">→</span></a></p>
+      <p class="download-help">新电脑首次联网后自动显示二维码。<a href="/guide#install">安装指南</a> · <a href="/guide#troubleshoot">连接排查</a></p>
       <details class="download-verification">
         <summary>文件校验与安装提示</summary>
         <div class="download-verification-body">
@@ -45,3 +51,23 @@ import { formatBytes, installer, release } from '../data/download';
     </div>
   </section>
 </BaseLayout>
+
+<script>
+  const button = document.querySelector<HTMLButtonElement>('#copy-page')!;
+  const link = document.querySelector<HTMLAnchorElement>('#share-link')!;
+  const status = document.querySelector<HTMLElement>('#copy-status')!;
+  if (navigator.clipboard?.writeText) {
+    button.hidden = false;
+    link.hidden = true;
+    button.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(link.href);
+        status.textContent = '已复制下载页链接';
+        link.hidden = true;
+      } catch {
+        status.textContent = '请手动复制链接';
+        link.hidden = false;
+      }
+    });
+  }
+</script>

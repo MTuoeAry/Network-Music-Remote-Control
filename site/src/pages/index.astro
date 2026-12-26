@@ -3,38 +3,69 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import Icon from '../components/Icon.astro';
 import DeviceStage from '../components/DeviceStage.astro';
 import { site } from '../data/site';
-import { homeFeatures, homeSteps } from '../data/home';
+import { demoTracks } from '../data/demo';
+import { homeFeatures, homeSteps, sleepFeature } from '../data/home';
 import '../styles/home.css';
 ---
 <BaseLayout title={site.name} description={site.description} current="/" home>
   <section class="home-hero" aria-labelledby="hero-title">
-    <div class="container home-hero-grid">
-      <div class="home-intro">
-        <p class="home-kicker">电脑上的音乐，手机里的遥控器</p>
-        <h1 id="hero-title">离开书桌，<br />音乐仍在<span>掌心</span>。</h1>
-        <p class="home-lead">切歌、调音量，手机随手就能做。<br />不必安装手机 App，也不必连同一个 Wi-Fi。</p>
-        <div class="home-actions">
-          <a class="btn btn-primary" href="/download"><Icon name="download" size={18} />下载 Windows 版</a>
-          <a class="btn btn-outline" href={site.remoteUrl} target="_blank" rel="noopener"><Icon name="phone" size={18} />手机遥控器</a>
-        </div>
-        <p class="home-platform">Windows 10 / 11 <span aria-hidden="true">·</span> iPhone Safari / PWA 已实测</p>
-      </div>
-      <DeviceStage />
+    <div class="hero-landscape" aria-hidden="true">
+      {demoTracks.map((track, index) => (
+        <img class="hero-scene" data-scene={track.scene} data-active={String(index === 0)}
+          src={track.cover} alt="" fetchpriority={index === 0 ? 'high' : 'low'} />
+      ))}
     </div>
+    <div class="container home-intro">
+      <h1 id="hero-title">{site.tagline}</h1>
+      <p class="home-lead">用手机控制 Windows 电脑上的音乐。<br />手机免装 App，用流量也能切歌。</p>
+      <div class="home-actions">
+        <a class="btn btn-primary" href="/download"><Icon name="windows" size={23} solid />下载 Windows 版</a>
+        <a class="home-remote" href={site.remoteUrl} target="_blank" rel="noopener">
+          打开手机遥控器 <Icon name="external" size={20} />
+        </a>
+      </div>
+      <p class="home-access">免注册 · 安装后<a href="/guide#pair">扫码配对</a>即可使用</p>
+    </div>
+    <DeviceStage />
   </section>
+
   <section class="home-features" id="features" aria-labelledby="features-title">
     <div class="container">
-      <div class="home-section-head"><p class="home-kicker">少一点折腾，多一点音乐</p><h2 id="features-title">刚刚好，够日常</h2></div>
+      <h2 class="sr-only" id="features-title">日常遥控</h2>
+      <article class="home-feature night">
+        <div class="night-copy">
+          <p class="night-label"><Icon name="moon" size={21} />定时暂停</p>
+          <h3>{sleepFeature.title}</h3>
+          <p>{sleepFeature.body}</p>
+          <a class="home-guide-link" href="/guide#control">了解定时设置 <Icon name="arrow" size={18} /></a>
+        </div>
+        <img src={demoTracks.find(track => track.scene === 'evening')?.cover} alt="" loading="lazy" width="640" height="640" />
+      </article>
       <div class="home-feature-grid">
-        {homeFeatures.map(item => (<article class="home-feature"><Icon name={item.icon} size={25} /><h3>{item.title}</h3><p>{item.body}</p></article>))}
+        {homeFeatures.map(item => (
+          <article class="home-feature">
+            <Icon name={item.icon} size={24} />
+            <h3>{item.title}</h3>
+            <p>{item.body}</p>
+          </article>
+        ))}
       </div>
     </div>
   </section>
+
   <section class="home-setup" id="workflow" aria-labelledby="setup-title">
     <div class="container">
-      <div class="home-setup-head"><h2 id="setup-title">三步，让音乐离你更近。</h2><a class="home-guide-link" href="/guide">查看使用指南 <Icon name="arrow" size={17} /></a></div>
+      <div class="home-setup-head">
+        <h2 id="setup-title">第一次使用</h2>
+        <a class="home-guide-link" href="/guide">查看使用指南 <Icon name="arrow" size={18} /></a>
+      </div>
       <ol class="home-steps">
-        {homeSteps.map((item,index) => (<li class="home-step"><span class="home-step-number">0{index+1}</span><div><h3>{item.title}</h3><p>{item.body}</p></div></li>))}
+        {homeSteps.map((item, index) => (
+          <li class="home-step">
+            <span class="home-step-number" aria-hidden="true">0{index + 1}</span>
+            <div><h3><a class="home-guide-link" href={item.href}>{item.title} <Icon name="arrow" size={16} /></a></h3><p>{item.body}</p></div>
+          </li>
+        ))}
       </ol>
     </div>
   </section>
