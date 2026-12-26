@@ -37,6 +37,34 @@ const validState = {
   seq: 1,
 };
 
+describe('应用独立音量', () => {
+  it('指令仅接受 0–100 的整数，不能夹带其他操作', () => {
+    const cmd = { name: 'setPlayerVolume', commandId: 'app', issuedAt: 1 };
+    for (const volume of [0, 68, 100]) {
+      const result = validateCommand({ ...cmd, volume });
+      assert.ok(result.ok);
+      assert.deepEqual(result.value, { ...cmd, volume });
+    }
+    for (const volume of [undefined, -1, 101, 0.5, '1', null])
+      assert.equal(validateCommand({ ...cmd, volume }).ok, false);
+    for (const extra of [{ minutes: 5 }, { repeatMode: 'one' }, { shuffleEnabled: true }])
+      assert.equal(validateCommand({ ...cmd, volume: 1, ...extra }).ok, false);
+  });
+  it('兼容旧快照，区分系统音量和应用音量，拒绝能力或来源不符的读数', () => {
+    assert.ok(validatePlaybackState(validState).ok);
+    const state = { ...validState, capabilities: { ...validState.capabilities, playerVolume: true },
+      playerVolume: 0, playerMuted: false };
+    const parsed = validatePlaybackState(state);
+    assert.ok(parsed.ok);
+    assert.equal(parsed.value.playerVolume, 0);
+    assert.equal(parsed.value.playerMuted, false);
+    assert.equal(parsed.value.volume, 50);
+    for (const patch of [{ playerVolume: 101 }, { playerVolume: -1 }, { playerVolume: 1.5 },
+      { playerMuted: 1 }, { playerVolume: null }, { player: null }, { capabilities: validState.capabilities }])
+      assert.equal(validatePlaybackState({ ...state, ...patch }).ok, false);
+  });
+});
+
 describe('validateCommand', () => {
   it('延长定时保持白名单和整数时长边界', () => {
     for (const minutes of [1, 10, 180]) {

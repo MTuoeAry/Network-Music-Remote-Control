@@ -30,7 +30,7 @@ export interface PendingCommand {
   commandId: string;
   name: CommandName;
   startedAt: number;
-  /** setVolume 的目标值，用于等待期间保持滑块位置，避免回弹。 */
+  /** 音量指令的目标值，用于等待期间保持滑块位置，避免回弹。 */
   volume?: number;
   minutes?: number;
   /** Timer-only updates may reuse the latest playback snapshot; those cannot confirm a new player command. */
@@ -476,6 +476,8 @@ export class RemoteClient {
     // A background snapshot is not confirmation that this timer command was accepted.
     if (['setSleepTimer', 'extendSleepTimer', 'cancelSleepTimer'].includes(pending.name)) return;
     if (pending.baselineSeq !== undefined && playback && playback.seq <= pending.baselineSeq) return;
+    if (pending.name === 'setPlayerVolume' && playback?.playerVolume != null &&
+        playback.playerVolume !== pending.volume) return;
     if (pending.name === 'setRepeatMode' && playback?.repeatMode !== pending.repeatMode) return;
     if (pending.name === 'setShuffle' && playback?.shuffleEnabled !== pending.shuffleEnabled) return;
     this.clearPending();

@@ -93,6 +93,8 @@ function buildRenderKey(): string {
           track: state.playback.track,
           player: state.playback.player,
           volume: state.playback.volume,
+          playerVolume: state.playback.playerVolume,
+          playerMuted: state.playback.playerMuted,
           muted: state.playback.muted,
           position: state.playback.position,
           capabilities: state.playback.capabilities,
@@ -119,7 +121,7 @@ function render(): void {
     if (!mainView) {
       mainView = createMainView({
         onCommand: (name, params) => client.sendCommand(name, params),
-        onVolume: (value) => client.sendCommand('setVolume', { volume: value }),
+        onVolume: (name, volume) => client.sendCommand(name, { volume }),
         onUnbind: () => client.unbind(),
         serverBase,
         cloud: __CLOUD_RELAY__,

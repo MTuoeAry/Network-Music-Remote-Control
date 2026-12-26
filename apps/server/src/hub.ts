@@ -346,6 +346,8 @@ export class Hub {
       previous.status !== state.status ||
       previous.track?.title !== state.track?.title ||
       previous.volume !== state.volume ||
+      previous.playerVolume !== state.playerVolume ||
+      previous.playerMuted !== state.playerMuted ||
       previous.muted !== state.muted;
 
     if (changed) this.markCommandStateReceived(identity.deviceId);

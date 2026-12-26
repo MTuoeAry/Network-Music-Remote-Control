@@ -155,6 +155,33 @@ try {
   await waitFor(page, () => !document.querySelector('input[type="range"]')?.hasAttribute('data-pending'));
   console.log('PASS: native range drag continues across desktop updates and sends once on release');
 
+  assert.equal(await page.$('.player-volume'), null);
+  const oldPlayer = state.player;
+  const oldCaps = state.capabilities;
+  report({ player: { id: 'cloudmusic', name: '网易云音乐' },
+    capabilities: { ...oldCaps, playerVolume: true }, playerVolume: 68, playerMuted: false });
+  await waitFor(page, () => document.querySelector('.player-volume input')?.value === '68');
+  const beforeApp = commands.length;
+  await page.focus('.player-volume input');
+  await page.keyboard.press('ArrowLeft');
+  await waitForCommand(beforeApp + 1);
+  assert.equal(commands.at(-1).name, 'setPlayerVolume');
+  assert.equal(commands.at(-1).volume, 67);
+  report({ volume: 38 });
+  await waitFor(page, () => document.querySelector('.volume input')?.value === '38');
+  assert.equal(await page.$eval('.player-volume .value', el => el.textContent), '68');
+  assert.equal(await page.$eval('.player-volume input', el => el.hasAttribute('data-pending')), true);
+  report({ playerVolume: 67 });
+  await waitFor(page, () => document.querySelector('.player-volume .value')?.textContent === '67' &&
+    !document.querySelector('.player-volume input').hasAttribute('data-pending'));
+  report({ playerVolume: 0, playerMuted: true });
+  await waitFor(page, () => document.querySelector('.player-volume input')?.value === '0' &&
+    document.querySelector('.player-volume + .volume-note')?.textContent.includes('已静音'));
+  report({ player: oldPlayer, capabilities: oldCaps, playerVolume: null, playerMuted: null });
+  await waitFor(page, () => !document.querySelector('.player-volume'));
+  assert.equal(await page.$eval('.volume input', el => el.value), '38');
+  console.log('PASS: independent player volume needs confirmed state and disappears on source change');
+
   report({ sleepTimerRemainingSec: 60 });
   await waitFor(page, () => document.querySelector('.timer-remain')?.textContent === '1 分钟 后暂停');
   await page.evaluate(() => { window.saved.timer = document.querySelector('.timer-remain'); });

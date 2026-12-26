@@ -2,6 +2,14 @@ using System.Text.Json;
 using Windows.Media.Control;
 using Nmrc.Desktop.Players;
 
+if (args.Contains("--verify-volume")) { await VerifyVolume.RunAsync(args.Contains("--play-sample")); return; }
+if (args.Contains("--mixer"))
+{
+    using var master = new Nmrc.Desktop.Platform.SystemVolume();
+    Console.WriteLine(JsonSerializer.Serialize(new { master = master.GetLevelPercent(), muted = master.GetMute(),
+        sessions = Nmrc.Desktop.Platform.SystemVolume.InspectMixer().Select(c => new { c.CloudMusic, c.Active, c.Level, c.Muted }) }));
+    return;
+}
 if (args.Contains("--verify-pin")) { await VerifyPin.RunAsync(); return; }
 
 // Read only: never change a user's playback mode or position when its current value cannot be restored.

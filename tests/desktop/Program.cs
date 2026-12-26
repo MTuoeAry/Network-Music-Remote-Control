@@ -1,5 +1,7 @@
 using System.Security.Cryptography;
 using Nmrc.Desktop.Net;
+using Nmrc.Desktop.Platform;
+using Nmrc.Desktop.Players;
 using Nmrc.Desktop.Updates;
 using QRCoder;
 
@@ -87,6 +89,21 @@ try
     PlaybackPresentationChecks.Run();
     ClientStatusPresentationChecks.Run();
     ListeningChecks.Run(directory);
+    var app = new SystemVolume.Channel(1, true, false, .68f, false, "app");
+    var other = new SystemVolume.Channel(2, false, true, 1f, false, "other");
+    Require(SystemVolume.SupportsSource("CloudMusic.exe") && !SystemVolume.SupportsSource("notcloudmusic.exe") &&
+        !SystemVolume.SupportsSource(null), "only the exact verified source can select the mixer");
+    Require(SystemVolume.SelectChannel([other, app]) == 1 && app.Percent == 68 &&
+        SystemVolume.SelectChannel([other]) is null &&
+        SystemVolume.SelectChannel([app, app with { Active = true, Key = "second" }]) is null,
+        "no fallback to a different, shared or ambiguous session");
+    await using (var unbound = new SmtcPlayerAdapter("cloudmusic.exe"))
+    {
+        foreach (int? level in new int?[] { null, -1, 101, 50 })
+            Require(!(await unbound.ExecuteAsync(ControlCommand.SetPlayerVolume, level)).Ok,
+                "invalid or unbound player volume must fail");
+    }
+    Console.WriteLine("PASS: player volume requires a unique session and never falls back to system volume");
     await ArtworkChecks.RunAsync(directory);
     ConfigChecks.Run(directory);
     EnrollmentChecks.Run(directory);

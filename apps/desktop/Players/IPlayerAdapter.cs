@@ -11,7 +11,7 @@ namespace Nmrc.Desktop.Players;
 /// </summary>
 /// <remarks>
 /// 字段与 packages/protocol 的 Capabilities 一一对应。
-/// 网易云音乐 3.1.43 实测结果：seek / playMode / playerVolume / album 为 false。
+/// 网易云音乐 3.1.43 实测结果：seek / playMode / album 为 false。
 /// </remarks>
 public sealed record PlayerCapabilities
 {
@@ -27,7 +27,7 @@ public sealed record PlayerCapabilities
     public bool RepeatMode { get; init; }
     public bool Shuffle { get; init; }
 
-    /// <summary>播放器独立音量。实测不支持，仅能控制系统主音量。</summary>
+    /// <summary>可唯一识别 Windows 混音器中的播放器会话。</summary>
     public bool PlayerVolume { get; init; }
 
     public bool Cover { get; init; }
@@ -63,6 +63,8 @@ public sealed record PlaybackSnapshot
     public TrackInfo? Track { get; init; }
     public int Volume { get; init; }
     public bool Muted { get; init; }
+    public int? PlayerVolume { get; init; }
+    public bool? PlayerMuted { get; init; }
 
     /// <summary>播放进度（秒）。仅当能力支持时有意义。</summary>
     public double? Position { get; init; }
@@ -87,6 +89,7 @@ public enum ControlCommand
     Next,
     Previous,
     SetVolume,
+    SetPlayerVolume,
     ToggleMute,
     SetRepeatOff,
     SetRepeatTrack,

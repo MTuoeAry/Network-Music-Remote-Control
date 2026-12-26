@@ -23,7 +23,7 @@ namespace Nmrc.Desktop.Players;
 /// - 暂停 / 下一首 / 上一首 能力标志可用
 /// - 播放进度（IsPlaybackPositionEnabled=false）、播放模式、专辑信息不可用
 /// - 随机 / 循环 / 倍速 均未启用
-/// - 跟随系统时保留原媒体键路径；固定播放器的切歌走指定 SMTC 会话，音量作用于系统主音量
+/// - 跟随系统时保留原媒体键路径；固定播放器的切歌走指定 SMTC 会话。独立音量由 Core Audio 单独验证
 ///
 /// 重要：控制能力以 SMTC 能力标志为准动态上报，而非写死。
 /// 不同播放器或版本能力不同，界面据此降级。
@@ -293,6 +293,7 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
             }
         }
 
+        var app = SystemVolume.AccessPlayer(session.SourceAppUserModelId);
         if (revision != Interlocked.Read(ref _selectionRevision)) return null;
         Capabilities = new PlayerCapabilities
         {
@@ -304,8 +305,7 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
                 || (controls.IsRepeatEnabled && info.AutoRepeatMode.HasValue),
             RepeatMode = controls.IsRepeatEnabled && info.AutoRepeatMode.HasValue,
             Shuffle = controls.IsShuffleEnabled && info.IsShuffleActive.HasValue,
-            // 音量始终作用于系统主音量，播放器独立音量不可控
-            PlayerVolume = false,
+            PlayerVolume = app.HasValue,
             Cover = coverId is not null,
             Metadata = hasMetadata,
             // 专辑能力以实际是否上报为准
@@ -334,6 +334,8 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
                 : null,
             Volume = volume,
             Muted = muted,
+            PlayerVolume = app?.Percent,
+            PlayerMuted = app?.Muted,
             Position = position,
             Duration = duration,
             RepeatMode = info.AutoRepeatMode switch
@@ -467,6 +469,15 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
                 case ControlCommand.Previous:
                     MediaKeys.Previous();
                     break;
+                case ControlCommand.SetPlayerVolume:
+                    if (volume is not (>= 0 and <= 100)) return (false, "应用音量应为 0–100 的整数");
+                    lock (_sessionGate)
+                    {
+                        var readback = SystemVolume.AccessPlayer(_session?.SourceAppUserModelId, volume.Value / 100f);
+                        return readback?.Percent == volume.Value
+                            ? (true, null)
+                            : (false, "无法确认网易云音乐的应用音量，请检查播放会话");
+                    }
                 case ControlCommand.SetVolume:
                     if (volume is null) return (false, "缺少音量参数");
                     _volume?.SetLevelPercent(volume.Value);
@@ -592,6 +603,8 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
             snapshot.Track?.CoverId ?? string.Empty,
             snapshot.Volume.ToString(),
             snapshot.Muted.ToString(),
+            snapshot.PlayerVolume.ToString(),
+            snapshot.PlayerMuted.ToString(),
             snapshot.RepeatMode ?? string.Empty,
             snapshot.ShuffleEnabled?.ToString() ?? string.Empty,
             snapshot.Capabilities.RepeatMode.ToString(),

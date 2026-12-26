@@ -132,11 +132,11 @@ export function validateCommand(raw: unknown): ValidationResult<Command> {
   }
   if (repeatMode !== undefined || shuffleEnabled !== undefined) return fail(`${name} 不接受播放模式参数`);
 
-  if (name === 'setVolume') {
+  if (name === 'setVolume' || name === 'setPlayerVolume') {
     if (!isSafeInt(volume) || volume < 0 || volume > 100) {
-      return fail('setVolume 的 volume 必须为 0-100 的整数');
+      return fail(`${name} 的 volume 必须为 0-100 的整数`);
     }
-    if (minutes !== undefined) return fail('setVolume 不接受 minutes 参数');
+    if (minutes !== undefined) return fail(`${name} 不接受 minutes 参数`);
     return ok({ commandId, name, volume, issuedAt });
   }
 
@@ -220,7 +220,7 @@ function validateCapabilities(raw: unknown): ValidationResult<Capabilities> {
 export function validatePlaybackState(raw: unknown): ValidationResult<PlaybackState> {
   if (!isRecord(raw)) return fail('state 必须为对象');
 
-  const { status, player, track, volume, muted, position, duration, capabilities, updatedAt, seq, sleepTimerRemainingSec,
+  const { status, player, track, volume, muted, playerVolume, playerMuted, position, duration, capabilities, updatedAt, seq, sleepTimerRemainingSec,
     repeatMode, shuffleEnabled, sleepTimerCanExtend } =
     raw;
 
@@ -248,6 +248,13 @@ export function validatePlaybackState(raw: unknown): ValidationResult<PlaybackSt
 
   const capResult = validateCapabilities(capabilities);
   if (!capResult.ok) return capResult;
+  if (playerVolume != null && (!isSafeInt(playerVolume) || playerVolume < 0 || playerVolume > 100 ||
+      !capResult.value.playerVolume || playerResult.value?.id !== 'cloudmusic')) {
+    return fail('state.playerVolume 非法或与播放器能力不匹配');
+  }
+  if (playerMuted != null && (typeof playerMuted !== 'boolean' || playerVolume == null)) {
+    return fail('state.playerMuted 非法');
+  }
 
   if (!isSafeInt(updatedAt) || updatedAt <= 0) return fail('state.updatedAt 非法');
   if (!isSafeInt(seq) || seq < 0) return fail('state.seq 非法');
@@ -267,6 +274,8 @@ export function validatePlaybackState(raw: unknown): ValidationResult<PlaybackSt
     track: trackResult.value,
     volume,
     muted,
+    ...(playerVolume != null ? { playerVolume } : {}),
+    ...(playerMuted != null ? { playerMuted } : {}),
     position: position ?? null,
     duration: duration ?? null,
     capabilities: capResult.value,

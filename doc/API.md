@@ -173,7 +173,9 @@ HTTP 提供注册、媒体资源、授权恢复与客户端更新；不提供任
 | `player` | 对象或 `null`；`id`/`name` 非空且 ≤64 |
 | `track` | 对象或 `null`；`title` 非空 ≤512；`artist` ≤512；`album`/`coverId` 可为 `null` |
 | `volume` | 0–100 整数（系统主音量） |
-| `muted` | 布尔 |
+| `muted` | 系统静音，布尔 |
+| `playerVolume` | 可选，0–100 整数或 `null`。当前仅在 `player.id=cloudmusic` 且 `capabilities.playerVolume=true` 时提供 Windows 应用混音器读数 |
+| `playerMuted` | 可选，布尔或 `null`。应用会话的静音状态，只读，随有效的 `playerVolume` 提供 |
 | `position` / `duration` | `null` 或 ≥0 的有限数；仅 `capabilities.seek=true` 时有意义 |
 | `capabilities` | 原 9 个键必须齐全且为布尔；可选 `repeatMode` / `shuffle` 为布尔，缺省按不支持处理 |
 | `repeatMode` | 可选 `off` / `one` / `all` / `null`；真实循环状态，缺省表示未知 |
@@ -197,12 +199,14 @@ HTTP 提供注册、媒体资源、授权恢复与客户端更新；不提供任
 | `next` / `previous` | — | 切歌 |
 | `setRepeatMode` | `repeatMode` 为 `off` / `one` / `all` | 精确设置不循环 / 单曲循环 / 列表循环；仅能力启用且状态可读时提供 |
 | `setShuffle` | `shuffleEnabled` 布尔 | 精确设置随机播放；仅能力启用且状态可读时提供 |
-| `setVolume` | `volume` 0–100 整数 | 系统主音量；**仅此指令允许 volume 字段** |
+| `setVolume` | `volume` 0–100 整数 | 系统主音量 |
+| `setPlayerVolume` | `volume` 0–100 整数 | 调整网易云音乐在 Windows 混音器中的音量。写入后读回确认。会话缺失、共享或无法唯一确定时拒绝，绝不回退至系统音量 |
 | `toggleMute` | — | 切换系统静音 |
 | `setSleepTimer` | `minutes` 1–180 整数 | 定时暂停；计时在桌面端，手机断网仍生效 |
 | `extendSleepTimer` | `minutes` 1–180 整数 | 从电脑端现有截止时间增加时长；没有活动定时、已到期或延长后剩余超过 180 分钟则拒绝，不重置原定时 |
 | `cancelSleepTimer` | — | 取消定时暂停 |
 
+> 应用音量与系统音量分别控制。旧客户端或没有有效应用读数时，手机端只显示系统音量。桌面端在默认输出设备上匹配 `cloudmusic.exe` 的独立会话，手机不能指定 PID 或音频设备。应用音量指令不改变静音状态，也不控制网易云内部的音量滑块。
 > 移动端界面按当前状态下发 `pause` / `play`，不使用 `playPause`。
 > 跟随系统的 `playPause` 保留原兼容行为（历史耗时见 TESTING 1.15）。固定目标的 `next` / `previous` 也使用指定会话，不向其他播放器回退。
 > 定时相关命令等待匹配的 `command.result`，倒计时仍只展示桌面端上报值。活动期间约每秒上报，网络发送与本机截止执行分开。

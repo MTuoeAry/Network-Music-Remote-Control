@@ -63,7 +63,7 @@ export interface RenderHandlers {
     name: 'play' | 'pause' | 'playPause' | 'next' | 'previous' | 'toggleMute' | 'setSleepTimer' | 'extendSleepTimer' | 'cancelSleepTimer' | 'setRepeatMode' | 'setShuffle',
     params?: { minutes?: number; repeatMode?: RepeatMode; shuffleEnabled?: boolean },
   ) => void;
-  onVolume: (value: number) => void;
+  onVolume: (name: 'setVolume' | 'setPlayerVolume', value: number) => void;
   onUnbind: () => void;
   /**
    * 服务端基址（含协议）。封面等静态资源必须跟随它，
@@ -117,9 +117,14 @@ export function createMainView(handlers: RenderHandlers): MainView {
   const shuffle = h('button', { class: 'chip', type: 'button', 'aria-pressed': 'false' }, '随机播放');
   shuffle.addEventListener('click', () => handlers.onCommand('setShuffle', { shuffleEnabled: !current.playback?.shuffleEnabled }));
   const mute = h('button', { class: 'mute', 'aria-label': '静音', html: ICON_VOLUME });
-  const slider = h('input', { type: 'range', min: '0', max: '100', step: '1', 'aria-label': '音量' });
+  const slider = h('input', { type: 'range', min: '0', max: '100', step: '1', 'aria-label': 'Windows 系统音量' });
   const value = h('span', { class: 'value' });
   const volume = h('div', { class: 'volume' }, mute, h('div', { class: 'slider' }, slider), value);
+  const playerSlider = h('input', { type: 'range', min: '0', max: '100', step: '1', 'aria-label': '网易云音乐应用音量' });
+  const playerValue = h('span', { class: 'value' });
+  const playerNote = h('div', { class: 'volume-note' });
+  const playerRow = h('div', { class: 'volume player-volume' },
+    h('span', { class: 'player-label' }, '网易云'), h('div', { class: 'slider' }, playerSlider), playerValue);
   const timer = h('div', { class: 'timer' });
   const timerLabel = h('span', { class: 'timer-label' }, '定时暂停');
   const timerRemaining = h('span', { class: 'timer-remain' });
@@ -155,8 +160,6 @@ export function createMainView(handlers: RenderHandlers): MainView {
 
   let current: RemoteState;
   let disposed = false;
-  let editingVolume = false;
-  let releaseTimer: number | null = null;
   let coverKey: string | null = null;
   let playing = false;
   let muted = false;
@@ -171,41 +174,56 @@ export function createMainView(handlers: RenderHandlers): MainView {
     else node.removeAttribute('data-pending');
   };
   const controllable = () => current.link === 'online' && current.deviceOnline && !current.revoked;
-  const updateVolume = () => {
-    slider.disabled = !controllable();
-    if (slider.disabled) editingVolume = false;
-    const pendingVolume = current.pending?.name === 'setVolume' ? current.pending.volume : undefined;
-    pending(slider, pendingVolume !== undefined);
-    if (!editingVolume) {
-      slider.value = String(pendingVolume ?? current.playback?.volume ?? 0);
+  const playerLevel = () => current.playback?.capabilities.playerVolume &&
+    current.playback.player?.id === 'cloudmusic' ? current.playback.playerVolume : null;
+  function bindVolume(name: 'setVolume' | 'setPlayerVolume', slider: HTMLInputElement, value: HTMLElement) {
+    let editingVolume = false;
+    let releaseTimer: number | null = null;
+    const updateVolume = () => {
+      const level = name === 'setVolume' ? current.playback?.volume : playerLevel();
+      slider.disabled = !controllable() || (name === 'setPlayerVolume' && level == null);
+      if (slider.disabled) editingVolume = false;
+      const pendingVolume = current.pending?.name === name ? current.pending.volume : undefined;
+      pending(slider, pendingVolume !== undefined);
+      if (!editingVolume) {
+        slider.value = String(pendingVolume ?? level ?? 0);
+        text(value, String(level ?? 0));
+      }
+    };
+    const finishEditing = () => {
+      editingVolume = false;
+      if (!disposed) updateVolume();
+    };
+    slider.addEventListener('pointerdown', () => {
+      if (releaseTimer !== null) window.clearTimeout(releaseTimer);
+      if (!slider.disabled) editingVolume = true;
+    });
+    slider.addEventListener('input', () => {
+      if (slider.disabled) return;
+      editingVolume = true;
       text(value, slider.value);
-    }
-  };
-  const finishEditing = () => {
-    editingVolume = false;
-    if (!disposed) updateVolume();
-  };
-  slider.addEventListener('pointerdown', () => {
-    if (releaseTimer !== null) window.clearTimeout(releaseTimer);
-    if (!slider.disabled) editingVolume = true;
-  });
-  slider.addEventListener('input', () => {
-    if (slider.disabled) return;
-    editingVolume = true;
-    text(value, slider.value);
-  });
-  slider.addEventListener('change', () => {
-    const selected = Number(slider.value);
-    editingVolume = false;
-    if (controllable()) handlers.onVolume(selected);
-    else updateVolume();
-  });
-  // 原生 range 的 change 可能在 pointerup 前后派发；下一轮再同步，避免覆盖即将提交的值。
-  slider.addEventListener('pointerup', () => {
-    releaseTimer = window.setTimeout(finishEditing, 0);
-  });
-  slider.addEventListener('pointercancel', finishEditing);
-  slider.addEventListener('blur', finishEditing);
+    });
+    slider.addEventListener('change', () => {
+      const selected = Number(slider.value);
+      editingVolume = false;
+      if (!disposed && !slider.disabled && controllable()) handlers.onVolume(name, selected);
+      else updateVolume();
+    });
+    // 原生 range 的 change 可能在 pointerup 前后派发；下一轮再同步，避免覆盖即将提交的值。
+    slider.addEventListener('pointerup', () => {
+      releaseTimer = window.setTimeout(finishEditing, 0);
+    });
+    slider.addEventListener('pointercancel', finishEditing);
+    slider.addEventListener('blur', finishEditing);
+    return {
+      update: updateVolume,
+      dispose() {
+        if (releaseTimer !== null) window.clearTimeout(releaseTimer);
+      },
+    };
+  }
+  const systemControl = bindVolume('setVolume', slider, value);
+  const playerControl = bindVolume('setPlayerVolume', playerSlider, playerValue);
   previous.addEventListener('click', () => handlers.onCommand('previous'));
   next.addEventListener('click', () => handlers.onCommand('next'));
   play.addEventListener('click', () => handlers.onCommand(current.playback?.status === 'playing' ? 'pause' : 'play'));
@@ -331,7 +349,15 @@ export function createMainView(handlers: RenderHandlers): MainView {
       }
       mute.disabled = !controllable();
       pending(mute, pendingName === 'toggleMute');
-      updateVolume();
+      systemControl.update();
+      playerControl.update();
+      if (playerLevel() != null) {
+        text(playerNote, playback?.playerMuted ? '应用音量 · 已静音' : '应用音量 · Windows 混音器');
+        if (!playerRow.parentNode) timer.before(playerRow, playerNote);
+      } else {
+        playerRow.remove();
+        playerNote.remove();
+      }
 
       const remaining = playback?.sleepTimerRemainingSec ?? null;
       if (activeTimer !== (remaining !== null)) {
@@ -361,7 +387,8 @@ export function createMainView(handlers: RenderHandlers): MainView {
     },
     dispose() {
       disposed = true;
-      if (releaseTimer !== null) window.clearTimeout(releaseTimer);
+      systemControl.dispose();
+      playerControl.dispose();
     },
   };
 }

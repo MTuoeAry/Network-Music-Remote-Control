@@ -8,11 +8,11 @@ namespace Nmrc.Desktop.Platform;
 /// </summary>
 /// <remarks>
 /// 需求明确：首版默认控制 Windows 系统主音量并在界面明确提示。
-/// 实测播放器不支持独立音量控制，故不提供播放器音量接口。
+/// 独立应用会话见 ApplicationVolume.cs，不会回退到主音量。
 /// 实现与 tools/probe/AudioVolume.cs 一致，COM 封送使用 IntPtr 转换
 /// （直接用 out IMMDevice 会抛「指定的 OLE 变量无效」）。
 /// </remarks>
-public sealed class SystemVolume : IDisposable
+public sealed partial class SystemVolume : IDisposable
 {
     private readonly IAudioEndpointVolume _endpoint;
 
@@ -94,7 +94,7 @@ public sealed class SystemVolume : IDisposable
     private interface IMMDeviceEnumerator
     {
         int EnumAudioEndpoints(int dataFlow, int dwStateMask, out IntPtr ppDevices);
-        int GetDefaultAudioEndpoint(int dataFlow, int role, out IntPtr ppEndpoint);
+        [PreserveSig] int GetDefaultAudioEndpoint(int dataFlow, int role, out IntPtr ppEndpoint);
         int GetDevice([MarshalAs(UnmanagedType.LPWStr)] string pwstrId, out IntPtr ppDevice);
         int RegisterEndpointNotificationCallback(IntPtr pClient);
         int UnregisterEndpointNotificationCallback(IntPtr pClient);
@@ -104,7 +104,7 @@ public sealed class SystemVolume : IDisposable
      InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IMMDevice
     {
-        int Activate(ref Guid iid, int dwClsCtx, IntPtr pActivationParams,
+        [PreserveSig] int Activate(ref Guid iid, int dwClsCtx, IntPtr pActivationParams,
                      [MarshalAs(UnmanagedType.Interface)] out object? ppInterface);
         int OpenPropertyStore(int stgmAccess, out IntPtr ppProperties);
         int GetId([MarshalAs(UnmanagedType.LPWStr)] out string ppstrId);

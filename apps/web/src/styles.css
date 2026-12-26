@@ -352,6 +352,18 @@ body {
   flex-shrink: 0;
 }
 
+.volume.player-volume {
+  margin-top: 6px;
+}
+
+.volume .player-label {
+  width: 48px;
+  color: var(--text-secondary);
+  text-align: center;
+  font-size: 13px;
+  flex-shrink: 0;
+}
+
 .volume-note {
   margin-top: 4px;
   text-align: center;

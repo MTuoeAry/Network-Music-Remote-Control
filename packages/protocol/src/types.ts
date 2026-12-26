@@ -38,7 +38,7 @@ export interface Capabilities {
   /** 兼容旧客户端：缺省为不可控制。还需相应状态非空才显示入口。 */
   repeatMode?: boolean;
   shuffle?: boolean;
-  /** 播放器独立音量。实测不支持，仅能控制系统主音量。 */
+  /** 当前可读写播放器的 Windows 混音器音量。 */
   playerVolume: boolean;
   /** 封面可读取。 */
   cover: boolean;
@@ -75,6 +75,9 @@ export interface PlaybackState {
   track: Track | null;
   /** 系统主音量，0-100。 */
   volume: number;
+  /** 应用混音器读数，旧端或无唯一会话时缺省。 */
+  playerVolume?: number | null;
+  playerMuted?: boolean | null;
   /** 系统静音状态。 */
   muted: boolean;
   /** 播放进度（秒）。仅当 capabilities.seek 为 true 时有意义，否则为 null。 */
@@ -108,6 +111,7 @@ export type CommandName =
   | 'next'
   | 'previous'
   | 'setVolume'
+  | 'setPlayerVolume'
   | 'toggleMute'
   | 'setRepeatMode'
   | 'setShuffle'
@@ -120,7 +124,7 @@ export interface Command {
   /** 客户端生成的唯一 ID（UUID），用于端到端确认。 */
   commandId: string;
   name: CommandName;
-  /** setVolume 时必填，0-100 的整数。 */
+  /** setVolume 或 setPlayerVolume 时必填，0-100 的整数。 */
   volume?: number;
   /** setSleepTimer / extendSleepTimer 时必填，1-180 分钟。 */
   minutes?: number;
@@ -495,6 +499,7 @@ export const COMMAND_NAMES: readonly CommandName[] = Object.freeze([
   'next',
   'previous',
   'setVolume',
+  'setPlayerVolume',
   'toggleMute',
   'setRepeatMode',
   'setShuffle',

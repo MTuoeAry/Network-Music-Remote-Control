@@ -278,6 +278,8 @@ public sealed class AppService : IAsyncDisposable
                 },
             volume = snapshot.Volume,
             muted = snapshot.Muted,
+            playerVolume = snapshot.PlayerVolume,
+            playerMuted = snapshot.PlayerMuted,
             position = snapshot.Position,
             duration = snapshot.Duration,
             repeatMode = snapshot.RepeatMode,
@@ -535,7 +537,7 @@ public sealed class AppService : IAsyncDisposable
         string commandId = commandEl.GetProperty("commandId").GetString() ?? string.Empty;
         string name = commandEl.GetProperty("name").GetString() ?? string.Empty;
         int? volume = commandEl.TryGetProperty("volume", out var volEl) && volEl.ValueKind == JsonValueKind.Number
-            ? volEl.GetInt32()
+                && volEl.TryGetInt32(out var level) ? level
             : null;
         int? minutes = commandEl.TryGetProperty("minutes", out var minEl) && minEl.ValueKind == JsonValueKind.Number
             ? minEl.GetInt32()
@@ -581,6 +583,7 @@ public sealed class AppService : IAsyncDisposable
             "pause" => ControlCommand.Pause,
             "next" => ControlCommand.Next,
             "previous" => ControlCommand.Previous,
+            "setPlayerVolume" => ControlCommand.SetPlayerVolume,
             "setVolume" => ControlCommand.SetVolume,
             "toggleMute" => ControlCommand.ToggleMute,
             "setRepeatMode" when commandEl.TryGetProperty("repeatMode", out var repeat)
@@ -644,6 +647,8 @@ public sealed class AppService : IAsyncDisposable
             || snapshot.Status != before.Status
             || snapshot.Track?.Title != before.Track?.Title
             || snapshot.Volume != before.Volume
+            || snapshot.PlayerVolume != before.PlayerVolume
+            || snapshot.PlayerMuted != before.PlayerMuted
             || snapshot.Muted != before.Muted;
         changed |= snapshot.RepeatMode != before?.RepeatMode || snapshot.ShuffleEnabled != before?.ShuffleEnabled;
 
@@ -677,6 +682,8 @@ public sealed class AppService : IAsyncDisposable
                 || snapshot.Status != before.Status
                 || snapshot.Track?.Title != before.Track?.Title
                 || snapshot.Volume != before.Volume
+                || snapshot.PlayerVolume != before.PlayerVolume
+                || snapshot.PlayerMuted != before.PlayerMuted
                 || snapshot.Muted != before.Muted;
             changed |= snapshot.RepeatMode != before?.RepeatMode || snapshot.ShuffleEnabled != before?.ShuffleEnabled;
 
