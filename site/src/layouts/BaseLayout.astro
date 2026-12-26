@@ -43,7 +43,7 @@ const canonical = Astro.site && !noindex ? new URL(canonicalPath, Astro.site).hr
     <meta name="description" content={description} />
     {canonical && <link rel="canonical" href={canonical} />}
     {(!canonical || noindex) && <meta name="robots" content="noindex, follow" />}
-    <meta name="theme-color" content="#F5F3EC" />
+    <meta name="theme-color" content={home ? '#0c0e10' : '#F5F3EC'} />
     <meta name="format-detection" content="telephone=no" />
 
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />

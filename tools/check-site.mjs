@@ -18,7 +18,7 @@ const pause = ms => new Promise(r=>setTimeout(r,ms));
 async function saveResults(regressionError=null) {
  const summary={checkedAt:new Date().toISOString(),browser:await browser.version(),audits,resources,layouts,controlChecks,coverChecks,captionChecks,buildChecks,
   scriptErrors:errors,externalRequests:external,badResponses,regressionError,fallbackChecks,
-  interactionChecks:'four-part homepage, playback, track and cover synchronization, system volume, control hit targets, caption clearance, navigation, narrow and tablet layouts, reduced motion, blocked scripts, links'};
+  interactionChecks:'vinyl and sleep timer, playback, track and cover synchronization, system volume, control hit targets, caption clearance, navigation, narrow and tablet layouts, reduced motion, blocked scripts, links'};
  await writeFile(resolve(output,'checks.json'),JSON.stringify(summary,null,2));
 }
 try {
@@ -151,9 +151,9 @@ try {
  const previous=await checkCoverSync('previous');assert.equal(previous.phoneCover,initial.phoneCover);
  await page.click('[data-phone-play]');await page.waitForFunction(()=>document.querySelector('[data-win-status]').textContent.includes('暂停'));
  assert.equal(await page.$eval('[data-phone-play]',n=>n.getAttribute('aria-label')),'播放');
- assert.equal(await page.$eval('.sound-field svg',n=>getComputedStyle(n).animationPlayState),'paused');
+ assert.equal(await page.$eval('.record-label',n=>getComputedStyle(n).animationPlayState),'paused');
  await page.click('[data-phone-play]');await page.waitForFunction(()=>document.querySelector('[data-phone-play]').getAttribute('aria-label')==='暂停');
- assert.equal(await page.$eval('.sound-field svg',n=>getComputedStyle(n).animationPlayState),'running');
+ assert.equal(await page.$eval('.record-label',n=>getComputedStyle(n).animationPlayState),'running');
  assert.ok(await page.$eval('[data-win-status]',n=>n.textContent.includes('播放')));
  await page.click('[data-phone-mute]');await page.waitForFunction(()=>document.querySelector('[data-win-vol-text]').textContent==='已静音');
  assert.equal(await page.$eval('[data-phone-mute]',n=>n.getAttribute('aria-label')),'取消静音');
@@ -240,7 +240,13 @@ try {
  assert.equal(await page.$eval('#mobileDrawer',n=>n.hidden),true);
  await page.emulateMediaFeatures([{name:'prefers-reduced-motion',value:'reduce'}]);await visit('/');
  assert.equal(await page.$eval('html',n=>getComputedStyle(n).scrollBehavior),'auto');
- assert.equal(await page.$eval('.sound-field svg',n=>getComputedStyle(n).animationName),'none');
+ assert.equal(await page.$eval('.record-label',n=>getComputedStyle(n).animationName),'none');
+ await page.click('.nav-links a[href="/#workflow"]');
+ await page.waitForFunction(()=>location.hash==='#workflow' &&
+   document.querySelector('#setup-title').getBoundingClientRect().bottom < innerHeight);
+ assert.ok(await page.evaluate(()=>document.querySelector('#setup-title').getBoundingClientRect().top >=
+   document.querySelector('#siteHeader').getBoundingClientRect().bottom),'setup heading clear of sticky header');
+ await page.screenshot({path:resolve(output,'workflow.png')});
  // Disable document JS before navigation: blocking external requests alone
  // does not cover the inline modules emitted by this static build.
  await page.setJavaScriptEnabled(false);
@@ -262,7 +268,7 @@ try {
  const violations=audits.reduce((n,a)=>n+a.violations.length,0);
  assert.equal(violations,0,'See checks.json for actionable automatic accessibility findings');
  await saveResults();
- console.log('PASS: simplified homepage regression and accessibility checks');
+ console.log('PASS: interactive homepage regression and accessibility checks');
 } catch(error) {
  await saveResults(error instanceof Error?error.message:String(error));
  throw error;

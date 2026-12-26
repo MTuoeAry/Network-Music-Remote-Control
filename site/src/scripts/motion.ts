@@ -37,12 +37,10 @@ scrollScene();
 hero.addEventListener('pointermove', event => {
   if (event.pointerType !== 'mouse' || reduce.matches) return;
   const x = event.clientX / innerWidth - .5;
-  hero.style.setProperty('--tilt', x * 5 + 'deg');
-  hero.style.setProperty('--light', event.clientX + 'px');
+  hero.style.setProperty('--tilt', x * 18 + 'deg');
 });
 hero.addEventListener('pointerleave', () => {
   hero.style.removeProperty('--tilt');
-  hero.style.removeProperty('--light');
 });
 
 const observer = new IntersectionObserver(entries => {
@@ -55,5 +53,5 @@ const observer = new IntersectionObserver(entries => {
   }
 });
 observer.observe(hero);
-document.querySelectorAll('.night-copy, .sleep-preview, .home-feature-grid article, .home-step')
+document.querySelectorAll('.night-copy, .dial, .home-feature-grid article, .home-setup-head, .home-step')
   .forEach(element => observer.observe(element));

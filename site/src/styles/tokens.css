@@ -4,7 +4,7 @@
    全站唯一的设计变量来源。页面与组件只允许引用这里的变量，
    不允许在组件里写死颜色、字号、圆角或阴影。
    分为三组：
-     1. 官网视觉（暖白纸面 + 绿色强调）—— 来自已确认的视觉原型
+     1. 官网视觉（首页石墨色，内页暖白纸面 + 绿色强调）—— 来自已确认的视觉原型
      2. 手机端真实界面令牌 —— 与 apps/web/src/styles.css 保持一致
      3. 桌面端真实界面令牌 —— 与 apps/desktop/Theme/Tokens.xaml 保持一致
    ========================================================================== */
@@ -145,47 +145,30 @@
   --bp-lg: 1120px  桌面完整布局
 */
 
-/* 首页的摄影、字体和设备模型。其余页面沿用站点通用主题。 */
+/* 首页和互动演示独立于内页的纸面主题。 */
 .homepage {
-  --home-paper: #fcf3e9;
-  --home-ink: #111110;
-  --home-muted: #534c45;
-  --home-accent: #0b402b;
-  --home-night: #091116;
-  --home-night-muted: #bdc6ca;
-  --home-line: #ffffff28;
-  --home-display: clamp(48px, min(6.45vw, 9.55svh), 99px);
-  --home-lead: clamp(18px, min(1.8vw, 2.8svh), 28px);
-  --home-heading: clamp(30px, 3.3vw, 50px);
-  --home-action: clamp(16px, 1.46vw, 23px);
-  --home-caption: clamp(15px, 1.34vw, 21px);
-  --home-photo-shadow: 0 2px 12px #0009;
-
-  /* 相对于双端演示区宽度缩放，文字和交互区域保留最小尺寸。 */
-  --demo-window: linear-gradient(155deg, #232526, #121315 65%, #0b0d10);
-  --demo-stroke: #ffffff66;
-  --demo-window-shadow: inset 0 1px 1px #ffffff20, 0 2px 4px #0005, 0 24px 54px -16px #000b;
-  --demo-radius: clamp(16px, 2.4cqi, 28px);
-  --demo-window-label: clamp(12px, 1.65cqi, 18px);
-  --demo-title: clamp(25px, 4.55cqi, 52px);
-  --demo-artist: clamp(16px, 2.45cqi, 28px);
-  --demo-status: clamp(14px, 2cqi, 22px);
+  --home-ink: #f2f4f5;
+  --home-muted: #a4aaaf;
+  --home-accent: #a6dfc9;
+  --home-night: #0c0e10;
+  --home-line: #ffffff21;
+  --home-heading: clamp(32px, 3.55vw, 50px);
   --demo-text: #fff;
-  --demo-muted: #d7d8da;
+  --demo-muted: #b0b7bb;
   --demo-volume-track: #ffffff40;
-  --demo-accent: #85edbf;
-  --demo-action: linear-gradient(155deg, #a2f8d9, #68df99 60%, #70db69);
+  --demo-accent: var(--home-accent);
+  --demo-action: var(--home-ink);
   --demo-action-text: #0a1915;
   --demo-hover: #ffffff18;
   --demo-cover-shadow: 0 5px 16px #0005, 0 1px 3px #0004;
   --demo-phone-edge: linear-gradient(123deg, #555 0%, #e7e4de 6%, #252526 15%,
     #63605e 31%, #ece6db 46%, #3c3b39 60%, #9a948a 77%, #242423 92%, #ebe5df);
   --demo-frame: #090909;
-  --demo-screen: linear-gradient(155deg, #252526, #131415 62%, #0a0b0c);
+  --demo-screen: linear-gradient(160deg, #363d41, #1b1e21 53%, #111315);
   --demo-camera: #020203;
   --demo-lens: #111723;
   --demo-phone-shadow: 0 0 0 1px #0d0d0e, 0 2px 3px #0008, 0 20px 35px -9px #000a, -9px 4px 15px -7px #0006;
-  --demo-phone-radius: clamp(30px, 4.6cqi, 52px);
-  --demo-phone-title: clamp(18px, 2.65cqi, 30px);
-  --demo-phone-artist: clamp(12px, 1.55cqi, 18px);
+  --demo-phone-radius: clamp(30px, 6cqi, 48px);
+  --demo-phone-title: clamp(18px, 3.4cqi, 25px);
+  --demo-phone-artist: clamp(12px, 2.2cqi, 16px);
 }

@@ -1,132 +1,73 @@
-/* 傍晚的天空、设备反光和声波共享当前曲目的色调。 */
-.homepage .site-header {
-  background: #0c1019;
-  color: #fff8ef;
-  border-color: #ffffff12;
-}
-.homepage .header-inner :is(.nav-links, .menu-btn, .brand) { color: inherit; }
-.homepage .menu-btn { border-color: #ffffff38; }
-.homepage .mobile-drawer { color: var(--home-ink); }
-.homepage .nav-links a:hover, .home-remote:hover { color: #ffd0a9; }
-.homepage .site-header :focus-visible, .home-hero :focus-visible { outline-color: #ffcd9e; }
-.home-hero {
-  --sun: #ffb079;
-  --demo-accent: var(--sun);
-  --demo-action: linear-gradient(135deg, #fff1d6, var(--sun));
-  --demo-window: linear-gradient(115deg, #191a23ef, #12131bef);
-  --demo-screen: linear-gradient(160deg, #312a2b, #101016 75%);
-  color: #fffaf2;
-  overflow: clip;
-}
-.home-hero:has([data-scene="evening"][data-active="true"]) { --sun: #bcbcff; }
-.home-hero:has([data-scene="woodland"][data-active="true"]) { --sun: #9dedcd; }
-.hero-landscape::after {
-  background: linear-gradient(#0c1019, #111323f7 12%, #191724de 34%, #28182460 58%, #09111655 77%, var(--home-night));
-}
-.hero-landscape::before {
-  background: radial-gradient(ellipse 42% 50% at var(--light,50%) 49%, var(--sun), transparent);
-  opacity: .24;
-}
-.home-intro h1 span:last-child {
-  background: linear-gradient(115deg, #fff4dc, var(--sun) 85%);
-  color: transparent;
-  background-clip: text;
-}
-.home-lead { color: #f1e9e6; }
-.home-hero .home-access { color: #fff3ed; text-shadow: 0 1px 4px #000; }
-.home-access a { text-decoration-color: #ffffff90; }
-.home-actions .btn-primary {
-  color: #211812;
-  background: linear-gradient(110deg, #ffe3c2, var(--sun));
-  box-shadow: inset 0 1px #ffffffaa, 0 4px 28px #ffad7126;
-}
-.home-actions .btn-primary:hover {
-  background: #fff4e6;
-  transform: translateY(-2px);
-}
-.sound-field {
-  position: absolute;
-  inset: 43% 0 11%;
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  color: var(--sun);
-  z-index: -1;
-  pointer-events: none;
-  opacity: .58;
-  transition: opacity .6s, color .8s, scale .6s;
-}
-.sound-field svg { width: 41%; height: 100%; stroke-width: .8; }
-.sound-field svg:last-child { scale: -1 -1; }
-.home-hero:has(.is-paused, .is-muted) .sound-field { opacity: .14; scale: 1 .22; }
-.home-hero .demo-desktop {
-  box-shadow: inset 0 1px #ffffff36, 0 28px 70px #02041080;
-}
-.demo-phone { position: relative; }
-.sleep-preview:not([hidden]) { display: grid; cursor: pointer; }
-.sleep-preview {
-  grid-area: 1 / 2;
-  justify-self: center;
-  align-content: center;
+/* 用表盘呼应首屏唱片。圆环绘制实际演示进度。 */
+.dial {
   position: relative;
-  width: clamp(176px, 18vw, 246px);
+  justify-self: center;
+  display: grid;
+  place-items: center;
+  width: min(80%, 330px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(circle closest-side, #16191a 78%, #0c0e10 79% 81%, transparent 82%),
+    repeating-conic-gradient(#ffffff50 0 .35deg, transparent .35deg 3deg);
+  box-shadow: 0 0 90px #8cb9be12;
+}
+.dial::before {
+  content: '';
+  position: absolute;
+  inset: -2%;
+  border-radius: 50%;
+  background: repeating-conic-gradient(#bac8c8 0 .6deg, transparent .6deg 30deg);
+  mask-image: radial-gradient(circle closest-side, transparent 78%, black 79%);
+}
+.dial:has([hidden]) { display: none; }
+.sleep-preview {
+  position: relative;
+  width: 80%;
   aspect-ratio: 1;
   border-radius: 50%;
   border: none;
-  color: #fff;
-  background: radial-gradient(#0b1022ef, #13192bbf);
-  box-shadow: 0 0 60px #a5abff36;
-  font: inherit;
+  color: var(--home-ink);
+  display: grid;
+  place-content: center;
+  background: radial-gradient(circle at 45% 20%, #24292b, #101214 80%);
   transition: box-shadow .4s;
 }
-.sleep-preview:hover { box-shadow: 0 0 60px #a5abff85; }
+.sleep-preview:hover { box-shadow: 0 0 60px #a6dfc930; }
 .sleep-preview svg {
   position: absolute;
   inset: 0;
   width: 100%;
   transform: rotate(-90deg);
   fill: none;
-  stroke: #ffffff40;
-  stroke-width: .8;
+  stroke: var(--home-line);
+  stroke-width: .65;
 }
-.remaining { stroke: #ffdbb5; transition: stroke-dashoffset .1s linear; }
-.sleep-time { font-size: clamp(36px, 4vw, 56px); font-variant-numeric: tabular-nums; line-height: 1.3; }
-.sleep-action { font-size: 14px; color: #ffdbb5; }
-.night img { grid-area: 1 / 2; transition: opacity 1.2s; }
-.night:has(.finished) img { opacity: .35; }
-@media (max-width: 680px) {
-  .sleep-preview, .night img { grid-area: 2 / 1; }
-  .sound-field svg { width: 49%; }
+.remaining { stroke: var(--home-accent); transition: stroke-dashoffset .1s linear; }
+.sleep-time {
+  font-size: clamp(40px, 4.8vw, 60px);
+  font-weight: 300;
+  letter-spacing: -.04em;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
 }
+.sleep-action { font-size: 13px; color: var(--home-accent); }
+
 @media (prefers-reduced-motion: no-preference) {
-  .home-intro h1, .home-lead, .home-actions, .home-access, .showcase, .arrived {
-    animation: rise .72s cubic-bezier(.2,.75,.2,1) backwards;
-  }
-  .home-lead, .arrived:nth-child(2) { animation-delay: .08s; }
-  .home-actions, .home-access, .arrived:nth-child(3) { animation-delay: .16s; }
-  .showcase { animation-delay: .22s; }
-  .home-hero { --travel: 0; }
-  .hero-landscape { translate: 0 calc(12% * var(--travel)); }
-  .showcase-devices { scale: calc(1 - .06 * var(--travel)); }
-  .demo-desktop {
-    transform: perspective(1100px) rotateY(var(--tilt,0deg));
-    transition: transform .55s ease-out, border-color .3s;
-  }
-  .home-hero:has(.is-interactive) .sound-field svg { animation: tide 5s ease-in-out infinite alternate; }
-  .home-hero:has(.is-interactive) .sound-field svg:last-child { animation-delay: -3s; }
+  .home-intro, .showcase, .arrived { animation: rise .7s cubic-bezier(.2,.75,.2,1) backwards; }
+  .showcase, .arrived:nth-child(2) { animation-delay: .1s; }
+  .arrived:nth-child(3) { animation-delay: .2s; }
+  .vinyl { translate: 0 calc(8% * var(--travel, 0)); }
+  .is-interactive .record-label { animation: play-record 20s linear infinite; }
   .is-interactive .demo-bars i { animation: meter .6s ease-in-out infinite alternate; }
   .is-interactive .demo-bars i:nth-child(2) { animation-delay: -.4s; }
   .is-interactive .demo-bars i:last-child { animation-delay: -.8s; }
-  .home-hero:is(.offscreen, :has(.is-paused, .is-muted)) :is(.sound-field svg, .demo-bars i) {
-    animation-play-state: paused;
-  }
-  .showcase:is(.alternate, .is-interactive) :is(.demo-desktop-cover, .demo-phone-cover) {
-    animation: cover-in .52s ease-out;
-  }
+  .offscreen .record-label, .is-paused .record-label, .offscreen .demo-bars i,
+  .is-paused .demo-bars i, .is-muted .demo-bars i { animation-play-state: paused; }
+  .showcase.is-interactive :is(.demo-desktop-cover, .demo-phone-cover) { animation: cover-in .52s ease-out; }
   .showcase.alternate :is(.demo-desktop-cover, .demo-phone-cover) { animation-name: cover-again; }
 }
-@keyframes rise { from { opacity: 0; translate: 0 18px; } }
-@keyframes tide { from { transform: scale(1.1,.55); } to { transform: scale(1.25,1.15); } }
+@keyframes rise { from { opacity: 0; translate: 0 16px; } }
+@keyframes play-record { to { transform: rotate(1turn); } }
 @keyframes meter { from { transform: scaleY(.23); } to { transform: scaleY(1); } }
 @keyframes cover-in { from { opacity: .45; scale: .94; } }
 @keyframes cover-again { from { opacity: .45; scale: .94; } }

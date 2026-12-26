@@ -1,22 +1,25 @@
 ---
 import Icon from './Icon.astro';
 import { demoInitialVolume, demoTracks } from '../data/demo';
-import { site } from '../data/site';
 const first = demoTracks[0];
 ---
 <figure class="showcase" data-stage aria-label="手机与电脑联动演示，不连接真实设备">
   <div class="showcase-devices">
-    <div class="demo-desktop" role="group" aria-label="电脑端演示">
-      <div class="demo-window-bar">
-        <span><img src="/brand/logo.svg" width="24" height="24" alt="" />{site.name}</span>
-        <span class="demo-window-marks" aria-hidden="true"><i></i><i></i><Icon name="close" size={20} /></span>
+    <div class="vinyl" aria-hidden="true">
+      <div class="record-label">
+        {demoTracks.map((track, index) => (
+          <img class="hero-scene" data-scene={track.scene} data-active={String(index === 0)}
+            src={track.cover} alt="" fetchpriority={index === 0 ? 'high' : 'low'} />
+        ))}
       </div>
+    </div>
+    <div class="demo-desktop" role="group" aria-label="电脑端演示">
       <div class="demo-desktop-body">
         <img class="demo-desktop-cover" src={first.cover} alt="" data-win-cover width="640" height="640" />
         <div class="demo-desktop-meta">
           <p class="demo-playback">
             <span class="demo-bars" aria-hidden="true"><i></i><i></i><i></i></span>
-            <span data-win-status>正在播放</span>
+            <span>电脑端</span><span data-win-status>正在播放</span>
           </p>
           <h2 data-win-title>{first.title}</h2>
           <p data-win-artist>{first.artist}</p>
@@ -59,7 +62,7 @@ const first = demoTracks[0];
   </div>
   <figcaption title="本页使用示例曲目，不连接真实设备">
     <strong>互动演示</strong><span aria-hidden="true">·</span>
-    <span class="demo-invite">试试在手机上切歌</span><span class="demo-static">静态预览，未连接真实设备</span>
+    <span class="demo-invite">点击手机上的切歌键</span><span class="demo-static">静态预览，未连接真实设备</span>
   </figcaption>
   <span class="sr-only" data-stage-log role="status"></span>
 </figure>

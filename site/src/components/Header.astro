@@ -9,7 +9,7 @@ interface Props {
 }
 
 const { current = '', compact = false } = Astro.props;
-const visibleNav = compact ? nav.filter(item => item.href !== '/download' && item.href !== '/#features') : nav;
+const visibleNav = compact ? [{ href: '/#workflow', label: '第一次使用' }, ...nav.filter(item => item.href !== '/download' && item.href !== '/#features')] : nav;
 ---
 
 <header class="site-header" id="siteHeader">
