@@ -169,9 +169,30 @@ try {
  await page.waitForFunction(()=>/^30\s*%?$/.test(document.querySelector('[data-win-vol-text]').textContent.trim()));
  assert.equal(await page.$eval('[data-phone-volume]',n=>n.value),'30');
  await audit('interactive playback and volume');
- // 模拟浏览器给 SVG 改色，复核 125% 缩放下文字没有被进度图层遮住。
+ // 模拟整页被统一改色，核对 125% 像素比下的透明叠层、按钮和音量条。
+ assert.equal(await page.$eval('meta[name=color-scheme]',n=>n.content),'only dark');
  await page.setViewport({width:1521,height:703,deviceScaleFactor:1.25});
- const recolor=await page.addStyleTag({content:'.sleep-preview svg {background-color:#181a1b !important}'});
+ const probeSurfaces=()=>page.evaluate(()=>{
+   const layers=['.home-intro','.record-slot','.spectrum','.demo-desktop-body','.demo-phone-track',
+     '.demo-transport','.demo-phone-volume','.showcase figcaption','.sleep-time','.sleep-action'];
+   const controls=['.home-actions .btn-primary','.demo-play','.demo-volume-track','[data-win-vol]','.demo-bars i'];
+   const styles=selector=>getComputedStyle(document.querySelector(selector));
+   return {
+     layers:layers.map(s=>styles(s).backgroundColor),
+     controls:controls.map(s=>styles(s).backgroundColor),
+     icons:['.home-actions .btn-primary svg','.demo-play svg'].map(s=>styles(s).color),
+   };
+ });
+ const normal=await probeSurfaces();
+ const recolor=await page.addStyleTag({content:`
+   html, body, body * {background-color:#181a1b !important; color:#e8e6e3 !important; border-color:#736b5e !important}
+   .sleep-preview svg {background-color:#181a1b !important}
+ `});
+ await pause(450);
+ assert.deepEqual(await probeSurfaces(),normal,'automatic recoloring must preserve overlays and controls');
+ assert.ok(await page.evaluate(()=>document.querySelector('.spectrum').getBoundingClientRect().top >=
+   document.querySelector('#siteHeader').getBoundingClientRect().bottom),'spectrum clears navigation at 125%');
+ await page.screenshot({path:resolve(output,'hero-recolor.png')});
  // 滚动至表盘，确认可交互位置与唱片转场的落点一致。
  await page.$eval('.night',n=>n.scrollIntoView({block:'center',behavior:'instant'}));
  await page.waitForFunction(()=>{

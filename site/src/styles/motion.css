@@ -63,7 +63,6 @@
 .spectrum {
   position: absolute;
   border-radius: 50%;
-  background: transparent !important;
   inset: -18%;
   width: 136%;
   max-width: none;

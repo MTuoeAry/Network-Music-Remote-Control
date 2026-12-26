@@ -1,6 +1,6 @@
 
 .showcase {
-  width: min(100%, max(390px, 77svh));
+  width: min(100%, max(390px, 72svh));
   justify-self: center;
   position: relative;
   color: var(--demo-text);
@@ -350,11 +350,16 @@
 .showcase:not(.is-interactive) .demo-invite, .showcase.is-interactive .demo-static { display: none; }
 .demo-phone :disabled { cursor: default; }
 
+/* 为唱片外的频谱峰值预留空间，避免被固定导航或屏幕左边缘裁切。 */
+@media (min-width: 901px) {
+  .showcase { margin-top: clamp(48px, 7svh, 70px); }
+}
 @media (max-width: 900px) {
   .showcase { width: min(100%, 58svh, 530px); }
 }
 @media (max-width: 680px) {
   .showcase { width: min(100%, 440px); }
+  .record-slot { width: 70%; left: 8%; top: 3%; }
   .demo-phone { margin-top: 12%; width: clamp(162px, 48%, 200px); }
   .demo-phone-screen { aspect-ratio: 1 / 1.96; padding-block: 4% 6%; }
   .demo-phone-cover { width: 74%; margin-top: 2%; }

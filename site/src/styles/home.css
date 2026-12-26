@@ -252,3 +252,34 @@
   .home-intro h1 { margin-block: 0 8px; }
   .home-actions, .home-access { margin-top: 8px; }
 }
+
+/* 有些自动改色样式会给每个元素强加同一种不透明底色。
+   只保护叠放的图层和前景/背景必须配套的控件，保留系统高对比度模式。 */
+@layer home-surfaces {
+  @media (forced-colors: none) {
+    .homepage :is(.home-hero, .night, .home-steps, .mobile-drawer-actions)
+      :where(div, figure, figcaption, strong, h1, h2, h3, p, a, span, svg, button, input) {
+      background-color: transparent !important;
+    }
+    .homepage :is(.home-hero, .night, .mobile-drawer-actions) :is(svg *, .demo-play *, a.btn-primary *) {
+      color: inherit !important;
+    }
+    .homepage :is(.home-actions, .mobile-drawer-actions) .btn-primary {
+      background-color: var(--home-ink) !important;
+      color: var(--home-night) !important;
+      border-color: transparent !important;
+    }
+    .homepage :is(.home-actions, .mobile-drawer-actions) .btn-primary:hover {
+      background-color: var(--demo-text) !important;
+    }
+    .homepage .demo-phone button:hover { background-color: var(--demo-hover) !important; }
+    .homepage .demo-phone button.demo-play {
+      background-color: var(--demo-action) !important;
+      color: var(--demo-action-text) !important;
+    }
+    .homepage .demo-camera { background-color: var(--demo-camera) !important; }
+    .homepage .demo-volume-track { background-color: var(--demo-volume-track) !important; }
+    .homepage :is(.demo-volume-track, .demo-bars) i { background-color: var(--demo-accent) !important; }
+    .homepage .spectrum { color: var(--light) !important; }
+  }
+}

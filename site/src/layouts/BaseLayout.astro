@@ -38,6 +38,8 @@ const canonical = Astro.site && !noindex ? new URL(canonicalPath, Astro.site).hr
 <html lang={site.locale}>
   <head>
     <meta charset="utf-8" />
+    {home && <meta name="color-scheme" content="only dark" />}
+    {home && <meta name="darkreader-lock" />}
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>{pageTitle}</title>
     <meta name="description" content={description} />
