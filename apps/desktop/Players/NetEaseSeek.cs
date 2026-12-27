@@ -115,7 +115,10 @@ internal sealed record NetEaseSeek(int Pid, nint Host, nint Browser, nint Widget
                 Accessible(root) is not { } document) return false;
             line.accLocation(out int left, out int top, out int width, out int height, 0);
             if (Math.Abs(width - box.right) > 3 || height is < 1 or > 32) return false;
-            int x = left + Math.Clamp((int)Math.Round(seconds * width / duration), 2, width - 3);
+            // 落在整秒分界线时，CEF 的坐标取整可能得到前一秒。
+            // 向该秒内偏移少量像素，保留原有读回误差阈值。
+            double target = seconds + Math.Min(.35, 2.5 * duration / width);
+            int x = left + Math.Clamp((int)Math.Round(target * width / duration), 2, width - 3);
             int y = top + height / 2;
             // 先让 CEF 更新命中缓存，再排除遮挡、对话框及已经切换的曲目。
             _ = document.accHitTest(x, y);
@@ -129,16 +132,7 @@ internal sealed record NetEaseSeek(int Pid, nint Host, nint Browser, nint Widget
             // CEF 单击时可能采用当前系统指针位置。显式完成短拖动，全程不移动系统光标。
             int end = (point.y << 16) | point.x;
             int start = end + (point.x > box.right / 2 ? -4 : 4);
-            if (token.IsCancellationRequested || !PostMessageW(Widget, Down, 1, end)) return false;
-            // 不把移动事件合并到同一帧。按下后即使请求超时也必须释放。
-            Thread.Sleep(40);
-            bool moved = PostMessageW(Widget, Move, 1, start);
-            Thread.Sleep(50);
-            moved &= PostMessageW(Widget, Move, 1, end);
-            Thread.Sleep(50);
-            if (!PostMessageW(Widget, Up, 0, end) || !moved) return false;
-            Thread.Sleep(50);
-            PostMessageW(Widget, 0x02A3, 0, 0); // WM_MOUSELEAVE
+            if (!SendDrag(renderer, start, end, token)) return false;
             Thread.Sleep(360);
             return true;
         }
@@ -153,6 +147,85 @@ internal sealed record NetEaseSeek(int Pid, nint Host, nint Browser, nint Widget
         }
     }
 
+    private bool SendDrag(nint renderer, int start, int end, CancellationToken token)
+    {
+        if (!IsWindowEnabled(Host) || !IsWindowEnabled(Browser) || !IsWindowEnabled(Widget)) return false;
+        // 阻止 CEF 在按下时把主窗口置顶。只临时禁用这个已核实的渲染子窗口。
+        bool guarded = false;
+        try
+        {
+            if (GetForegroundWindow() != Host)
+            {
+                if (token.IsCancellationRequested || !Attached(renderer)) return false;
+                if (EnableWindow(Widget, false)) return false; // 已经被其他操作禁用，不接管
+                guarded = true;
+                if (IsWindowEnabled(Widget)) return false;
+            }
+
+            nint front = GetForegroundWindow();
+            uint thread = GetWindowThreadProcessId(front, out int owner);
+            if (!guarded && front != Host) return false;
+            if (guarded && (thread == 0 || owner == Pid || !IsWindowVisible(front) ||
+                !IsWindowEnabled(front) || IsIconic(front))) return false;
+            if (token.IsCancellationRequested || !Attached(renderer) || GetForegroundWindow() != front ||
+                !PostMessageW(Widget, Down, 1, end)) return false;
+            bool moved;
+            bool released;
+            try
+            {
+                // 避免 CEF 合并同一帧内的两次移动。利用这段等待时间检查按下事件。
+                if (guarded) WaitForPress(renderer, front, thread, owner);
+                else Thread.Sleep(40);
+                moved = Attached(renderer) && PostMessageW(Widget, Move, 1, start);
+                Thread.Sleep(50);
+                moved = moved && Attached(renderer) && PostMessageW(Widget, Move, 1, end);
+                Thread.Sleep(50);
+            }
+            finally
+            {
+                released = Matches(Widget, Pid, "Chrome_WidgetWin_0") && PostMessageW(Widget, Up, 0, end);
+            }
+            if (!released || !moved) return false;
+            Thread.Sleep(50);
+            if (Attached(renderer)) PostMessageW(Widget, 0x02A3, 0, 0); // WM_MOUSELEAVE
+            return true;
+        }
+        finally
+        {
+            if (guarded && Matches(Widget, Pid, "Chrome_WidgetWin_0")) EnableWindow(Widget, true);
+        }
+    }
+
+    // CEF 可能临时激活已禁用的渲染子窗口，托盘下也如此。只在按下后的短等待内
+    // 归还给同一个前台窗口。检测到用户切换应用或目标已变化就不再干预。
+    private void WaitForPress(nint renderer, nint front, uint thread, int owner)
+    {
+        var timer = Stopwatch.StartNew();
+        int attempts = 0;
+        while (timer.ElapsedMilliseconds < 40)
+        {
+            var active = GetForegroundWindow();
+            if (active == Widget)
+            {
+                if (IsWindowEnabled(Widget) || !Attached(renderer) ||
+                    GetWindowThreadProcessId(front, out int pid) != thread || pid != owner ||
+                    !IsWindowVisible(front) || !IsWindowEnabled(front) || IsIconic(front) ||
+                    GetForegroundWindow() != Widget) break;
+                if (SetForegroundWindow(front) || ++attempts == 3) break;
+            }
+            else if (active != 0 && active != front) break;
+            if (attempts == 0 && timer.ElapsedMilliseconds < 3) Thread.SpinWait(1500);
+            else Thread.Sleep(1);
+        }
+        int remaining = 40 - (int)timer.ElapsedMilliseconds;
+        if (remaining > 0) Thread.Sleep(remaining);
+    }
+
+    [DllImport("user32.dll")] private static extern bool EnableWindow(nint h, bool enable);
+    [DllImport("user32.dll")] private static extern bool IsWindowEnabled(nint h);
+    [DllImport("user32.dll")] private static extern nint GetForegroundWindow();
+    [DllImport("user32.dll")] private static extern bool IsWindowVisible(nint h);
+    [DllImport("user32.dll")] private static extern bool SetForegroundWindow(nint h);
     private delegate bool Visitor(nint h, nint state);
     [DllImport("user32.dll")] private static extern bool EnumWindows(Visitor callback, nint state);
     [DllImport("user32.dll")] private static extern bool EnumChildWindows(nint parent, Visitor callback, nint state);

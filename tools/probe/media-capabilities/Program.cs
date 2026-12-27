@@ -15,6 +15,7 @@ if (args.Contains("--mode") || args.Contains("--progress"))
     }
     return;
 }
+if (args.Contains("--verify-background-seek")) { await VerifyBackgroundSeek.RunAsync(); return; }
 if (args.Contains("--verify-volume")) { await VerifyVolume.RunAsync(args.Contains("--play-sample")); return; }
 if (args.Contains("--mixer"))
 {

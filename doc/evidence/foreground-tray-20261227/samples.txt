@@ -1,0 +1,54 @@
+{"position":34,"ok":true,"actual":34.17,"Status":"paused"}
+{"position":22,"ok":true,"actual":22.3,"Status":"paused"}
+{"visible":true,"minimized":false,"start":22.3,"moved":true,"restored":true,"samples":265,"activated":4,"otherPlayerWindow":0,"longestMs":5.0999,"changed":4,"guarded":36,"enabled":true,"placement":true,"originalFront":true}
+{"position":34,"ok":true,"actual":34.49,"Status":"paused"}
+{"position":22,"ok":true,"actual":22.3,"Status":"paused"}
+{"visible":true,"minimized":true,"start":22.3,"moved":true,"restored":true,"samples":286,"activated":0,"otherPlayerWindow":0,"longestMs":0,"changed":0,"guarded":32,"enabled":true,"placement":true,"originalFront":true}
+{"position":34,"ok":true,"actual":34.17,"Status":"paused"}
+{"position":22,"ok":true,"actual":22.3,"Status":"paused"}
+{"visible":false,"minimized":false,"start":22.3,"moved":true,"restored":true,"samples":261,"activated":0,"otherPlayerWindow":0,"longestMs":0,"changed":0,"guarded":32,"enabled":true,"placement":true,"originalFront":true}
+actual paused 22.3/238.88 one available=True front=original
+initial paused 22.3 238.88 one false 68 false 38 false  same {
+  playPause: true,
+  previous: true,
+  next: true,
+  seek: true,
+  playMode: true,
+  playerVolume: true,
+  cover: true,
+  metadata: true,
+  album: false,
+  repeatMode: true,
+  shuffle: true,
+  exclusivePlayMode: true
+}
+1 setSleepTimer paused 22.3 238.88 one false 68 false 38 false 60 same
+2 extendSleepTimer paused 22.3 238.88 one false 68 false 38 false 660 same
+3 cancelSleepTimer paused 22.3 238.88 one false 68 false 38 false  same
+4 setVolume paused 22.3 238.88 one false 68 false 37 false  same
+5 setVolume paused 22.3 238.88 one false 68 false 38 false  same
+6 toggleMute paused 22.3 238.88 one false 68 false 38 true  same
+7 toggleMute paused 22.3 238.88 one false 68 false 38 false  same
+8 setPlayerVolume paused 22.3 238.88 one false 0 false 38 false  same
+9 setShuffle paused 22.3 238.88 off true 0 false 38 false  same
+10 setShuffle paused 22.3 238.88 off false 0 false 38 false  same
+11 setRepeatMode paused 22.3 238.88 all false 0 false 38 false  same
+12 setRepeatMode paused 22.3 238.88 one false 0 false 38 false  same
+13 setRepeatMode paused 22.3 238.88 off false 0 false 38 false  same
+14 setSleepTimer paused 22.3 238.88 off false 0 false 38 false 60 same
+15 playPause playing   off false 0 false 38 false 60 same
+16 pause paused   off false 0 false 38 false 59 same
+17 play playing   off false 0 false 38 false 59 same
+active! 20:23:52
+18 seek playing 44.28 238.88 off false 0 false 38 false 56 same
+19 next playing   off false 0 false 38 false 54 different
+20 previous playing   off false 0 false 38 false 53 same
+21 setRepeatMode playing 1.93 238.88 one false 0 false 38 false 48 same
+progress 1.93 7.06
+timer fired 60.014 paused   one false 0 false 38 false  same
+22 seek paused 22.3 238.88 one false 0 false 38 false  same
+23 setPlayerVolume paused 22.3 238.88 one false 68 false 38 false  same
+final paused 22.3 238.88 one false 68 false 38 false  same
+samples=4756 active=1 visible=0 changed=1 enabled=True
+actual paused 22.3/238.88 one available=True front=original
+same track=True mode=True status=True volume=True app=True
