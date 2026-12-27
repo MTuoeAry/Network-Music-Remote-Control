@@ -35,6 +35,9 @@ export interface PendingCommand {
   minutes?: number;
   /** Timer-only updates may reuse the latest playback snapshot; those cannot confirm a new player command. */
   baselineSeq?: number;
+  position?: number;
+  seekToken?: string;
+  seekConfirmed?: boolean;
   baselineTrack?: PlaybackState['track'];
   baselineMuted?: boolean;
   baselineStatus?: PlaybackState['status'];
@@ -119,6 +122,12 @@ export class RemoteClient {
   }
 
   private update(patch: Partial<RemoteState>): void {
+    if (this.state.pending?.name === 'seek' && ((patch.link && patch.link !== 'online') ||
+        patch.deviceOnline === false || patch.revoked || patch.playback === null)) {
+      if (this.pendingTimer !== null) window.clearTimeout(this.pendingTimer);
+      this.pendingTimer = null;
+      patch.pending = null;
+    }
     this.state = { ...this.state, ...patch };
     for (const listener of this.listeners) listener(this.state);
   }
@@ -375,6 +384,10 @@ export class RemoteClient {
       case 'command.result':
         if (msg.result.ok && this.state.pending?.commandId === msg.result.commandId) {
           const pending = this.state.pending;
+          if (pending.name === 'seek') {
+            this.update({ pending: { ...pending, seekConfirmed: true } });
+            this.clearPendingIfConfirmed();
+          }
           if (pending.name === 'setSleepTimer' && pending.minutes !== undefined) saveTimerMinutes(pending.minutes);
           if (['setSleepTimer', 'extendSleepTimer', 'cancelSleepTimer'].includes(pending.name)) this.clearPending();
         }
@@ -418,11 +431,19 @@ export class RemoteClient {
    */
   sendCommand(
     name: CommandName,
-    params?: { volume?: number; minutes?: number; repeatMode?: Command['repeatMode']; shuffleEnabled?: boolean },
+    params?: { position?: number; seekToken?: string; volume?: number; minutes?: number; repeatMode?: Command['repeatMode']; shuffleEnabled?: boolean },
   ): void {
     if (this.state.link !== 'online') {
       this.setError('当前未连接，无法操作');
       return;
+    }
+
+    if (name === 'seek') {
+      const playback = this.state.playback;
+      if (!this.state.deviceOnline || !playback?.capabilities.seek || !playback.seekToken ||
+          params?.seekToken !== playback.seekToken || params.position == null || !Number.isInteger(params.position) ||
+          params.position < 0 || params.position > 86400 || playback.duration == null || params.position >= playback.duration ||
+          this.state.pending?.name === 'seek') return;
     }
 
     // 允许连续操作：新指令覆盖上一个等待态。
@@ -437,6 +458,10 @@ export class RemoteClient {
       name,
       issuedAt: Date.now() + (this.cloud ? this.cloudClockOffset : 0),
     };
+    if (name === 'seek') {
+      command.position = params!.position;
+      command.seekToken = params!.seekToken;
+    }
     if (volume !== undefined) command.volume = volume;
     if (minutes !== undefined) command.minutes = minutes;
     if (params?.repeatMode !== undefined) command.repeatMode = params.repeatMode;
@@ -456,6 +481,7 @@ export class RemoteClient {
         name,
         startedAt: Date.now(),
         baselineSeq: this.state.playback?.seq,
+        ...(name === 'seek' ? { position: command.position, seekToken: command.seekToken } : {}),
         baselineTrack: this.state.playback?.track,
         baselineMuted: this.state.playback?.muted,
         baselineStatus: this.state.playback?.status,
@@ -472,7 +498,7 @@ export class RemoteClient {
         this.update({ pending: null });
         this.setError(this.cloud ? '执行结果尚未确认，请查看当前状态' : '操作未确认，请重试');
       }
-    }, this.cloud || name === 'setRepeatMode' || name === 'setShuffle' ? 5000 : COMMAND_CONFIRM_TIMEOUT_MS);
+    }, this.cloud || name === 'seek' || name === 'setRepeatMode' || name === 'setShuffle' ? 5000 : COMMAND_CONFIRM_TIMEOUT_MS);
   }
 
   /** 收到真实状态后清除等待态。 */
@@ -482,6 +508,16 @@ export class RemoteClient {
     // A background snapshot is not confirmation that this timer command was accepted.
     if (['setSleepTimer', 'extendSleepTimer', 'cancelSleepTimer'].includes(pending.name)) return;
     if (pending.baselineSeq !== undefined && playback && playback.seq <= pending.baselineSeq) return;
+    if (pending.name === 'seek') {
+      // 结果和状态可能乱序到达。只有同一首歌的桌面读回和执行成功均到达才确认。
+      if (playback?.seekToken && playback.seekToken !== pending.seekToken) {
+        this.clearPending();
+        return;
+      }
+      if (!pending.seekConfirmed || playback?.seekToken !== pending.seekToken ||
+          playback?.position == null || pending.position == null ||
+          Math.abs(playback.position - pending.position) > 2) return;
+    }
     // 周期性进度快照也会增加 seq，不能把它当成播放、暂停或调音确认。
     if (pending.name === 'toggleMute' && playback?.muted === pending.baselineMuted) return;
     if (pending.name === 'playPause' && playback?.status === pending.baselineStatus) return;

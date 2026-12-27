@@ -63,10 +63,10 @@ window.show = async (scene) => {
     if (scene === 'empty' || scene === 'no-session') { playback.track = null; playback.player = null; }
     if (scene === 'no-session') playback.status = 'idle';
     if (scene === 'timer-active') { playback.sleepTimerRemainingSec = 2220; playback.sleepTimerCanExtend = true; }
-    if (scene === 'netease-modes') {
+    if (scene === 'netease-modes' || scene === 'netease-volume') {
       playback.player = {id:'cloudmusic', name:'网易云音乐'};
-      Object.assign(playback.capabilities, {playMode:true, repeatMode:true, shuffle:true, exclusivePlayMode:true, playerVolume:true});
-      Object.assign(playback, {repeatMode:'one', shuffleEnabled:false, position:49.1, duration:183.2, playerVolume:68, playerMuted:false});
+      Object.assign(playback.capabilities, {playMode:true, repeatMode:true, shuffle:true, exclusivePlayMode:true, playerVolume:true, seek:true});
+      Object.assign(playback, {repeatMode:'one', shuffleEnabled:false, position:49.1, duration:183.2, seekToken:"1".repeat(32), playerVolume:68, playerMuted:false});
     }
     if (scene === 'modes') { playback.capabilities.repeatMode = true; playback.capabilities.shuffle = true; playback.repeatMode = 'one'; playback.shuffleEnabled = false; }
     const state = {link: scene === 'reconnecting' ? 'reconnecting' : 'online', deviceOnline: scene !== 'offline',
@@ -76,6 +76,7 @@ window.show = async (scene) => {
     main.update(state, scene === 'install-hint');
     window.updateFixture = (patch) => main.update({...state, ...patch}, false);
     node = main.element; cleanup = main.dispose;
+    if (scene === 'netease-volume') node.querySelector('.volume-targets button:last-child').click();
   }
   app.replaceChildren(node);
   if (scene === 'timer-custom' || scene === 'timer-invalid') {
@@ -106,7 +107,7 @@ try {
   await page.goto(`http://127.0.0.1:${server.address().port}`, {waitUntil: 'networkidle0'});
   const scenes = ['onboarding','manual','manual-error','pending','submitting','loading','recovery','revoked',
     'scanner-starting','scanner-active','scanner-paused','scanner-denied','scanner-unavailable','scanner-error','scanner-image-error',
-    'player','offline','reconnecting','empty','no-state','no-session','timer-custom','timer-invalid','timer-active','modes','netease-modes',
+    'player','offline','reconnecting','empty','no-state','no-session','timer-custom','timer-invalid','timer-active','modes','netease-modes','netease-volume',
     'command-pending','command-error','install-hint','unbind','long-text'];
   async function show(scene) {
     await page.evaluate(scene => window.show(scene), scene);
@@ -126,6 +127,16 @@ try {
           .filter(visible).filter(el => el.getBoundingClientRect().height < 43).map(el => el.getAttribute('aria-label') || el.textContent),
         height: document.documentElement.scrollHeight};
     });
+    if (scene === 'netease-modes' || scene === 'netease-volume') {
+      assert.equal(await page.$eval('.seek-slider', el => el.max), '183');
+      const selected = await page.evaluate(() => ({
+        sliders: document.querySelectorAll('.volume input[type=range]').length,
+        level: document.querySelector('.volume input').value,
+        target: document.querySelector('.volume-targets [aria-pressed=true]').textContent
+      }));
+      assert.deepEqual(selected, scene === 'netease-modes'
+        ? {sliders:1, level:'36', target:'系统'} : {sliders:1, level:'68', target:'网易云'});
+    }
     assert.equal(result.overflow, false, `${scene}/${theme}/${width}: horizontal overflow`);
     assert.deepEqual(result.shortTargets, [], `${scene}/${theme}/${width}: short touch target`);
     results.push({scene, theme, width, height, ...result});
@@ -143,9 +154,9 @@ try {
     await page.setViewport({width, height, isMobile: true, hasTouch: true});
     for (const theme of ['dark','light']) {
       await page.emulateMediaFeatures([{name:'prefers-color-scheme',value:theme}]);
-      for (const scene of ['onboarding','manual-error','scanner-paused','player','netease-modes','timer-custom','timer-active','unbind','long-text']) {
+      for (const scene of ['onboarding','manual-error','scanner-paused','player','netease-modes','netease-volume','timer-custom','timer-active','unbind','long-text']) {
         await show(scene); await layout(scene, theme, width, height);
-        if (['onboarding','scanner-paused','timer-custom'].includes(scene)) await page.screenshot({path: resolve(output, `${scene}-${theme}-${width}x${height}.png`), fullPage:true});
+        if (['onboarding','scanner-paused','timer-custom','netease-volume'].includes(scene)) await page.screenshot({path: resolve(output, `${scene}-${theme}-${width}x${height}.png`), fullPage:true});
       }
     }
   }

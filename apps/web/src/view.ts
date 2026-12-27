@@ -68,8 +68,8 @@ function statusInfo(state: RemoteState): { text: string; key: string } {
 
 export interface RenderHandlers {
   onCommand: (
-    name: 'play' | 'pause' | 'playPause' | 'next' | 'previous' | 'toggleMute' | 'setSleepTimer' | 'extendSleepTimer' | 'cancelSleepTimer' | 'setRepeatMode' | 'setShuffle',
-    params?: { minutes?: number; repeatMode?: RepeatMode; shuffleEnabled?: boolean },
+    name: 'play' | 'pause' | 'playPause' | 'next' | 'previous' | 'toggleMute' | 'setSleepTimer' | 'extendSleepTimer' | 'cancelSleepTimer' | 'setRepeatMode' | 'setShuffle' | 'seek',
+    params?: { minutes?: number; repeatMode?: RepeatMode; shuffleEnabled?: boolean; position?: number; seekToken?: string },
   ) => void;
   onVolume: (name: 'setVolume' | 'setPlayerVolume', value: number) => void;
   onUnbind: () => void;
@@ -114,7 +114,12 @@ export function createMainView(handlers: RenderHandlers): MainView {
   const length = h('span');
   const fill = h('div', { class: 'progress-fill' });
   const rail = h('div', { class: 'progress-rail', role: 'progressbar', 'aria-label': '播放进度', 'aria-valuemin': '0' }, fill);
-  const progress = h('div', { class: 'playback-progress' }, rail, elapsed, length);
+  const seekHint = h('span', { class: 'seek-hint', role: 'status' });
+  const progress = h('div', { class: 'playback-progress' }, rail, elapsed, seekHint, length);
+  let seek: HTMLInputElement | null = null;
+  let seekKey: string | undefined;
+  let seeking = false;
+  let seekTimer: number | undefined;
   const controls = h('div', { class: 'controls' });
   const previous = h('button', { class: 'ctrl ctrl-prev', 'aria-label': '上一首', html: ICON_PREV });
   const play = h('button', { class: 'ctrl ctrl-primary', 'aria-label': '播放', html: ICON_PLAY });
@@ -140,15 +145,23 @@ export function createMainView(handlers: RenderHandlers): MainView {
     }
   });
   shuffle.addEventListener('click', () => handlers.onCommand('setShuffle', { shuffleEnabled: !current.playback?.shuffleEnabled }));
-  const mute = h('button', { class: 'mute', 'aria-label': '静音', html: ICON_VOLUME });
+  const mute = h('button', { class: 'mute', type: 'button', 'aria-label': '系统静音', html: ICON_VOLUME });
   const slider = h('input', { type: 'range', min: '0', max: '100', step: '1', 'aria-label': 'Windows 系统音量' });
   const value = h('span', { class: 'value' });
-  const volume = h('div', { class: 'volume' }, mute, h('div', { class: 'slider' }, slider), value);
+  const systemRow = h('div', { class: 'volume-row' }, mute, h('div', { class: 'slider' }, slider), value);
   const playerSlider = h('input', { type: 'range', min: '0', max: '100', step: '1', 'aria-label': '网易云音乐应用音量' });
   const playerValue = h('span', { class: 'value' });
-  const playerNote = h('div', { class: 'volume-note' });
-  const playerRow = h('div', { class: 'volume player-volume' },
-    h('span', { class: 'player-label' }, '网易云'), h('div', { class: 'slider' }, playerSlider), playerValue);
+  const playerMark = h('span', { class: 'player-mark', html: ICON_MUSIC });
+  const playerRow = h('div', { class: 'volume-row' }, playerMark, h('div', { class: 'slider' }, playerSlider), playerValue);
+  const systemTarget = h('button', { type: 'button', 'aria-label': 'Windows 系统音量' },
+    h('span', { html: ICON_MONITOR }), '系统');
+  const playerTarget = h('button', { type: 'button', 'aria-label': '网易云音乐应用音量' },
+    h('span', { html: ICON_MUSIC }), '网易云');
+  const targets = h('div', { class: 'volume-targets', role: 'group', 'aria-label': '切换音量控制对象' }, systemTarget, playerTarget);
+  const systemNote = h('div', { class: 'volume-note' }, 'Windows 系统音量');
+  const muteNote = h('div', { class: 'volume-note', role: 'status' });
+  const volume = h('div', { class: 'volume' }, systemRow, systemNote, muteNote);
+  let playerSelected = false;
   const timer = h('div', { class: 'timer', id: 'sleep-panel' });
   const updateTimerPanel = () => {
     timer.hidden = !!sleep.parentNode && !timerOpen;
@@ -188,7 +201,7 @@ export function createMainView(handlers: RenderHandlers): MainView {
   const footer = h('div', { class: 'footer' });
   const toast = h('div', { class: 'toast', role: 'status' });
   root.append(h('div', { class: 'ambient' }), statusbar, cover, track, controls, volume,
-    h('div', { class: 'volume-note' }, 'Windows 系统音量'), timer, toast, footer);
+    timer, toast, footer);
 
   let current: RemoteState;
   let disposed = false;
@@ -206,6 +219,58 @@ export function createMainView(handlers: RenderHandlers): MainView {
     else node.removeAttribute('data-pending');
   };
   const controllable = () => current.link === 'online' && current.deviceOnline && !current.revoked;
+  // 每首歌使用独立滑杆。换歌、失联或能力丢失时，旧手势的 change 无权操作新曲目。
+  function clearSeek() {
+    window.clearTimeout(seekTimer);
+    const old = seek;
+    seek = null;
+    seeking = false;
+    seekKey = undefined;
+    old?.remove();
+    rail.removeAttribute('aria-hidden');
+    text(seekHint, '');
+  }
+  function displaySeek() {
+    const state = current.playback;
+    if (!seek || !state || state.position == null || !state.duration) return;
+    if (!seeking) seek.value = String(Math.floor(state.position));
+    const seconds = seeking ? Number(seek.value) : state.position;
+    fill.style.transform = 'scaleX(' + seconds / state.duration + ')';
+    text(seekHint, seeking ? '预览 ' + clock(seconds) : current.pending?.name === 'seek' ? '正在跳转…' : '');
+    seek.setAttribute('aria-valuetext', clock(seconds) + ' / ' + clock(state.duration));
+  }
+  function createSeek(token: string, max: number) {
+    const input = h('input', { type: 'range', class: 'seek-slider', min: '0', max: String(max),
+      step: '1', 'aria-label': '调整播放进度' });
+    const active = () => !disposed && seek === input && !input.disabled && !current.pending &&
+      controllable() && current.playback?.seekToken === token;
+    const cancel = () => {
+      if (seek !== input) return;
+      seeking = false;
+      displaySeek();
+    };
+    input.addEventListener('pointerdown', () => {
+      window.clearTimeout(seekTimer);
+      if (active()) seeking = true;
+    });
+    input.addEventListener('input', () => {
+      if (!active()) return;
+      seeking = true;
+      displaySeek();
+    });
+    input.addEventListener('change', () => {
+      const position = Number(input.value);
+      const submit = seeking && active();
+      cancel();
+      if (submit) handlers.onCommand('seek', { position, seekToken: token });
+    });
+    input.addEventListener('pointercancel', cancel);
+    input.addEventListener('blur', cancel);
+    input.addEventListener('pointerup', () => { seekTimer = window.setTimeout(cancel, 0); });
+    progress.append(input);
+    rail.setAttribute('aria-hidden', 'true');
+    return input;
+  }
   const playerLevel = () => current.playback?.capabilities.playerVolume &&
     current.playback.player?.id === 'cloudmusic' ? current.playback.playerVolume : null;
   function bindVolume(name: 'setVolume' | 'setPlayerVolume', slider: HTMLInputElement, value: HTMLElement) {
@@ -213,14 +278,14 @@ export function createMainView(handlers: RenderHandlers): MainView {
     let releaseTimer: number | null = null;
     const updateVolume = () => {
       const level = name === 'setVolume' ? current.playback?.volume : playerLevel();
-      slider.disabled = !controllable() || (name === 'setPlayerVolume' && level == null);
+      slider.disabled = !controllable() || level == null || playerSelected !== (name === 'setPlayerVolume');
       if (slider.disabled) editingVolume = false;
       const pendingVolume = current.pending?.name === name ? current.pending.volume : undefined;
       pending(slider, pendingVolume !== undefined);
       if (!editingVolume) {
         slider.value = String(pendingVolume ?? level ?? 0);
         slider.style.setProperty('--level', slider.value + '%');
-        text(value, String(level ?? 0));
+        text(value, level == null ? '—' : level + '%');
       }
     };
     const finishEditing = () => {
@@ -235,12 +300,13 @@ export function createMainView(handlers: RenderHandlers): MainView {
       if (slider.disabled) return;
       editingVolume = true;
       slider.style.setProperty('--level', slider.value + '%');
-      text(value, slider.value);
+      text(value, slider.value + '%');
     });
     slider.addEventListener('change', () => {
       const selected = Number(slider.value);
+      const submit = editingVolume && !disposed && !slider.disabled && controllable();
       editingVolume = false;
-      if (!disposed && !slider.disabled && controllable()) handlers.onVolume(name, selected);
+      if (submit) handlers.onVolume(name, selected);
       else updateVolume();
     });
     // 原生 range 的 change 可能在 pointerup 前后派发；下一轮再同步，避免覆盖即将提交的值。
@@ -258,6 +324,38 @@ export function createMainView(handlers: RenderHandlers): MainView {
   }
   const systemControl = bindVolume('setVolume', slider, value);
   const playerControl = bindVolume('setPlayerVolume', playerSlider, playerValue);
+  function updateVolumeTarget() {
+    const available = playerLevel() != null;
+    if (!available) playerSelected = false;
+    // 两个输入各自绑定固定指令。只挂载选中的一条，旧手势不能跨到另一个音量。
+    systemControl.update();
+    playerControl.update();
+    const row = playerSelected ? playerRow : systemRow;
+    const selector = available ? targets : systemNote;
+    if (!row.parentNode) {
+      (playerSelected ? systemRow : playerRow).remove();
+      volume.prepend(row);
+    }
+    if (!selector.parentNode) {
+      (available ? systemNote : targets).remove();
+      muteNote.before(selector);
+    }
+    systemTarget.disabled = playerTarget.disabled = !controllable();
+    systemTarget.setAttribute('aria-pressed', String(!playerSelected));
+    playerTarget.setAttribute('aria-pressed', String(playerSelected));
+    targets.classList.toggle('is-player', playerSelected);
+    mute.disabled = playerSelected || !controllable() || !current.playback;
+    const appMuted = available && current.playback?.playerMuted;
+    text(muteNote, appMuted ? (muted ? '系统和网易云均已静音' : '网易云已静音') : muted ? '系统已静音' : '');
+  }
+  systemTarget.addEventListener('click', () => {
+    playerSelected = false;
+    updateVolumeTarget();
+  });
+  playerTarget.addEventListener('click', () => {
+    playerSelected = true;
+    updateVolumeTarget();
+  });
   previous.addEventListener('click', () => handlers.onCommand('previous'));
   next.addEventListener('click', () => handlers.onCommand('next'));
   play.addEventListener('click', () => handlers.onCommand(current.playback?.status === 'playing' ? 'pause' : 'play'));
@@ -347,13 +445,30 @@ export function createMainView(handlers: RenderHandlers): MainView {
         rail.setAttribute('aria-valuemax', String(duration));
         rail.setAttribute('aria-valuenow', String(position));
         rail.setAttribute('aria-valuetext', clock(position) + ' / ' + clock(duration));
-        fill.style.transform = 'scaleX(' + position / duration + ')';
-        if (!rail.parentNode) progress.append(rail, elapsed, length);
+        if (!rail.parentNode) progress.append(rail, elapsed, seekHint, length);
         if (!progress.parentNode) root.insertBefore(progress, controls);
+        const token = playback.seekToken;
+        const key = JSON.stringify([token, playback.player?.id, playback.track?.title, playback.track?.artist, duration]);
+        if (seekKey !== key) clearSeek();
+        if (caps?.seek && token && /^[0-9a-f]{32}$/.test(token) && duration > 1) {
+          seekKey = key;
+          seek ??= createSeek(token, Math.min(86400, Math.ceil(duration) - 1));
+          if (state.pending) seeking = false;
+          seek.disabled = !!state.pending;
+          pending(seek, state.pending?.name === 'seek');
+          displaySeek();
+        } else {
+          clearSeek();
+          fill.style.transform = 'scaleX(' + position / duration + ')';
+        }
       } else if (progress.parentNode && controllable() && hasTrack && playback?.status !== 'idle') {
         // 换曲和循环回到开头时可能短暂没有读数。清掉内容，保持播放键位置。
+        clearSeek();
         if (rail.parentNode) progress.replaceChildren();
-      } else progress.remove();
+      } else {
+        clearSeek();
+        progress.remove();
+      }
 
       if (caps?.previous !== false) {
         if (!previous.parentNode) controls.insertBefore(previous, play);
@@ -419,19 +534,10 @@ export function createMainView(handlers: RenderHandlers): MainView {
       if (muted !== nextMuted) {
         muted = nextMuted;
         mute.innerHTML = muted ? ICON_MUTED : ICON_VOLUME;
-        mute.setAttribute('aria-label', muted ? '取消静音' : '静音');
+        mute.setAttribute('aria-label', muted ? '取消系统静音' : '系统静音');
       }
-      mute.disabled = !controllable();
       pending(mute, pendingName === 'toggleMute');
-      systemControl.update();
-      playerControl.update();
-      if (playerLevel() != null) {
-        text(playerNote, playback?.playerMuted ? '应用音量 · 已静音' : '应用音量 · Windows 混音器');
-        if (!playerRow.parentNode) timer.before(playerRow, playerNote);
-      } else {
-        playerRow.remove();
-        playerNote.remove();
-      }
+      updateVolumeTarget();
 
       const remaining = playback?.sleepTimerRemainingSec ?? null;
       if (activeTimer !== (remaining !== null)) {
@@ -464,6 +570,7 @@ export function createMainView(handlers: RenderHandlers): MainView {
     },
     dispose() {
       disposed = true;
+      clearSeek();
       window.clearTimeout(tipTimer);
       systemControl.dispose();
       playerControl.dispose();

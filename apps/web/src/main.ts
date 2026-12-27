@@ -97,6 +97,8 @@ function buildRenderKey(): string {
           playerMuted: state.playback.playerMuted,
           muted: state.playback.muted,
           position: state.playback.position,
+          duration: state.playback.duration,
+          seekToken: state.playback.seekToken,
           capabilities: state.playback.capabilities,
           repeatMode: state.playback.repeatMode,
           shuffleEnabled: state.playback.shuffleEnabled,

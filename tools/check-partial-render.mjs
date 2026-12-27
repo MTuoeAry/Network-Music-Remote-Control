@@ -94,7 +94,7 @@ try {
       root: document.querySelector('#app > .screen'),
       cover: document.querySelector('.cover-wrap img'),
       play: document.querySelector('.ctrl-primary'),
-      slider: document.querySelector('input[type="range"]'),
+      slider: document.querySelector('.volume input[type="range"]'),
       previous: document.querySelector('[aria-label="上一首"]'),
       next: document.querySelector('[aria-label="下一首"]'),
     };
@@ -106,7 +106,7 @@ try {
     root: window.saved.root === document.querySelector('#app > .screen'),
     cover: window.saved.cover === document.querySelector('.cover-wrap img'),
     play: window.saved.play === document.querySelector('.ctrl-primary'),
-    slider: window.saved.slider === document.querySelector('input[type="range"]'),
+    slider: window.saved.slider === document.querySelector('.volume input[type="range"]'),
     focus: document.activeElement === window.saved.play,
   })), { root: true, cover: true, play: true, slider: true, focus: true });
   console.log('PASS: real state updates preserve controls, cover and keyboard focus');
@@ -145,56 +145,148 @@ try {
   await page.evaluate(() => document.querySelector('.unbind-confirm button:last-child').click());
   console.log('PASS: install-hint dismissal and unbind confirmation survive local updates');
 
-  const slider = await page.$('input[type="range"]');
+  const slider = await page.$('.volume input[type="range"]');
   const box = await slider.boundingBox();
   assert.ok(box && box.width > 0);
   const countBeforeDrag = commands.length;
   await page.mouse.move(box.x + box.width * 0.24, box.y + box.height / 2);
   await page.mouse.down();
   await page.mouse.move(box.x + box.width * 0.55, box.y + box.height / 2);
-  const draft = await page.evaluate(() => document.querySelector('input[type="range"]').value);
+  const draft = await page.evaluate(() => document.querySelector('.volume input[type="range"]').value);
   report({ volume: 2, track: { ...state.track, artist: '拖动期间更新' } });
   await waitFor(page, () => document.querySelector('.track .artist')?.textContent === '拖动期间更新');
-  assert.equal(await page.evaluate(() => document.querySelector('input[type="range"]').value), draft);
-  assert.equal(await page.evaluate(() => document.querySelector('input[type="range"]') === window.saved.slider), true);
+  assert.equal(await page.evaluate(() => document.querySelector('.volume input[type="range"]').value), draft);
+  assert.equal(await page.evaluate(() => document.querySelector('.volume input[type="range"]') === window.saved.slider), true);
   assert.equal(commands.length, countBeforeDrag, 'pointer movement must not send intermediate volume commands');
   await page.mouse.move(box.x + box.width * 0.75, box.y + box.height / 2);
-  const selectedVolume = Number(await page.evaluate(() => document.querySelector('input[type="range"]').value));
+  const selectedVolume = Number(await page.evaluate(() => document.querySelector('.volume input[type="range"]').value));
   await page.mouse.up();
-  await waitFor(page, () => document.querySelector('input[type="range"]')?.getAttribute('data-pending') === 'true');
+  await waitFor(page, () => document.querySelector('.volume input[type="range"]')?.getAttribute('data-pending') === 'true');
   await waitForCommand(countBeforeDrag + 1);
   assert.equal(commands.length, countBeforeDrag + 1);
   assert.deepEqual({ name: commands.at(-1)?.name, volume: commands.at(-1)?.volume }, { name: 'setVolume', volume: selectedVolume });
   report({ volume: selectedVolume });
-  await waitFor(page, () => !document.querySelector('input[type="range"]')?.hasAttribute('data-pending'));
+  await waitFor(page, () => !document.querySelector('.volume input[type="range"]')?.hasAttribute('data-pending'));
   console.log('PASS: native range drag continues across desktop updates and sends once on release');
 
-  assert.equal(await page.$('.player-volume'), null);
+  assert.equal(await page.$('.volume-targets'), null);
   const oldPlayer = state.player;
   const oldCaps = state.capabilities;
-  report({ player: { id: 'cloudmusic', name: '网易云音乐' },
-    capabilities: { ...oldCaps, playerVolume: true }, playerVolume: 68, playerMuted: false });
-  await waitFor(page, () => document.querySelector('.player-volume input')?.value === '68');
+  const playerVolume = { player: { id: 'cloudmusic', name: '网易云音乐' },
+    capabilities: { ...oldCaps, playerVolume: true }, playerVolume: 68, playerMuted: false };
+  const noPlayerVolume = { player: oldPlayer, capabilities: oldCaps, playerVolume: null, playerMuted: null };
+  const targetSystem = '.volume-targets button:first-child';
+  const targetPlayer = '.volume-targets button:last-child';
   const beforeApp = commands.length;
-  await page.focus('.player-volume input');
+  report(playerVolume);
+  await waitFor(page, () => document.querySelector('.volume-targets [aria-pressed=true]')?.textContent === '系统');
+  assert.equal(await page.$eval('.volume input', el => el.value), String(selectedVolume));
+  await page.focus(targetPlayer);
+  await page.keyboard.press('Enter');
+  assert.equal(await page.$eval(targetPlayer, el => el === document.activeElement && el.getAttribute('aria-pressed') === 'true'), true);
+  assert.equal(await page.evaluate(() => document.querySelectorAll('.volume input[type=range]').length), 1);
+  assert.equal(await page.$eval('.volume input', el => el.value), '68');
+  assert.equal(await page.$('.volume .mute'), null);
+  assert.equal(commands.length, beforeApp, 'switching target must only change the view');
+  await page.focus('.volume input');
   await page.keyboard.press('ArrowLeft');
   await waitForCommand(beforeApp + 1);
   assert.equal(commands.at(-1).name, 'setPlayerVolume');
   assert.equal(commands.at(-1).volume, 67);
   report({ volume: 38 });
+  await page.click(targetSystem);
   await waitFor(page, () => document.querySelector('.volume input')?.value === '38');
-  assert.equal(await page.$eval('.player-volume .value', el => el.textContent), '68');
-  assert.equal(await page.$eval('.player-volume input', el => el.hasAttribute('data-pending')), true);
+  assert.equal(await page.$eval('.volume input', el => el.hasAttribute('data-pending')), false);
+  assert.equal(await page.$eval('.mute', el => el.getAttribute('aria-label')), '系统静音');
+  await page.click(targetPlayer);
+  assert.equal(await page.$eval('.volume .value', el => el.textContent), '68%');
+  assert.equal(await page.$eval('.volume input', el => el.hasAttribute('data-pending')), true);
   report({ playerVolume: 67 });
-  await waitFor(page, () => document.querySelector('.player-volume .value')?.textContent === '67' &&
-    !document.querySelector('.player-volume input').hasAttribute('data-pending'));
+  await waitFor(page, () => document.querySelector('.volume .value')?.textContent === '67%' &&
+    !document.querySelector('.volume input').hasAttribute('data-pending'));
   report({ playerVolume: 0, playerMuted: true });
-  await waitFor(page, () => document.querySelector('.player-volume input')?.value === '0' &&
-    document.querySelector('.player-volume + .volume-note')?.textContent.includes('已静音'));
-  report({ player: oldPlayer, capabilities: oldCaps, playerVolume: null, playerMuted: null });
-  await waitFor(page, () => !document.querySelector('.player-volume'));
+  await waitFor(page, () => document.querySelector('.volume input')?.value === '0' &&
+    document.querySelector('.volume-note[role=status]')?.textContent === '网易云已静音');
+  assert.equal(commands.length, beforeApp + 1);
+  console.log('PASS: one volume slider switches locally via keyboard and tap, keeps pending readback isolated and distinguishes app mute');
+
+  report({ playerVolume: 68, playerMuted: false });
+  await waitFor(page, () => document.querySelector('.volume input')?.value === '68');
+  const appBox = await (await page.$('.volume input')).boundingBox();
+  await page.mouse.move(appBox.x + appBox.width * .68, appBox.y + appBox.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(appBox.x + appBox.width * .25, appBox.y + appBox.height / 2);
+  report(noPlayerVolume);
+  await waitFor(page, () => !document.querySelector('.volume-targets'));
+  await page.mouse.up();
   assert.equal(await page.$eval('.volume input', el => el.value), '38');
-  console.log('PASS: independent player volume needs confirmed state and disappears on source change');
+  assert.equal(await page.$eval('.volume input', el => el === window.saved.slider), true);
+  assert.equal(commands.length, beforeApp + 1, 'losing the player mid-gesture must not redirect to system volume');
+  await page.click('.mute');
+  await waitForCommand(beforeApp + 2);
+  assert.equal(commands.at(-1).name, 'toggleMute');
+  report({ muted: true });
+  await waitFor(page, () => document.querySelector('.mute')?.getAttribute('aria-label') === '取消系统静音');
+  report({ muted: false });
+  console.log('PASS: losing application audio during drag cancels safely, restoring the system slider and mute control');
+
+  const seekToken = 'a'.repeat(32);
+  const seekCaps = { ...state.capabilities, seek: true };
+  const seekCount = commands.length;
+  report({ capabilities: seekCaps, position: 31, duration: 120 });
+  await waitFor(page, () => !!document.querySelector('.progress-rail'));
+  assert.equal(await page.$('.seek-slider'), null, 'legacy seek flag alone cannot enable commands');
+  report({ seekToken });
+  await waitFor(page, () => !!document.querySelector('.seek-slider:enabled'));
+  const seekBox = await (await page.$('.seek-slider')).boundingBox();
+  assert.ok(seekBox && seekBox.height >= 44);
+  const moveSeek = ratio => page.mouse.move(seekBox.x + seekBox.width * ratio, seekBox.y + seekBox.height / 2);
+  await moveSeek(.25);
+  await page.mouse.down();
+  await moveSeek(.75);
+  const proposed = Number(await page.$eval('.seek-slider', el => el.value));
+  assert.ok(proposed > 80 && proposed < 100);
+  report({ position: 32 });
+  await waitFor(page, () => document.querySelector('.progress-rail')?.getAttribute('aria-valuenow') === '32');
+  assert.equal(await page.$eval('.seek-slider', el => Number(el.value)), proposed);
+  assert.ok(await page.$eval('.seek-hint', el => el.textContent.startsWith('预览')));
+  assert.equal(commands.length, seekCount);
+  await page.mouse.up();
+  await waitForCommand(seekCount + 1);
+  const seekCommand = commands.at(-1);
+  assert.equal(seekCommand.name, 'seek');
+  assert.equal(seekCommand.position, proposed);
+  assert.equal(seekCommand.seekToken, seekToken);
+  assert.equal(await page.$eval('.seek-slider', el => el.disabled && el.value === '32'), true);
+  report({ position: proposed });
+  await waitFor(page, value => document.querySelector('.seek-slider')?.value === String(value), proposed);
+  assert.equal(await page.$eval('.seek-slider', el => el.disabled), true, 'position alone cannot confirm');
+  desktop.send(JSON.stringify({type:'desktop.command.result',result:{commandId:seekCommand.commandId,ok:true,executedAt:Date.now()}}));
+  await waitFor(page, () => !!document.querySelector('.seek-slider:enabled'));
+  await page.focus('.seek-slider');
+  await page.keyboard.press('End');
+  await waitForCommand(seekCount + 2);
+  assert.equal(commands.at(-1).position, 119);
+  desktop.send(JSON.stringify({type:'desktop.command.result',result:{commandId:commands.at(-1).commandId,ok:true,executedAt:Date.now()}}));
+  report({ position: 35 });
+  await waitFor(page, () => document.querySelector('.seek-slider')?.value === '35');
+  assert.equal(await page.$eval('.seek-slider', el => el.disabled), true);
+  report({ position: 119 });
+  await waitFor(page, () => !!document.querySelector('.seek-slider:enabled'));
+  await moveSeek(.4);
+  await page.mouse.down();
+  await moveSeek(.6);
+  report({ position: 7, seekToken: 'b'.repeat(32) });
+  await waitFor(page, () => document.querySelector('.seek-slider')?.value === '7');
+  await page.mouse.up();
+  await moveSeek(.3);
+  await page.mouse.down();
+  report({ capabilities: oldCaps, seekToken:null, position:null, duration:null });
+  await waitFor(page, () => !document.querySelector('.seek-slider'));
+  await page.mouse.up();
+  await sleep(100);
+  assert.equal(commands.length, seekCount + 2, 'switching tracks or losing a timeline must cancel the drag');
+  console.log('PASS: seek is track-bound, previews while dragging, waits for readback and result, and cancels stale gestures');
 
   report({ sleepTimerRemainingSec: 60 });
   await waitFor(page, () => document.querySelector('.timer-remain')?.textContent === '1 分钟 后暂停');
@@ -262,7 +354,7 @@ try {
   await page.reload({ waitUntil: 'networkidle2' });
   await waitFor(page, () => document.querySelector('.timer-form input')?.value === '37');
   await page.evaluate(() => {
-    window.saved = { root: document.querySelector('#app > .screen'), slider: document.querySelector('input[type="range"]'),
+    window.saved = { root: document.querySelector('#app > .screen'), slider: document.querySelector('.volume input[type="range"]'),
       previous: document.querySelector('[aria-label="上一首"]'), next: document.querySelector('[aria-label="下一首"]') };
   });
   await clickText(page, '再加 10 分钟');
@@ -365,7 +457,7 @@ try {
   report({ capabilities: { ...state.capabilities, previous: true, next: true } });
   await waitFor(page, () => !!document.querySelector('[aria-label="上一首"]'));
   assert.equal(await page.evaluate(() => window.saved.previous === document.querySelector('[aria-label="上一首"]') && window.saved.next === document.querySelector('[aria-label="下一首"]')), true);
-  report({position: 23, duration: 120});
+  report({...playerVolume, position: 23, duration: 120});
   await waitFor(page, () => !!document.querySelector('.progress-rail'));
   desktop.close();
   await waitFor(page, () => document.querySelector('.statusbar')?.textContent.includes('电脑离线'));
@@ -378,7 +470,7 @@ try {
   report({ track: { ...state.track, title: '恢复后曲目', coverId: 'cover-two' } });
   await waitFor(page, () => document.querySelector('.track .title')?.textContent === '恢复后曲目' && !document.querySelector('.ctrl-primary')?.disabled);
   assert.equal(await page.evaluate(() => document.querySelector('.cover-wrap img')?.getAttribute('src').endsWith('/cover-two')), true);
-  assert.equal(await page.evaluate(() => window.saved.root === document.querySelector('#app > .screen') && window.saved.slider === document.querySelector('input[type="range"]')), true);
+  assert.equal(await page.evaluate(() => window.saved.root === document.querySelector('#app > .screen') && window.saved.slider === document.querySelector('.volume input[type="range"]')), true);
   desktop.send(JSON.stringify({ type: 'desktop.revoke', bindingId: 'bnd_partial' }));
   await waitFor(page, () => document.querySelector('h1')?.textContent === '授权已失效');
   assert.equal(await page.evaluate(() => !!document.querySelector('.controls')), false);
