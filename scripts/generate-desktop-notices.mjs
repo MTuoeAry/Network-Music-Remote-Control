@@ -11,7 +11,7 @@ export function generateDesktopNotices(root) {
   const folders = Object.keys(assets.packageFolders);
   const packages = new Map();
   for (const [key, lib] of Object.entries(assets.libraries)) {
-    // Build-only ILLink tasks are not distributed. QRCoder is the only runtime package.
+    // Build-only ILLink tasks are not distributed.
     if (lib.type === 'package' && !key.startsWith('Microsoft.NET.ILLink.Tasks/')) packages.set(key, lib.path);
   }
   for (const framework of Object.values(assets.project.frameworks)) {

@@ -466,7 +466,7 @@ export class RemoteClient {
         this.update({ pending: null });
         this.setError(this.cloud ? '执行结果尚未确认，请查看当前状态' : '操作未确认，请重试');
       }
-    }, this.cloud ? 5000 : COMMAND_CONFIRM_TIMEOUT_MS);
+    }, this.cloud || name === 'setRepeatMode' || name === 'setShuffle' ? 5000 : COMMAND_CONFIRM_TIMEOUT_MS);
   }
 
   /** 收到真实状态后清除等待态。 */
@@ -478,7 +478,8 @@ export class RemoteClient {
     if (pending.baselineSeq !== undefined && playback && playback.seq <= pending.baselineSeq) return;
     if (pending.name === 'setPlayerVolume' && playback?.playerVolume != null &&
         playback.playerVolume !== pending.volume) return;
-    if (pending.name === 'setRepeatMode' && playback?.repeatMode !== pending.repeatMode) return;
+    if (pending.name === 'setRepeatMode' && (playback?.repeatMode !== pending.repeatMode ||
+        (playback?.capabilities.exclusivePlayMode && playback.shuffleEnabled))) return;
     if (pending.name === 'setShuffle' && playback?.shuffleEnabled !== pending.shuffleEnabled) return;
     this.clearPending();
   }

@@ -38,6 +38,8 @@ export interface Capabilities {
   /** 兼容旧客户端：缺省为不可控制。还需相应状态非空才显示入口。 */
   repeatMode?: boolean;
   shuffle?: boolean;
+  /** 顺序、单曲、列表与随机共用一个模式选择器。 */
+  exclusivePlayMode?: boolean;
   /** 当前可读写播放器的 Windows 混音器音量。 */
   playerVolume: boolean;
   /** 封面可读取。 */

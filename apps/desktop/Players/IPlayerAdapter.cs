@@ -26,6 +26,7 @@ public sealed record PlayerCapabilities
     public bool PlayMode { get; init; }
     public bool RepeatMode { get; init; }
     public bool Shuffle { get; init; }
+    public bool ExclusivePlayMode { get; init; }
 
     /// <summary>可唯一识别 Windows 混音器中的播放器会话。</summary>
     public bool PlayerVolume { get; init; }

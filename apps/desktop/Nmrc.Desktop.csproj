@@ -32,6 +32,7 @@
     <InternalsVisibleTo Include="MediaCapabilities" />
     <InternalsVisibleTo Include="Nmrc.Desktop.Checks" />
     <Resource Include="Assets/OrangeRemote.ico" />
+    <PackageReference Include="Interop.UIAutomationClient" Version="10.19041.0" />
     <PackageReference Include="QRCoder" Version="1.6.0" />
     <EmbeddedResource Include="Assets/THIRD-PARTY-NOTICES.txt" LogicalName="Nmrc.Desktop.ThirdPartyNotices" />
   </ItemGroup>

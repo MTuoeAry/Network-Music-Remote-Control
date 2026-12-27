@@ -210,7 +210,7 @@ function validateCapabilities(raw: unknown): ValidationResult<Capabilities> {
     if (typeof v !== 'boolean') return fail(`capabilities.${String(key)} 必须为布尔值`);
     result[key] = v;
   }
-  for (const key of ['repeatMode', 'shuffle'] as const) {
+  for (const key of ['repeatMode', 'shuffle', 'exclusivePlayMode'] as const) {
     if (raw[key] !== undefined && typeof raw[key] !== 'boolean') return fail(`capabilities.${key} 必须为布尔值`);
     if (raw[key] !== undefined) result[key] = raw[key];
   }
@@ -260,6 +260,9 @@ export function validatePlaybackState(raw: unknown): ValidationResult<PlaybackSt
   if (!isSafeInt(seq) || seq < 0) return fail('state.seq 非法');
   if (repeatMode != null && !isRepeatMode(repeatMode)) return fail('state.repeatMode 非法');
   if (shuffleEnabled != null && typeof shuffleEnabled !== 'boolean') return fail('state.shuffleEnabled 非法');
+  if (capResult.value.exclusivePlayMode && (!capResult.value.playMode || !capResult.value.repeatMode ||
+      !capResult.value.shuffle || repeatMode == null || shuffleEnabled == null ||
+      (shuffleEnabled && repeatMode !== 'off'))) return fail('互斥播放模式状态不完整或冲突');
   if (sleepTimerCanExtend !== undefined && typeof sleepTimerCanExtend !== 'boolean') return fail('state.sleepTimerCanExtend 非法');
 
   // 兼容旧客户端：缺省视为未设定定时

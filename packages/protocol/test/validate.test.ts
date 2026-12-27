@@ -37,6 +37,24 @@ const validState = {
   seq: 1,
 };
 
+describe('互斥播放模式', () => {
+  it('要求完整状态，随机与循环不能同时开启', () => {
+    const capabilities = { ...validState.capabilities, playMode: true, repeatMode: true,
+      shuffle: true, exclusivePlayMode: true };
+    const state = { ...validState, capabilities, repeatMode: 'off', shuffleEnabled: true };
+    const result = validatePlaybackState(state);
+    assert.ok(result.ok && result.value.capabilities.exclusivePlayMode);
+    for (const repeatMode of ['all', 'one', 'off'])
+      assert.ok(validatePlaybackState({ ...state, repeatMode, shuffleEnabled: false }).ok);
+    for (const patch of [{ repeatMode: 'one' }, { repeatMode: 'all' }, { repeatMode: null },
+      { shuffleEnabled: null }, { capabilities: { ...capabilities, shuffle: false } },
+      { capabilities: { ...capabilities, exclusivePlayMode: 'yes' } }])
+      assert.equal(validatePlaybackState({ ...state, ...patch }).ok, false);
+    assert.ok(validatePlaybackState({ ...state, repeatMode: 'all',
+      capabilities: { ...capabilities, exclusivePlayMode: false } }).ok);
+  });
+});
+
 describe('应用独立音量', () => {
   it('指令仅接受 0–100 的整数，不能夹带其他操作', () => {
     const cmd = { name: 'setPlayerVolume', commandId: 'app', issuedAt: 1 };

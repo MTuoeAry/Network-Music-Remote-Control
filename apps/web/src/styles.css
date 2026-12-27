@@ -606,6 +606,12 @@ button:disabled, .chip:disabled { cursor: default; opacity: .4; }
   margin-top: 12px;
 }
 .play-modes .chip { min-height: 44px; }
+.play-modes.exclusive {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+.play-modes.exclusive .chip { padding-inline: 2px; font-size: 13px; }
 .play-modes .chip[aria-pressed="true"] {
   color: var(--text-primary);
   border-color: var(--text-secondary);

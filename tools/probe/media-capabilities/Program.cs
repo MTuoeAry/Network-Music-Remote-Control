@@ -2,6 +2,19 @@ using System.Text.Json;
 using Windows.Media.Control;
 using Nmrc.Desktop.Players;
 
+if (args.Contains("--mode"))
+{
+    await using var adapter = new SmtcPlayerAdapter("cloudmusic.exe");
+    await adapter.StartAsync();
+    for (int i = 0; i < 6; i++)
+    {
+        var state = await adapter.GetSnapshotAsync();
+        Console.WriteLine(JsonSerializer.Serialize(new { state?.Status, state?.Capabilities.ExclusivePlayMode,
+            state?.RepeatMode, state?.ShuffleEnabled }));
+        await Task.Delay(600);
+    }
+    return;
+}
 if (args.Contains("--verify-volume")) { await VerifyVolume.RunAsync(args.Contains("--play-sample")); return; }
 if (args.Contains("--mixer"))
 {

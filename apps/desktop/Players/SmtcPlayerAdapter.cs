@@ -22,10 +22,10 @@ namespace Nmrc.Desktop.Players;
 /// - 网易云音乐 3.1.43 播放时注册 SMTC 会话，歌名 / 歌手 / 封面 / 播放状态可读
 /// - 暂停 / 下一首 / 上一首 能力标志可用
 /// - 播放进度（IsPlaybackPositionEnabled=false）、播放模式、专辑信息不可用
-/// - 随机 / 循环 / 倍速 均未启用
+/// - 3.1.45 的播放模式可经独立的 UIA 播放栏读回，缺失时自动降级
 /// - 跟随系统时保留原媒体键路径；固定播放器的切歌走指定 SMTC 会话。独立音量由 Core Audio 单独验证
 ///
-/// 重要：控制能力以 SMTC 能力标志为准动态上报，而非写死。
+/// 按媒体会话的能力及已验证的独立读数动态上报。
 /// 不同播放器或版本能力不同，界面据此降级。
 /// </remarks>
 public sealed class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
@@ -69,6 +69,7 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
         }
         _ = PublishAsync();
     }
+    private readonly NetEasePlayMode _modes = new();
     private SystemVolume? _volume;
     private CancellationTokenSource? _pollCts;
     private Task? _pollTask;
@@ -294,6 +295,10 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
         }
 
         var app = SystemVolume.AccessPlayer(session.SourceAppUserModelId);
+        bool canRepeat = controls.IsRepeatEnabled && info.AutoRepeatMode.HasValue;
+        bool canShuffle = controls.IsShuffleEnabled && info.IsShuffleActive.HasValue;
+        var mode = UseNetEaseModes(session, info)
+            ? _modes.Snapshot(revision) : null;
         if (revision != Interlocked.Read(ref _selectionRevision)) return null;
         Capabilities = new PlayerCapabilities
         {
@@ -301,10 +306,10 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
             Previous = controls.IsPreviousEnabled,
             Next = controls.IsNextEnabled,
             Seek = controls.IsPlaybackPositionEnabled,
-            PlayMode = (controls.IsShuffleEnabled && info.IsShuffleActive.HasValue)
-                || (controls.IsRepeatEnabled && info.AutoRepeatMode.HasValue),
-            RepeatMode = controls.IsRepeatEnabled && info.AutoRepeatMode.HasValue,
-            Shuffle = controls.IsShuffleEnabled && info.IsShuffleActive.HasValue,
+            PlayMode = canRepeat || canShuffle || mode.HasValue,
+            RepeatMode = canRepeat || mode.HasValue,
+            Shuffle = canShuffle || mode.HasValue,
+            ExclusivePlayMode = mode.HasValue,
             PlayerVolume = app.HasValue,
             Cover = coverId is not null,
             Metadata = hasMetadata,
@@ -338,14 +343,20 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
             PlayerMuted = app?.Muted,
             Position = position,
             Duration = duration,
-            RepeatMode = info.AutoRepeatMode switch
+            RepeatMode = mode switch
             {
-                MediaPlaybackAutoRepeatMode.None => "off",
-                MediaPlaybackAutoRepeatMode.Track => "one",
-                MediaPlaybackAutoRepeatMode.List => "all",
-                _ => null,
+                NetEasePlayMode.Mode.Single => "one",
+                NetEasePlayMode.Mode.List => "all",
+                NetEasePlayMode.Mode.Order or NetEasePlayMode.Mode.Shuffle => "off",
+                _ => info.AutoRepeatMode switch
+                {
+                    MediaPlaybackAutoRepeatMode.None => "off",
+                    MediaPlaybackAutoRepeatMode.Track => "one",
+                    MediaPlaybackAutoRepeatMode.List => "all",
+                    _ => null,
+                },
             },
-            ShuffleEnabled = info.IsShuffleActive,
+            ShuffleEnabled = mode.HasValue ? mode == NetEasePlayMode.Mode.Shuffle : info.IsShuffleActive,
             Capabilities = Capabilities,
             UpdatedAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
             Seq = Interlocked.Increment(ref _seq),
@@ -517,12 +528,31 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
         return accepted ? (true, null) : (false, "播放器拒绝了控制请求。");
     }
 
+    private static bool UseNetEaseModes(GlobalSystemMediaTransportControlsSession session,
+        GlobalSystemMediaTransportControlsSessionPlaybackInfo info) =>
+        string.Equals(session.SourceAppUserModelId, "cloudmusic.exe", StringComparison.OrdinalIgnoreCase)
+        && !(info.Controls.IsRepeatEnabled && info.AutoRepeatMode.HasValue)
+        && !(info.Controls.IsShuffleEnabled && info.IsShuffleActive.HasValue);
+
     private async Task<(bool Ok, string? Error)> SetPlayModeAsync(ControlCommand command, CancellationToken token)
     {
         AttachCurrentSession();
         var session = _session;
         if (session is null) return (false, "未检测到播放器会话");
         var info = session.GetPlaybackInfo();
+        if (UseNetEaseModes(session, info))
+        {
+            var revision = Interlocked.Read(ref _selectionRevision);
+            bool StillCurrent()
+            {
+                if (_disposed || _pollCts?.IsCancellationRequested != false) return false;
+                AttachCurrentSession();
+                return ReferenceEquals(session, _session)
+                    && revision == Interlocked.Read(ref _selectionRevision);
+            }
+            return await _modes.SetAsync(command, revision, StillCurrent, token)
+                ? (true, null) : (false, "未能确认网易云播放模式，请查看播放器后重试");
+        }
         bool shuffle = command is ControlCommand.SetShuffleOn or ControlCommand.SetShuffleOff;
         bool enabled = command == ControlCommand.SetShuffleOn;
         var repeat = command switch
@@ -609,6 +639,7 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
             snapshot.ShuffleEnabled?.ToString() ?? string.Empty,
             snapshot.Capabilities.RepeatMode.ToString(),
             snapshot.Capabilities.Shuffle.ToString(),
+            snapshot.Capabilities.ExclusivePlayMode.ToString(),
             snapshot.Position?.ToString("F1") ?? string.Empty);
 
         if (fingerprint == _lastFingerprint) return;

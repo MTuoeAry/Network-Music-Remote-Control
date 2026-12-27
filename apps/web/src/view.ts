@@ -322,20 +322,25 @@ export function createMainView(handlers: RenderHandlers): MainView {
       pending(previous, pendingName === 'previous');
       pending(next, pendingName === 'next');
       pending(play, pendingName === 'playPause' || pendingName === 'play' || pendingName === 'pause');
+      const exclusive = caps?.exclusivePlayMode === true;
+      const changingMode = pendingName === 'setRepeatMode' || pendingName === 'setShuffle';
+      text(repeatChoices[0]!, exclusive ? '顺序播放' : '不循环');
+      modes.classList.toggle('exclusive', exclusive);
       const repeatAvailable = caps?.repeatMode === true && playback?.repeatMode != null;
       const shuffleAvailable = caps?.shuffle === true && playback?.shuffleEnabled != null;
       for (const button of repeatChoices) {
         if (repeatAvailable) {
           if (!button.parentNode) modes.insertBefore(button, shuffle.parentNode ? shuffle : null);
-          button.setAttribute('aria-pressed', String(button.dataset.repeat === playback?.repeatMode));
-          button.disabled = !controllable() || pendingName === 'setRepeatMode';
+          button.setAttribute('aria-pressed', String(button.dataset.repeat === playback?.repeatMode &&
+            !(exclusive && playback?.shuffleEnabled)));
+          button.disabled = !controllable() || (exclusive ? changingMode : pendingName === 'setRepeatMode');
           pending(button, pendingName === 'setRepeatMode');
         } else button.remove();
       }
       if (shuffleAvailable) {
         if (!shuffle.parentNode) modes.append(shuffle);
         shuffle.setAttribute('aria-pressed', String(playback?.shuffleEnabled));
-        shuffle.disabled = !controllable() || pendingName === 'setShuffle';
+        shuffle.disabled = !controllable() || (exclusive ? changingMode : pendingName === 'setShuffle');
         pending(shuffle, pendingName === 'setShuffle');
       } else shuffle.remove();
       if (repeatAvailable || shuffleAvailable) {

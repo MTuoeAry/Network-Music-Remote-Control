@@ -16,6 +16,8 @@ server.on('connection', (ws, request) => {
     if (message.type === 'desktop.pair.confirm')
       send({ type: 'pair.confirmed', requestId: message.requestId, ok: true });
     if (message.type === 'desktop.hello') {
+      // 在 hello.ack 之前触发一次上报，客户端应丢弃该快照。
+      send({ type: 'state.request' });
       const now = Date.now();
       send({
         type: 'hello.ack',

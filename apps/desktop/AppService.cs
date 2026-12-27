@@ -293,6 +293,7 @@ public sealed class AppService : IAsyncDisposable
                 playMode = snapshot.Capabilities.PlayMode,
                 repeatMode = snapshot.Capabilities.RepeatMode,
                 shuffle = snapshot.Capabilities.Shuffle,
+                exclusivePlayMode = snapshot.Capabilities.ExclusivePlayMode,
                 playerVolume = snapshot.Capabilities.PlayerVolume,
                 cover = snapshot.Capabilities.Cover,
                 metadata = snapshot.Capabilities.Metadata,

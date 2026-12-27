@@ -297,12 +297,27 @@ try {
   }
   mkdirSync('.temp/partial-render-checks', { recursive: true });
   await page.screenshot({ path: '.temp/partial-render-checks/play-modes.png', fullPage: true });
-  report({ repeatMode: null, shuffleEnabled: null });
+  const genericCaps = state.capabilities;
+  report({ capabilities: { ...genericCaps, exclusivePlayMode: true }, repeatMode: 'off', shuffleEnabled: true });
+  await waitFor(page, () => document.querySelector('.play-modes.exclusive [aria-pressed="true"]')?.textContent === '随机播放');
+  assert.equal(await page.$$eval('.play-modes [aria-pressed="true"]', entries => entries.length), 1);
+  await clickText(page, '顺序播放');
+  await waitForCommand(beforeMode + 3);
+  assert.equal(commands.at(-1).repeatMode, 'off');
+  report({ volume: 31 });
+  await sleep(180);
+  assert.equal(await page.$$eval('.play-modes button:disabled', entries => entries.length), 4);
+  report({ shuffleEnabled: false });
+  await waitFor(page, () => document.querySelector('.play-modes [aria-pressed="true"]')?.textContent === '顺序播放'
+    && !document.querySelector('.play-modes button:disabled'));
+  console.log('PASS: exclusive shuffle stays selected until the desktop confirms ordered playback');
+  report({ capabilities: genericCaps, repeatMode: null, shuffleEnabled: null });
   await waitFor(page, () => !document.querySelector('.play-modes'));
   report({ repeatMode: 'one', shuffleEnabled: true });
   await waitFor(page, () => !!document.querySelector('.play-modes'));
+  const beforeRejectedMode = commands.length;
   await clickText(page, '列表循环');
-  await waitForCommand(beforeMode + 3);
+  await waitForCommand(beforeRejectedMode + 1);
   desktop.send(JSON.stringify({ type: 'desktop.command.result', result: {
     commandId: commands.at(-1).commandId, ok: false, error: '测试播放器拒绝切换', executedAt: Date.now(),
   } }));

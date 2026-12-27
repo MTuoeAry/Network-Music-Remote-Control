@@ -80,7 +80,7 @@ try
     var notices = Nmrc.Desktop.Licenses.Read();
     var appVersion = typeof(Nmrc.Desktop.Licenses).Assembly.GetName().Version!;
     Require(notices.Contains($"Orange Remote {appVersion.Major}.{appVersion.Minor}.{appVersion.Build}") && notices.Contains("Copyright (c) 2026 MTuoeAry")
-        && notices.Contains("QRCoder/1.6.0") && notices.Contains($"Microsoft.NETCore.App.Runtime.win-x64/{Environment.Version.Major}.")
+        && notices.Contains("Interop.UIAutomationClient/10.19041.0") && notices.Contains("QRCoder/1.6.0") && notices.Contains($"Microsoft.NETCore.App.Runtime.win-x64/{Environment.Version.Major}.")
         && notices.Contains("MICROSOFT WINDOWS SOFTWARE DEVELOPMENT KIT") && notices.Length > 10000,
         "the application embeds its own MIT and the resolved runtime, QR and Windows SDK notices");
     Require(!notices.Contains("System.Data.SqlClient.sni"), "unused proprietary SNI is absent from the new distribution");
@@ -89,6 +89,18 @@ try
     PlaybackPresentationChecks.Run();
     ClientStatusPresentationChecks.Run();
     ListeningChecks.Run(directory);
+    var ring = new[] { "singleloop", "shuffle", "order", "loop" };
+    for (int i = 0; i < ring.Length; i++)
+    {
+        var parsed = NetEasePlayMode.Parse(ring[i]);
+        Require(parsed != null && NetEasePlayMode.Next(parsed.Value) == NetEasePlayMode.Parse(ring[(i + 1) % 4]),
+            "modes must match the verified NetEase order");
+    }
+    Require(NetEasePlayMode.Parse(null) == null && NetEasePlayMode.Parse("unknown") == null &&
+        NetEasePlayMode.Target(NetEasePlayMode.Mode.List, ControlCommand.SetShuffleOff) == NetEasePlayMode.Mode.List &&
+        NetEasePlayMode.Target(NetEasePlayMode.Mode.Shuffle, ControlCommand.SetRepeatOff) == NetEasePlayMode.Mode.Order,
+        "unknown or unrelated modes must not be guessed");
+    Console.WriteLine("PASS: exclusive player mode order and idempotent commands");
     var app = new SystemVolume.Channel(1, true, false, .68f, false, "app");
     var other = new SystemVolume.Channel(2, false, true, 1f, false, "other");
     Require(SystemVolume.SupportsSource("CloudMusic.exe") && !SystemVolume.SupportsSource("notcloudmusic.exe") &&

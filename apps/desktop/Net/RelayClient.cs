@@ -407,10 +407,12 @@ public sealed class RelayClient : IAsyncDisposable
     /// <summary>发送消息。连接不可用时静默丢弃（由重连机制兜底）。</summary>
     public async Task<bool> TrySendAsync(object message)
     {
-        if (_socket?.State != WebSocketState.Open) return false;
+        // WebSocket 已打开时 hello 可能还没发出。握手确认后 AppService 会补报完整快照。
+        var socket = _socket;
+        if (socket?.State != WebSocketState.Open || State != ConnectionState.Connected) return false;
         try
         {
-            await SendAsync(message, CancellationToken.None);
+            await SendAsync(message, CancellationToken.None, socket);
             return true;
         }
         catch
@@ -419,9 +421,9 @@ public sealed class RelayClient : IAsyncDisposable
         }
     }
 
-    private async Task SendAsync(object message, CancellationToken token)
+    private async Task SendAsync(object message, CancellationToken token, ClientWebSocket? connection = null)
     {
-        var socket = _socket ?? throw new InvalidOperationException("尚未连接");
+        var socket = connection ?? _socket ?? throw new InvalidOperationException("尚未连接");
         byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(message);
         using var sendTimeout = CancellationTokenSource.CreateLinkedTokenSource(token);
         sendTimeout.CancelAfter(TimeSpan.FromSeconds(8));
