@@ -199,12 +199,24 @@ public sealed class AppService : IAsyncDisposable
     private async void OnPlayerStateChanged(object? sender, PlaybackSnapshot snapshot)
     {
         TrackCommandChange(snapshot);
+        var previous = LatestSnapshot;
         LatestSnapshot = snapshot;
+        if (previous != null && OnlyProgressChanged(previous, snapshot))
+        {
+            // 纯进度变化不重复刷新托盘、封面和诊断日志。云端无人查看时只保留本地最新值。
+            if (_relay is { State: ConnectionState.Connected } relay && (!relay.IsCloud || relay.HasActiveSubscribers))
+                await ReportStateAsync(snapshot);
+            return;
+        }
         SnapshotChanged?.Invoke(this, snapshot);
         bool sent = await ReportStateAsync(snapshot);
         Log($"StateChanged: status={snapshot.Status} track={snapshot.Track?.Title ?? "null"} sent={sent}");
 
     }
+
+    internal static bool OnlyProgressChanged(PlaybackSnapshot previous, PlaybackSnapshot next) =>
+        previous.Position.HasValue && next.Position.HasValue &&
+        previous with { Position = next.Position, Seq = next.Seq, UpdatedAt = next.UpdatedAt } == next;
 
     /// <summary>已上传过的封面 ID，避免重复传输。</summary>
     private readonly HashSet<string> _uploadedCovers = new();

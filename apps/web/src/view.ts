@@ -2,7 +2,7 @@
  * 移动端界面渲染。
  *
  * 严格遵循 doc/DESIGN.md 与需求验收：
- * - 能力检测为 false 的控件不渲染（无进度条、无播放模式按钮）。
+ * - 播放模式按能力展示，进度只显示电脑确认的有效读数。
  * - 缺失字段不留占位符（专辑为空则不显示该行）。
  * - 指令发出后进入等待态，界面数据不变；收到桌面端真实状态后才更新。
  */
@@ -39,6 +39,12 @@ function formatRemaining(sec: number): string {
   }
   if (sec >= 60) return `${Math.ceil(sec / 60)} 分钟`;
   return `${sec} 秒`;
+}
+
+function clock(seconds: number): string {
+  const pad = (n: number) => String(Math.floor(n)).padStart(2, '0');
+  const hours = Math.floor(seconds / 3600);
+  return (hours ? hours + ':' : '') + pad(seconds / 60 % 60) + ':' + pad(seconds % 60);
 }
 
 /** 状态条文案与状态值。 */
@@ -104,6 +110,11 @@ export function createMainView(handlers: RenderHandlers): MainView {
   const album = h('div', { class: 'player' });
   const player = h('div', { class: 'player' });
   const track = h('div', { class: 'track' }, title, artist);
+  const elapsed = h('span');
+  const length = h('span');
+  const fill = h('div', { class: 'progress-fill' });
+  const rail = h('div', { class: 'progress-rail', role: 'progressbar', 'aria-label': '播放进度', 'aria-valuemin': '0' }, fill);
+  const progress = h('div', { class: 'playback-progress' }, rail, elapsed, length);
   const controls = h('div', { class: 'controls' });
   const previous = h('button', { class: 'ctrl ctrl-prev', 'aria-label': '上一首', html: ICON_PREV });
   const play = h('button', { class: 'ctrl ctrl-primary', 'aria-label': '播放', html: ICON_PLAY });
@@ -325,6 +336,24 @@ export function createMainView(handlers: RenderHandlers): MainView {
         text(player, playback.player.name);
         if (!player.parentNode) track.append(player);
       } else player.remove();
+
+      const position = playback?.position;
+      const duration = playback?.duration;
+      if (controllable() && hasTrack && (playback?.status === 'playing' || playback?.status === 'paused') &&
+          position != null && duration != null && Number.isFinite(position) && Number.isFinite(duration) &&
+          duration > 0 && position >= 0 && position <= duration) {
+        text(elapsed, clock(position));
+        text(length, clock(duration));
+        rail.setAttribute('aria-valuemax', String(duration));
+        rail.setAttribute('aria-valuenow', String(position));
+        rail.setAttribute('aria-valuetext', clock(position) + ' / ' + clock(duration));
+        fill.style.transform = 'scaleX(' + position / duration + ')';
+        if (!rail.parentNode) progress.append(rail, elapsed, length);
+        if (!progress.parentNode) root.insertBefore(progress, controls);
+      } else if (progress.parentNode && controllable() && hasTrack && playback?.status !== 'idle') {
+        // 换曲和循环回到开头时可能短暂没有读数。清掉内容，保持播放键位置。
+        if (rail.parentNode) progress.replaceChildren();
+      } else progress.remove();
 
       if (caps?.previous !== false) {
         if (!previous.parentNode) controls.insertBefore(previous, play);

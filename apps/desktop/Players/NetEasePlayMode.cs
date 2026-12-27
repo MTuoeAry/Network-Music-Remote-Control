@@ -52,22 +52,38 @@ internal sealed class NetEasePlayMode
     private long _generation = -1;
     private long _sampled;
     private Reading? _last;
+    private readonly NetEaseProgress _progress = new();
+    private NetEaseProgress.Source? _source;
+    private NetEaseProgress.Sample? _sample;
+    private long _progressAt;
 
     // UIA 可能阻塞。定期在 MTA 后台读取，不让每 300ms 的快照、切歌、音量等待它。
-    internal Mode? Snapshot(long generation)
+    internal (Mode? Mode, NetEaseProgress.Sample? Progress) Snapshot(long generation, NetEaseProgress.Source? source)
     {
         lock (_gate)
         {
             long age = Environment.TickCount64 - _sampled;
-            if (!_changing && _refresh.IsCompleted && (_generation != generation || age >= 1500))
+            // 切换模式也会刷新 _sampled，不能因此推迟进度采样。
+            long progressAge = Environment.TickCount64 - _progressAt;
+            if (!_changing && _refresh.IsCompleted && (_generation != generation || _source != source ||
+                progressAge >= (source?.Playing == true ? 800 : 1500)))
             {
                 _refresh = Task.Run(() =>
                 {
                     var reading = Read();
-                    lock (_gate) Store(generation, reading);
+                    var sample = reading != null && source is { } track && _toolbar is { } bar
+                        ? _progress.Read(track, bar.Window, bar.Walker, bar.Raw, bar.Play) : null;
+                    lock (_gate)
+                    {
+                        Store(generation, reading);
+                        _source = source;
+                        _sample = sample;
+                        _progressAt = _sampled;
+                    }
                 });
             }
-            return generation == _generation && age < 4000 ? _last?.Value : null;
+            if (generation != _generation || age >= 4000) return default;
+            return (_last?.Value, source == _source && progressAge < 3500 ? _sample : null);
         }
     }
 
@@ -124,7 +140,7 @@ internal sealed class NetEasePlayMode
         return state?.Value == target ? state : null;
     }
 
-    private sealed record Toolbar(nint Window, int Pid, IUIAutomationTreeWalker Walker, IUIAutomationElement Play);
+    private sealed record Toolbar(nint Window, int Pid, IUIAutomationTreeWalker Walker, IUIAutomationTreeWalker Raw, IUIAutomationElement Play);
 
     // 轮询与指令在 MTA 串行执行。只复用当前窗口的播放栏定位，不缓存模式按钮或其状态。
     private Toolbar? _toolbar;
@@ -145,8 +161,19 @@ internal sealed class NetEasePlayMode
                 var condition = ui.CreatePropertyCondition(AutomationIdProperty, "btn_pc_minibar_play");
                 var play = element.FindFirstWithOptions(TreeScope.TreeScope_Descendants,
                     condition, TreeTraversalOptions.TreeTraversalOptions_LastToFirstOrder, root);
-                if (play == null) return null;
-                toolbar = new Toolbar(renderer.Window, renderer.Pid, ui.ControlViewWalker, play);
+                if (play == null)
+                {
+                    // 网易云冷启动可能只返回空的 CEF 根节点。读取 MSAA 客户区以请求
+                    // 构建无障碍树，等下一次常规轮询重新定位，不激活窗口或发送点击。
+                    if (root.GetCurrentPattern(LegacyAccessiblePattern) is IUIAutomationLegacyIAccessiblePattern client &&
+                        client.GetIAccessible() is { } document && document.accChildCount == 0)
+                    {
+                        document.accLocation(out int left, out int top, out int w, out int h, client.CurrentChildId);
+                        if (w > 0 && h > 0) _ = document.accHitTest(left + w / 2, top + h / 2);
+                    }
+                    return null;
+                }
+                toolbar = new Toolbar(renderer.Window, renderer.Pid, ui.ControlViewWalker, ui.RawViewWalker, play);
             }
             if (toolbar.Play.CurrentAutomationId != "btn_pc_minibar_play") return null;
             var walker = toolbar.Walker;

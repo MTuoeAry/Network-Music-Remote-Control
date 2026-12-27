@@ -89,6 +89,35 @@ try
     PlaybackPresentationChecks.Run();
     ClientStatusPresentationChecks.Run();
     ListeningChecks.Run(directory);
+    using (var tracks = System.Text.Json.JsonDocument.Parse("""
+        {"list":[{"track":{"name":"A","artists":[{"name":"B"}],"duration":113108}},
+                 {"track":{"name":"C","artists":[{"name":"B"}],"duration":90000}},
+                 {"track":{"name":"C","artists":[{"name":"B"}],"duration":91000}}]}
+        """))
+    {
+        Require(NetEaseProgress.DurationSeconds(tracks.RootElement, "A", "B") == 113.108 &&
+            NetEaseProgress.DurationSeconds(tracks.RootElement, "A", "C") == null &&
+            NetEaseProgress.DurationSeconds(tracks.RootElement, "C", "B") == null,
+            "match title and artist and reject conflicting durations");
+    }
+    var meter = new NetEaseProgress();
+    var source = new NetEaseProgress.Source(1, "A", "B", true);
+    Require(meter.Observe(source, 1, 100, 100, 1000, 0) == null &&
+        meter.Observe(source, 1, 100, 100, 1000, 900) == null &&
+        meter.Observe(source, 1, 100, 120, 1000, 1800)?.Position == 12 &&
+        meter.Observe(source, 1, 100, 120, 1000, 4900) == null &&
+        meter.Observe(source with { Title = "C" }, 1, 100, 20, 1000, 5100) == null,
+        "unconfirmed, frozen and different tracks must not reuse a playing position");
+    var paused = source with { Playing = false };
+    Require(meter.Observe(paused, 1, 100, 200, 1000, 6000) == null &&
+        meter.Observe(paused, 1, 100, 200, 1000, 9000)?.Position == 20 &&
+        meter.Observe(paused, 2, 100, 300, 1000, 12000) == null, "pause must not drift or cross windows");
+    var sample = new PlaybackSnapshot { Status = "playing", Position = 10, Duration = 100, Capabilities = new() };
+    Require(Nmrc.Desktop.AppService.OnlyProgressChanged(sample, sample with { Position = 11, Seq = 2, UpdatedAt = 3 }) &&
+        !Nmrc.Desktop.AppService.OnlyProgressChanged(sample, sample with { Position = null }) &&
+        !Nmrc.Desktop.AppService.OnlyProgressChanged(sample, sample with { Position = 11, Volume = 1 }),
+        "only a pure time tick can skip inactive cloud subscribers");
+    Console.WriteLine("PASS: read-only track progress, freshness, cache matching and subscriber updates");
     var ring = new[] { "singleloop", "shuffle", "order", "loop" };
     for (int i = 0; i < ring.Length; i++)
     {

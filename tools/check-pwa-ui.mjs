@@ -66,7 +66,7 @@ window.show = async (scene) => {
     if (scene === 'netease-modes') {
       playback.player = {id:'cloudmusic', name:'网易云音乐'};
       Object.assign(playback.capabilities, {playMode:true, repeatMode:true, shuffle:true, exclusivePlayMode:true, playerVolume:true});
-      Object.assign(playback, {repeatMode:'one', shuffleEnabled:false, playerVolume:68, playerMuted:false});
+      Object.assign(playback, {repeatMode:'one', shuffleEnabled:false, position:49.1, duration:183.2, playerVolume:68, playerMuted:false});
     }
     if (scene === 'modes') { playback.capabilities.repeatMode = true; playback.capabilities.shuffle = true; playback.repeatMode = 'one'; playback.shuffleEnabled = false; }
     const state = {link: scene === 'reconnecting' ? 'reconnecting' : 'online', deviceOnline: scene !== 'offline',

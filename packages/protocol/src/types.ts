@@ -31,7 +31,7 @@ export interface Capabilities {
   previous: boolean;
   /** 下一首。 */
   next: boolean;
-  /** 播放进度显示与拖动。网易云 3.1.43 实测为 false。 */
+  /** 播放器原生跳转能力，独立于只读进度。 */
   seek: boolean;
   /** 播放模式切换（随机 / 循环）。网易云 3.1.43 实测为 false。 */
   playMode: boolean;
@@ -82,9 +82,9 @@ export interface PlaybackState {
   playerMuted?: boolean | null;
   /** 系统静音状态。 */
   muted: boolean;
-  /** 播放进度（秒）。仅当 capabilities.seek 为 true 时有意义，否则为 null。 */
+  /** 播放进度（秒）。只读也可上报，缺失时为 null。 */
   position: number | null;
-  /** 曲目总时长（秒）。仅当 capabilities.seek 为 true 时有意义，否则为 null。 */
+  /** 曲目总时长（秒）。只读也可上报，缺失时为 null。 */
   duration: number | null;
   /** 播放器真实上报的循环/随机状态；缺省或 null 表示未知。 */
   repeatMode?: RepeatMode | null;

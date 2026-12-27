@@ -176,7 +176,7 @@ HTTP 提供注册、媒体资源、授权恢复与客户端更新；不提供任
 | `muted` | 系统静音，布尔 |
 | `playerVolume` | 可选，0–100 整数或 `null`。当前仅在 `player.id=cloudmusic` 且 `capabilities.playerVolume=true` 时提供 Windows 应用混音器读数 |
 | `playerMuted` | 可选，布尔或 `null`。应用会话的静音状态，只读，随有效的 `playerVolume` 提供 |
-| `position` / `duration` | `null` 或 ≥0 的有限数；仅 `capabilities.seek=true` 时有意义 |
+| `position` / `duration` | 秒数或 `null`。读取进度独立于 `capabilities.seek`。仅在 `duration > 0` 且 `0 ≤ position ≤ duration` 时成对展示。`seek` 表示播放器原生跳转能力，当前协议不下发跳转指令。 |
 | `capabilities` | 原 9 个键必须齐全且为布尔；可选 `repeatMode` / `shuffle` / `exclusivePlayMode` 为布尔，缺省按不支持处理 |
 | `repeatMode` | 可选 `off` / `one` / `all` / `null`；真实循环状态，缺省表示未知 |
 | `shuffleEnabled` | 可选布尔或 `null`；真实随机状态，缺省表示未知 |
@@ -208,6 +208,8 @@ HTTP 提供注册、媒体资源、授权恢复与客户端更新；不提供任
 
 > 当 `capabilities.exclusivePlayMode=true` 时，必须同时支持播放模式、循环与随机，且两个读数均有效。顺序、单曲、列表分别上报 `off`、`one`、`all` 并将 `shuffleEnabled` 设为 false。随机上报 `off` 和 true。选择顺序时还需确认随机已关闭。其他播放器保留循环和随机各自独立的含义。
 >
+> 网易云 3.1.45 的只读进度由桌面端读取真实播放栏的已播宽度比例，结合本机 `playingList` 中曲名和歌手匹配且时长无歧义的条目换算。读数受像素取整和采样间隔影响。播放中需观察到变化，连续约 3 秒不动、来源变动或无法核对时停止提供旧值。手机端不自行累加时间。
+
 > 网易云 3.1.45 缺少原生模式支持时，客户端只调用该播放器可识别的播放栏按钮。窗口被遮挡、最小化或收进托盘时，客户端通过 Windows 无障碍接口调用模式控件的默认操作，无需激活播放器。无法唯一定位播放栏或两个接口读数不一致时，隐藏模式入口。最多前进三次，每步重新确认同一播放器、窗口、模式及预期顺序。遇到不一致即停止，结果可能停在中间模式，以重新读取的快照为准。
 >
 > 应用音量与系统音量分别控制。旧客户端或没有有效应用读数时，手机端只显示系统音量。桌面端在默认输出设备上匹配 `cloudmusic.exe` 的独立会话，手机不能指定 PID 或音频设备。应用音量指令不改变静音状态，也不控制网易云内部的音量滑块。

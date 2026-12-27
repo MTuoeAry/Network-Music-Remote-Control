@@ -216,6 +216,36 @@ body {
   overflow-wrap: anywhere;
 }
 
+/* 已播放时间与总时长。无滑块，避免暗示可以拖动。 */
+.playback-progress {
+  margin: clamp(12px, 2.4vh, 22px) 8px 0;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  row-gap: 6px;
+  font-size: 12px;
+  line-height: 16px;
+  min-height: 26px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+.progress-rail {
+  grid-column: 1 / -1;
+  height: 4px;
+  overflow: hidden;
+  background: var(--border);
+  border-radius: 4px;
+}
+.progress-fill {
+  height: 100%;
+  background: var(--accent);
+  transform-origin: left;
+  border-radius: inherit;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .progress-fill { transition: transform 240ms ease-out; }
+}
+.playback-progress + .controls { margin-top: clamp(6px, 1.2vh, 14px); }
+
 /* ---------- 主控区 ---------- */
 
 .controls {

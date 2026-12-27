@@ -22,7 +22,7 @@ namespace Nmrc.Desktop.Players;
 /// - 网易云音乐 3.1.43 播放时注册 SMTC 会话，歌名 / 歌手 / 封面 / 播放状态可读
 /// - 暂停 / 下一首 / 上一首 能力标志可用
 /// - 播放进度（IsPlaybackPositionEnabled=false）、播放模式、专辑信息不可用
-/// - 3.1.45 的播放模式可经独立的 UIA 播放栏读回，缺失时自动降级
+/// - 3.1.45 另经 UIA 播放栏读回模式和只读进度，缺失时自动降级
 /// - 跟随系统时保留原媒体键路径；固定播放器的切歌走指定 SMTC 会话。独立音量由 Core Audio 单独验证
 ///
 /// 按媒体会话的能力及已验证的独立读数动态上报。
@@ -277,28 +277,39 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
             // 元数据读取失败时保持空值，不以假数据填充
         }
 
-        // 播放进度：仅当能力标志启用时才上报
+        // 读取与跳转独立，不能用是否允许写入来判断时间轴是否可读。
         double? position = null;
         double? duration = null;
-        if (controls.IsPlaybackPositionEnabled)
+        try
         {
-            try
+            var timeline = session.GetTimelineProperties();
+            if (timeline.EndTime > timeline.StartTime && timeline.Position >= timeline.StartTime &&
+                timeline.Position <= timeline.EndTime)
             {
-                var timeline = session.GetTimelineProperties();
-                position = timeline.Position.TotalSeconds;
-                duration = timeline.EndTime.TotalSeconds;
-            }
-            catch
-            {
-                // 保持 null
+                position = (timeline.Position - timeline.StartTime).TotalSeconds;
+                duration = (timeline.EndTime - timeline.StartTime).TotalSeconds;
             }
         }
+        catch { /* 未提供有效时间轴。 */ }
 
         var app = SystemVolume.AccessPlayer(session.SourceAppUserModelId);
         bool canRepeat = controls.IsRepeatEnabled && info.AutoRepeatMode.HasValue;
         bool canShuffle = controls.IsShuffleEnabled && info.IsShuffleActive.HasValue;
-        var mode = UseNetEaseModes(session, info)
-            ? _modes.Snapshot(revision) : null;
+        NetEasePlayMode.Mode? mode = null;
+        if (UseNetEaseModes(session, info))
+        {
+            var playing = info.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
+            var source = position == null && hasMetadata && !string.IsNullOrWhiteSpace(artist) &&
+                (playing || info.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Paused)
+                ? new NetEaseProgress.Source(revision, title, artist, playing) : (NetEaseProgress.Source?)null;
+            var observed = _modes.Snapshot(revision, source);
+            mode = observed.Mode;
+            if (observed.Progress is { } progress)
+            {
+                position = progress.Position;
+                duration = progress.Duration;
+            }
+        }
         if (revision != Interlocked.Read(ref _selectionRevision)) return null;
         Capabilities = new PlayerCapabilities
         {
@@ -640,6 +651,7 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
             snapshot.Capabilities.RepeatMode.ToString(),
             snapshot.Capabilities.Shuffle.ToString(),
             snapshot.Capabilities.ExclusivePlayMode.ToString(),
+            snapshot.Duration?.ToString("F2") ?? string.Empty,
             snapshot.Position?.ToString("F1") ?? string.Empty);
 
         if (fingerprint == _lastFingerprint) return;

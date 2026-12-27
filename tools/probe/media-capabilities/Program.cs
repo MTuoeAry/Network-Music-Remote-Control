@@ -2,15 +2,15 @@ using System.Text.Json;
 using Windows.Media.Control;
 using Nmrc.Desktop.Players;
 
-if (args.Contains("--mode"))
+if (args.Contains("--mode") || args.Contains("--progress"))
 {
     await using var adapter = new SmtcPlayerAdapter("cloudmusic.exe");
     await adapter.StartAsync();
-    for (int i = 0; i < 6; i++)
+    for (int i = 0; i < (args.Contains("--progress") ? 16 : 6); i++)
     {
         var state = await adapter.GetSnapshotAsync();
         Console.WriteLine(JsonSerializer.Serialize(new { state?.Status, state?.Capabilities.ExclusivePlayMode,
-            state?.RepeatMode, state?.ShuffleEnabled }));
+            state?.RepeatMode, state?.ShuffleEnabled, state?.Position, state?.Duration, state?.Capabilities.Seek }));
         await Task.Delay(600);
     }
     return;

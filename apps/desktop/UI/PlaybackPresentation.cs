@@ -71,7 +71,7 @@ public static class PlaybackPresentation
         Add(caps.Metadata, "歌名与歌手");
         Add(caps.Cover, "封面");
         Add(caps.Album, "专辑信息");
-        Add(caps.Seek, "播放进度");
+        Add(snapshot.Position.HasValue && snapshot.Duration > 0, "播放进度");
         // The aggregate PlayMode flag may represent only one of these controls.
         Add(caps.RepeatMode, "循环模式");
         Add(caps.Shuffle, "随机播放");

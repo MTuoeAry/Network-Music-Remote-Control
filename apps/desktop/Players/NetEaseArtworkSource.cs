@@ -79,9 +79,20 @@ public sealed class NetEaseArtworkSource : IDisposable
     public static IReadOnlyList<Uri> FindArtworkUrls(JsonElement root, string title, string artist)
     {
         var result = new List<Uri>();
+        foreach (var track in MatchingTracks(root, title, artist))
+        {
+            if (!track.TryGetProperty("album", out var album)) continue;
+            var url = TrustedArtworkUri(Text(album, "picUrl"));
+            if (url is not null) result.Add(url);
+        }
+        return result;
+    }
+
+    internal static IEnumerable<JsonElement> MatchingTracks(JsonElement root, string title, string artist)
+    {
         if (string.IsNullOrWhiteSpace(title) || string.IsNullOrWhiteSpace(artist)
             || root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("list", out var list)
-            || list.ValueKind != JsonValueKind.Array) return result;
+            || list.ValueKind != JsonValueKind.Array) yield break;
         foreach (var entry in list.EnumerateArray())
         {
             if (entry.ValueKind != JsonValueKind.Object || !entry.TryGetProperty("track", out var track)
@@ -90,14 +101,11 @@ public sealed class NetEaseArtworkSource : IDisposable
             string[] names = artists.EnumerateArray().Select(a => Text(a, "name") ?? "").ToArray();
             if (names.Length == 0 || names.Any(string.IsNullOrWhiteSpace)
                 // 网易云 SMTC 在合唱曲目中可能只给出一位歌手（实测《坏女孩》：徐良 / 小凌 → 徐良）。
-                // 允许精确命中其中一位，仍须唯一图片 URL 且通过缩略图内容核对，不能模糊搜索歌手。
+                // 允许精确命中其中一位，调用方仍要排除歧义，不能模糊搜索歌手。
                 || !(names.Contains(artist, StringComparer.Ordinal)
                     || new[] { "/", " / ", ", ", " & " }.Any(separator => string.Join(separator, names) == artist))) continue;
-            if (!track.TryGetProperty("album", out var album)) continue;
-            var url = TrustedArtworkUri(Text(album, "picUrl"));
-            if (url is not null) result.Add(url);
+            yield return track;
         }
-        return result;
     }
 
     private static string? Text(JsonElement value, string property) =>

@@ -35,6 +35,9 @@ export interface PendingCommand {
   minutes?: number;
   /** Timer-only updates may reuse the latest playback snapshot; those cannot confirm a new player command. */
   baselineSeq?: number;
+  baselineTrack?: PlaybackState['track'];
+  baselineMuted?: boolean;
+  baselineStatus?: PlaybackState['status'];
   repeatMode?: Command['repeatMode'];
   shuffleEnabled?: boolean;
 }
@@ -453,6 +456,9 @@ export class RemoteClient {
         name,
         startedAt: Date.now(),
         baselineSeq: this.state.playback?.seq,
+        baselineTrack: this.state.playback?.track,
+        baselineMuted: this.state.playback?.muted,
+        baselineStatus: this.state.playback?.status,
         ...(volume !== undefined ? { volume } : {}),
         ...(minutes !== undefined ? { minutes } : {}),
         ...(command.repeatMode !== undefined ? { repeatMode: command.repeatMode } : {}),
@@ -476,6 +482,16 @@ export class RemoteClient {
     // A background snapshot is not confirmation that this timer command was accepted.
     if (['setSleepTimer', 'extendSleepTimer', 'cancelSleepTimer'].includes(pending.name)) return;
     if (pending.baselineSeq !== undefined && playback && playback.seq <= pending.baselineSeq) return;
+    // 周期性进度快照也会增加 seq，不能把它当成播放、暂停或调音确认。
+    if (pending.name === 'toggleMute' && playback?.muted === pending.baselineMuted) return;
+    if (pending.name === 'playPause' && playback?.status === pending.baselineStatus) return;
+    if ((pending.name === 'previous' || pending.name === 'next') &&
+        playback?.track?.title === pending.baselineTrack?.title &&
+        playback?.track?.artist === pending.baselineTrack?.artist &&
+        playback?.track?.album === pending.baselineTrack?.album) return;
+    if (pending.name === 'play' && playback?.status !== 'playing') return;
+    if (pending.name === 'pause' && playback?.status !== 'paused') return;
+    if (pending.name === 'setVolume' && playback?.volume !== pending.volume) return;
     if (pending.name === 'setPlayerVolume' && playback?.playerVolume != null &&
         playback.playerVolume !== pending.volume) return;
     if (pending.name === 'setRepeatMode' && (playback?.repeatMode !== pending.repeatMode ||

@@ -19,7 +19,7 @@ public sealed record PlayerCapabilities
     public bool Previous { get; init; } = true;
     public bool Next { get; init; } = true;
 
-    /// <summary>播放进度显示与拖动。网易云 3.1.43 不支持。</summary>
+    /// <summary>播放器原生跳转能力。只读进度由 Position 和 Duration 决定。</summary>
     public bool Seek { get; init; }
 
     /// <summary>播放模式切换（随机 / 循环）。网易云 3.1.43 不支持。</summary>
