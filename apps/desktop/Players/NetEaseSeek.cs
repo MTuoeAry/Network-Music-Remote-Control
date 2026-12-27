@@ -48,12 +48,12 @@ internal sealed record NetEaseSeek(int Pid, nint Host, nint Browser, nint Widget
     private static bool Matches(nint h, int pid, string kind) =>
         h != 0 && GetWindowThreadProcessId(h, out int owner) != 0 && owner == pid && NetEasePlayMode.Class(h) == kind;
 
-    private bool Attached(nint renderer) => Matches(Host, Pid, "OrpheusBrowserHost") &&
+    internal bool Attached(nint renderer) => Matches(Host, Pid, "OrpheusBrowserHost") &&
         Matches(Browser, Pid, "CefBrowserWindow") && GetParent(Browser) == Host &&
         Matches(Widget, Pid, "Chrome_WidgetWin_0") && GetParent(Widget) == Browser &&
         Matches(renderer, Pid, "Chrome_RenderWidgetHostHWND") && GetParent(renderer) == Widget;
 
-    private bool Surface(out tagRECT size)
+    internal bool Surface(out tagRECT size)
     {
         nint surface = 0;
         bool ambiguous = false;
@@ -198,7 +198,7 @@ internal sealed record NetEaseSeek(int Pid, nint Host, nint Browser, nint Widget
 
     // CEF 可能临时激活已禁用的渲染子窗口，托盘下也如此。只在按下后的短等待内
     // 归还给同一个前台窗口。检测到用户切换应用或目标已变化就不再干预。
-    private void WaitForPress(nint renderer, nint front, uint thread, int owner)
+    internal void WaitForPress(nint renderer, nint front, uint thread, int owner)
     {
         var timer = Stopwatch.StartNew();
         int attempts = 0;

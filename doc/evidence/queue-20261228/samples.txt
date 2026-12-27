@@ -1,0 +1,31 @@
+[min-scan]
+{"count":50,"candidate":"1981847209","Status":"paused"}
+range=6..25 matched=20
+range=0..10 matched=26
+range=0..10 matched=26
+range=5..23 matched=26
+range=18..36 matched=37
+range=31..49 matched=50
+[scan-cli]
+{"count":50,"candidate":"1981847209","Status":"paused"}
+range=0..15 matched=16
+range=0..15 matched=16
+range=10..28 matched=29
+range=23..41 matched=42
+range=36..49 matched=50
+[min-done]
+{"count":50,"candidate":"1981847209","Status":"paused"}
+start=1981847209 position=14.2 minimized=True visible=True
+verified=1973113519 status=playing seconds=1.04->1.95
+returned=1981847209 status=paused
+volume=68 minimized=True visible=True
+restoreFrom=1.97 seek=True
+restoredSeconds=14.42
+[tray-done]
+{"count":50,"candidate":"1981847209","Status":"paused"}
+start=1981847209 position=14.2 minimized=False visible=False
+verified=1973113519 status=playing seconds=1.04->1.95
+returned=1981847209 status=paused
+volume=68 minimized=False visible=False
+restoreFrom=1.97 seek=True
+restoredSeconds=14.2

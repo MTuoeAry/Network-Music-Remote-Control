@@ -15,6 +15,11 @@ if (args.Contains("--mode") || args.Contains("--progress"))
     }
     return;
 }
+if (args is ["--queue"] or ["--verify-queue"] or ["--verify-queue", _])
+{
+    await VerifyQueue.RunAsync(args[0] == "--verify-queue", args.ElementAtOrDefault(1));
+    return;
+}
 if (args.Contains("--verify-background-seek")) { await VerifyBackgroundSeek.RunAsync(); return; }
 if (args.Contains("--verify-volume")) { await VerifyVolume.RunAsync(args.Contains("--play-sample")); return; }
 if (args.Contains("--mixer"))

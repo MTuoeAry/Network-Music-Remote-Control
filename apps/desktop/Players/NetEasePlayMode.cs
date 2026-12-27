@@ -281,7 +281,7 @@ internal sealed class NetEasePlayMode
         }
     }
 
-    private static (nint Window, int Pid)? FindRenderer()
+    internal static (nint Window, int Pid)? FindRenderer()
     {
         var pids = new HashSet<int>();
         foreach (var process in Process.GetProcessesByName("cloudmusic"))

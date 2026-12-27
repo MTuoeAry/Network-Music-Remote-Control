@@ -89,6 +89,7 @@ try
     PlaybackPresentationChecks.Run();
     ClientStatusPresentationChecks.Run();
     ListeningChecks.Run(directory);
+    QueueChecks.Run();
     using (var tracks = System.Text.Json.JsonDocument.Parse("""
         {"list":[{"track":{"name":"A","artists":[{"name":"B"}],"duration":113108}},
                  {"track":{"name":"C","artists":[{"name":"B"}],"duration":90000}},

@@ -1,0 +1,100 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text.RegularExpressions;
+using System.Text.Json;
+
+namespace Nmrc.Desktop.Players;
+
+// 仅供本机能力验证。playingList 是候选快照，不能代替播放器当前状态。
+internal static class NetEaseQueue
+{
+    internal sealed record Song(string Id, int Order, string Title, string[] Artists, string Album, int DurationMs)
+    {
+        internal bool Matches(string title, string artist) => title == Title &&
+            (Artists.Contains(artist, StringComparer.Ordinal) ||
+             new[] { "/", " / ", ", ", " & " }.Any(s => string.Join(s, Artists) == artist));
+
+        internal bool MatchesRow(string label)
+        {
+            var seconds = DurationMs / 1000;
+            var time = FormattableString.Invariant($"{seconds / 60:00}:{seconds % 60:00}");
+            string suffix = " " + string.Join(" / ", Artists) + " " + time;
+            if (label.Length < Title.Length + suffix.Length || !label.StartsWith(Title, StringComparison.Ordinal) ||
+                !label.EndsWith(suffix, StringComparison.Ordinal)) return false;
+            // 只允许实测的别名和徽标。不能把“歌名 Remix”当成“歌名”。
+            return Regex.IsMatch(label[Title.Length..^suffix.Length],
+                @"\A(?:（[^\r\n]*）)?(?: (?:fromCloudDisk|clouddiskAndDownload|Tag: VIP|jymaster|MV|tagsmall|sky))*\z",
+                RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
+        }
+    }
+
+    internal static Song[] Read()
+    {
+        string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Netease", "CloudMusic", "webdata", "file", "playingList");
+        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        if (file.Length is 0 or > 8 * 1024 * 1024) throw new InvalidDataException("播放队列文件大小异常");
+        using var doc = JsonDocument.Parse(file);
+        return Parse(doc.RootElement);
+    }
+
+    internal static Song[] Parse(JsonElement root)
+    {
+        static string Text(JsonElement obj, string name)
+        {
+            var s = obj.GetProperty(name).GetString();
+            if (string.IsNullOrWhiteSpace(s) || s.Length > 1024) throw new InvalidDataException("无效的曲目信息");
+            return s;
+        }
+
+        var list = root.GetProperty("list");
+        if (list.GetArrayLength() is 0 or > 10000) throw new InvalidDataException("播放队列不可用");
+        var songs = new Song[list.GetArrayLength()];
+        var ids = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in list.EnumerateArray())
+        {
+            var track = entry.GetProperty("track");
+            var id = Text(track, "id");
+            int order = entry.GetProperty("displayOrder").GetInt32();
+            int duration = track.GetProperty("duration").GetInt32();
+            var artists = track.GetProperty("artists").EnumerateArray().Select(a => Text(a, "name")).ToArray();
+            if (entry.GetProperty("resourceType").GetString() != "track" ||
+                !long.TryParse(id, NumberStyles.None, CultureInfo.InvariantCulture, out long value) ||
+                value <= 0 || value.ToString(CultureInfo.InvariantCulture) != id || !ids.Add(id) ||
+                id != Text(entry, "trackId") || id != Text(entry, "resourceId") ||
+                order < 0 || order >= songs.Length || songs[order] != null ||
+                duration is <= 0 or > 86400000 || artists.Length == 0)
+                throw new InvalidDataException("队列存在不支持的条目、重复标识或顺序冲突");
+            songs[order] = new Song(id, order, Text(track, "name"), artists,
+                Text(track.GetProperty("album"), "name"), duration);
+        }
+        return songs;
+    }
+
+    internal static bool Same(Song[] a, Song[] b) => a.Length == b.Length && a.Zip(b).All(pair =>
+        pair.First with { Artists = pair.Second.Artists } == pair.Second &&
+        pair.First.Artists.SequenceEqual(pair.Second.Artists));
+
+    internal static bool Confirmed(Song[] songs, string targetId, PlaybackSnapshot first,
+        PlaybackSnapshot second, string activeRow)
+    {
+        bool Matches(PlaybackSnapshot sample) => sample.Status == "playing" &&
+            sample.Track is { } track && Resolve(songs, track.Title, track.Artist) is { } song &&
+            song.Id == targetId && sample.Duration == song.DurationMs / 1000d &&
+            sample.Position is >= 0 && sample.Position < sample.Duration &&
+            activeRow.StartsWith("pause ", StringComparison.Ordinal) && song.MatchesRow(activeRow[6..]);
+
+        return first.Player != null && first.Player == second.Player &&
+            !string.IsNullOrEmpty(first.SeekToken) && first.SeekToken == second.SeekToken &&
+            Matches(first) && Matches(second) && second.Position - first.Position >= 0.5;
+    }
+
+    internal static Song? Resolve(IEnumerable<Song> songs, string title, string artist)
+    {
+        var matches = songs.Where(song => song.Matches(title, artist)).Take(2).ToArray();
+        return matches.Length == 1 ? matches[0] : null;
+    }
+}
