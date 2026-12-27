@@ -105,10 +105,14 @@ export function isCommandName(v: unknown): v is CommandName {
   return typeof v === 'string' && COMMAND_NAME_SET.has(v);
 }
 
+function isSeekToken(value: unknown): value is string {
+  return typeof value === 'string' && /^[0-9a-f]{32}$/.test(value);
+}
+
 export function validateCommand(raw: unknown): ValidationResult<Command> {
   if (!isRecord(raw)) return fail('command 必须为对象');
 
-  const { commandId, name, volume, minutes, repeatMode, shuffleEnabled, issuedAt } = raw;
+  const { commandId, name, position, seekToken, volume, minutes, repeatMode, shuffleEnabled, issuedAt } = raw;
 
   if (!isNonEmptyString(commandId) || commandId.length > 64) {
     return fail('commandId 缺失或超长');
@@ -119,6 +123,15 @@ export function validateCommand(raw: unknown): ValidationResult<Command> {
   if (!isSafeInt(issuedAt) || issuedAt <= 0) {
     return fail('issuedAt 必须为正整数时间戳');
   }
+
+  if (name === 'seek') {
+    if (!isSafeInt(position) || position < 0 || position > 86_400) return fail('seek 的 position 必须为 0-86400 的整数');
+    if (!isSeekToken(seekToken)) return fail('seek 的 seekToken 非法');
+    if (volume !== undefined || minutes !== undefined || repeatMode !== undefined || shuffleEnabled !== undefined)
+      return fail('seek 参数不匹配');
+    return ok({ commandId, name, position, seekToken, issuedAt });
+  }
+  if (position !== undefined || seekToken !== undefined) return fail(`${name} 不接受跳转参数`);
 
   if (name === 'setRepeatMode') {
     if (!isRepeatMode(repeatMode)) return fail('setRepeatMode 的 repeatMode 必须为 off / one / all');
@@ -220,7 +233,7 @@ function validateCapabilities(raw: unknown): ValidationResult<Capabilities> {
 export function validatePlaybackState(raw: unknown): ValidationResult<PlaybackState> {
   if (!isRecord(raw)) return fail('state 必须为对象');
 
-  const { status, player, track, volume, muted, playerVolume, playerMuted, position, duration, capabilities, updatedAt, seq, sleepTimerRemainingSec,
+  const { status, player, track, volume, muted, playerVolume, playerMuted, position, duration, seekToken, capabilities, updatedAt, seq, sleepTimerRemainingSec,
     repeatMode, shuffleEnabled, sleepTimerCanExtend } =
     raw;
 
@@ -248,6 +261,10 @@ export function validatePlaybackState(raw: unknown): ValidationResult<PlaybackSt
 
   const capResult = validateCapabilities(capabilities);
   if (!capResult.ok) return capResult;
+  if (seekToken != null && (!isSeekToken(seekToken) || !capResult.value.seek ||
+      position === null || duration === null || duration <= 0 || position > duration)) {
+    return fail('state.seekToken 非法或缺少可跳转的有效时间轴');
+  }
   if (playerVolume != null && (!isSafeInt(playerVolume) || playerVolume < 0 || playerVolume > 100 ||
       !capResult.value.playerVolume || playerResult.value?.id !== 'cloudmusic')) {
     return fail('state.playerVolume 非法或与播放器能力不匹配');
@@ -281,6 +298,7 @@ export function validatePlaybackState(raw: unknown): ValidationResult<PlaybackSt
     ...(playerMuted != null ? { playerMuted } : {}),
     position: position ?? null,
     duration: duration ?? null,
+    ...(seekToken !== undefined ? { seekToken } : {}),
     capabilities: capResult.value,
     updatedAt,
     seq,

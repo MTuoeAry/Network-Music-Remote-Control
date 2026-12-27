@@ -56,9 +56,10 @@ internal sealed class NetEasePlayMode
     private NetEaseProgress.Source? _source;
     private NetEaseProgress.Sample? _sample;
     private long _progressAt;
+    private bool _canSeek;
 
     // UIA 可能阻塞。定期在 MTA 后台读取，不让每 300ms 的快照、切歌、音量等待它。
-    internal (Mode? Mode, NetEaseProgress.Sample? Progress) Snapshot(long generation, NetEaseProgress.Source? source)
+    internal (Mode? Mode, NetEaseProgress.Sample? Progress, bool CanSeek) Snapshot(long generation, NetEaseProgress.Source? source)
     {
         lock (_gate)
         {
@@ -78,12 +79,13 @@ internal sealed class NetEasePlayMode
                         Store(generation, reading);
                         _source = source;
                         _sample = sample;
+                        _canSeek = _toolbar?.SeekTarget != null;
                         _progressAt = _sampled;
                     }
                 });
             }
             if (generation != _generation || age >= 4000) return default;
-            return (_last?.Value, source == _source && progressAge < 3500 ? _sample : null);
+            return (_last?.Value, source == _source && progressAge < 3500 ? _sample : null, _canSeek);
         }
     }
 
@@ -92,6 +94,68 @@ internal sealed class NetEasePlayMode
         _generation = generation;
         _last = value;
         _sampled = Environment.TickCount64;
+    }
+
+    internal async Task<bool> SeekAsync(NetEaseProgress.Source source, int seconds, string tokenId,
+        Func<bool> current, CancellationToken token)
+    {
+        Task refresh;
+        lock (_gate)
+        {
+            if (_changing || !_canSeek || _source != source || _sample?.Token != tokenId ||
+                Environment.TickCount64 - _progressAt >= 3500) return false;
+            _changing = true;
+            refresh = _refresh;
+        }
+        try
+        {
+            await refresh.WaitAsync(token).ConfigureAwait(false);
+            return await Task.Run(() =>
+            {
+                NetEaseProgress.Sample? Measure()
+                {
+                    if (token.IsCancellationRequested || Read() == null || _toolbar is not { } t) return null;
+                    var sample = _progress.Read(source, t.Window, t.Walker, t.Raw, t.Play);
+                    return sample?.Token == tokenId ? sample : null;
+                }
+
+                if (Read() == null || token.WaitHandle.WaitOne(125) || Measure() is not { } before ||
+                    _toolbar is not { SeekTarget: { } target } bar || !current() ||
+                    seconds < 0 || seconds >= before.Duration) return false;
+                if (Math.Abs(seconds - before.Position) <= 0.35) return true;
+                var clock = Stopwatch.StartNew();
+                bool dispatched = target.Drag(bar.Window, bar.Root,
+                    () => NetEaseProgress.FindLine(source, bar.Walker, bar.Raw, bar.Play),
+                    seconds, before.Duration, current, token);
+                if (!dispatched) return false;
+
+                // 拖动中的预览和自然播放都不算执行成功。等待释放后同曲连续两次读回。
+                int matches = 0;
+                while (clock.ElapsedMilliseconds < 2900 && !token.WaitHandle.WaitOne(140))
+                {
+                    if (Measure() is not { } after || !NetEaseProgress.Confirmed(before, after,
+                        seconds, source.Playing, clock.Elapsed.TotalSeconds))
+                    {
+                        matches = 0;
+                        continue;
+                    }
+                    if (++matches < 2) continue;
+                    if (!current()) return false;
+                    lock (_gate)
+                    {
+                        _sampled = Environment.TickCount64;
+                        _sample = after;
+                        _progressAt = _sampled;
+                    }
+                    return true;
+                }
+                return false;
+            }, token).ConfigureAwait(false);
+        }
+        finally
+        {
+            lock (_gate) _changing = false;
+        }
     }
 
     internal async Task<bool> SetAsync(ControlCommand command, long generation,
@@ -140,7 +204,7 @@ internal sealed class NetEasePlayMode
         return state?.Value == target ? state : null;
     }
 
-    private sealed record Toolbar(nint Window, int Pid, IUIAutomationTreeWalker Walker, IUIAutomationTreeWalker Raw, IUIAutomationElement Play);
+    private sealed record Toolbar(nint Window, int Pid, IUIAutomationTreeWalker Walker, IUIAutomationTreeWalker Raw, IUIAutomationElement Play, IUIAutomationElement Root, NetEaseSeek? SeekTarget);
 
     // 轮询与指令在 MTA 串行执行。只复用当前窗口的播放栏定位，不缓存模式按钮或其状态。
     private Toolbar? _toolbar;
@@ -173,7 +237,8 @@ internal sealed class NetEasePlayMode
                     }
                     return null;
                 }
-                toolbar = new Toolbar(renderer.Window, renderer.Pid, ui.ControlViewWalker, ui.RawViewWalker, play);
+                toolbar = new Toolbar(renderer.Window, renderer.Pid, ui.ControlViewWalker, ui.RawViewWalker, play, root,
+                    NetEaseSeek.Locate(renderer.Pid));
             }
             if (toolbar.Play.CurrentAutomationId != "btn_pc_minibar_play") return null;
             var walker = toolbar.Walker;
@@ -250,7 +315,7 @@ internal sealed class NetEasePlayMode
         return completed && !ambiguous && hostPid.HasValue && found?.Pid == hostPid ? found : null;
     }
 
-    private static string Class(nint window)
+    internal static string Class(nint window)
     {
         var name = new StringBuilder(128);
         GetClassName(window, name, name.Capacity);

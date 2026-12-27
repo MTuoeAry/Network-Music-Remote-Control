@@ -447,6 +447,27 @@ describe('指令转发与安全边界', () => {
     await h.close();
   });
 
+  it('透传可跳转曲目标识和目标秒数，拒绝缺失标识的跳转', async () => {
+    const { client: desktop } = await connectDesktop(h);
+    const mobile = await bindMobile(h, await requestPairing(h, desktop));
+    const seekToken = '0123456789abcdef0123456789abcdef';
+    const state = makeState(1, { status: 'playing', position: 20.5, duration: 180, seekToken });
+    state.capabilities.seek = true;
+    desktop.send({ type: 'desktop.state', state });
+    const update = await mobile.client.wait(m => m.type === 'state.update');
+    assert.equal(update.type, 'state.update');
+    assert.equal(update.state.seekToken, seekToken);
+    mobile.client.send(validCommand('invalid-seek', 'seek', { position: 0 }));
+    const error = await mobile.client.wait(m => m.type === 'error');
+    assert.equal(error.type, 'error');
+    assert.equal(error.code, 'INVALID_COMMAND');
+    const request = validCommand('valid-seek', 'seek', { position: 0, seekToken });
+    mobile.client.send(request);
+    const relay = await desktop.wait(m => m.type === 'command.relay');
+    assert.equal(relay.type, 'command.relay');
+    assert.deepEqual(relay.command, request.command);
+  });
+
   it('循环与随机目标参数原样转发，真实模式状态回传', async () => {
     const { client: desktop } = await connectDesktop(h);
     const mobile = await bindMobile(h, await requestPairing(h, desktop));

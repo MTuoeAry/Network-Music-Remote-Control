@@ -31,7 +31,7 @@ export interface Capabilities {
   previous: boolean;
   /** 下一首。 */
   next: boolean;
-  /** 播放器原生跳转能力，独立于只读进度。 */
+  /** 允许跳转。需同时取得有效进度与 seekToken 才能发起拖动。 */
   seek: boolean;
   /** 播放模式切换（随机 / 循环）。网易云 3.1.43 实测为 false。 */
   playMode: boolean;
@@ -86,6 +86,8 @@ export interface PlaybackState {
   position: number | null;
   /** 曲目总时长（秒）。只读也可上报，缺失时为 null。 */
   duration: number | null;
+  /** 当前可跳转曲目的标识，旧客户端或只读时间轴可缺省。 */
+  seekToken?: string | null;
   /** 播放器真实上报的循环/随机状态；缺省或 null 表示未知。 */
   repeatMode?: RepeatMode | null;
   shuffleEnabled?: boolean | null;
@@ -112,6 +114,7 @@ export type CommandName =
   | 'pause'
   | 'next'
   | 'previous'
+  | 'seek'
   | 'setVolume'
   | 'setPlayerVolume'
   | 'toggleMute'
@@ -126,6 +129,9 @@ export interface Command {
   /** 客户端生成的唯一 ID（UUID），用于端到端确认。 */
   commandId: string;
   name: CommandName;
+  /** seek 的目标秒数（0–86400 的整数）和拖动开始时的曲目标识。 */
+  position?: number;
+  seekToken?: string;
   /** setVolume 或 setPlayerVolume 时必填，0-100 的整数。 */
   volume?: number;
   /** setSleepTimer / extendSleepTimer 时必填，1-180 分钟。 */
@@ -500,6 +506,7 @@ export const COMMAND_NAMES: readonly CommandName[] = Object.freeze([
   'pause',
   'next',
   'previous',
+  'seek',
   'setVolume',
   'setPlayerVolume',
   'toggleMute',

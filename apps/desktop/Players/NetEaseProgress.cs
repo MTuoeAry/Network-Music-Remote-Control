@@ -9,7 +9,8 @@ namespace Nmrc.Desktop.Players;
 internal sealed class NetEaseProgress
 {
     internal readonly record struct Source(long Generation, string Title, string Artist, bool Playing);
-    internal readonly record struct Sample(double Position, double Duration);
+    internal readonly record struct Sample(double Position, double Duration, string Token);
+    private string _token = "";
 
     private readonly string _path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "Netease", "CloudMusic", "webdata", "file", "playingList");
@@ -44,21 +45,31 @@ internal sealed class NetEaseProgress
         return _duration;
     }
 
+    internal static IUIAutomationElement? FindLine(Source source, IUIAutomationTreeWalker control,
+        IUIAutomationTreeWalker raw, IUIAutomationElement play)
+    {
+        var group = control.GetParentElement(play);
+        var cover = control.GetFirstChildElement(group);
+        // 悬停或拖动后网易云在封面之前插入滑块和时间提示，排列会随光标变化。
+        if (cover?.CurrentControlType == 50015) cover = control.GetNextSiblingElement(cover);
+        if (cover?.CurrentControlType == 50000) cover = control.GetNextSiblingElement(cover);
+        if (cover?.CurrentControlType != 50006 || control.GetNextSiblingElement(cover)?.CurrentName != source.Title)
+            return null;
+        var bar = raw.GetParentElement(raw.GetParentElement(play));
+        if (bar?.CurrentAutomationId != "page_pc_mini_bar") return null;
+        var line = raw.GetFirstChildElement(bar);
+        for (int i = 0; i < 5 && line != null && line.CurrentName != "播放进度调节"; i++)
+            line = raw.GetNextSiblingElement(line);
+        return line?.CurrentName == "播放进度调节" ? line : null;
+    }
+
     internal Sample? Read(Source source, nint window, IUIAutomationTreeWalker control,
         IUIAutomationTreeWalker raw, IUIAutomationElement play)
     {
         try
         {
-            var group = control.GetParentElement(play);
-            var cover = control.GetFirstChildElement(group);
-            if (cover?.CurrentControlType != 50006 || control.GetNextSiblingElement(cover)?.CurrentName != source.Title)
-                return null;
-            var bar = raw.GetParentElement(raw.GetParentElement(play));
-            if (bar?.CurrentAutomationId != "page_pc_mini_bar") return null;
-            var line = raw.GetFirstChildElement(bar);
-            for (int i = 0; i < 5 && line != null && line.CurrentName != "播放进度调节"; i++)
-                line = raw.GetNextSiblingElement(line);
-            if (line?.CurrentName != "播放进度调节") return null;
+            var line = FindLine(source, control, raw, play);
+            if (line == null) return null;
             // 3.1.45 的前两层为命中区域和底轨，第三层为已播长度。后续小标记不代表进度。
             var bounds = line.CurrentBoundingRectangle;
             int width = bounds.right - bounds.left;
@@ -86,6 +97,17 @@ internal sealed class NetEaseProgress
         }
     }
 
+    internal static bool Confirmed(Sample before, Sample after, int seconds, bool playing, double elapsed)
+    {
+        if (before.Token != after.Token || before.Duration != after.Duration ||
+            seconds < 0 || seconds >= before.Duration || Math.Abs(after.Position - before.Position) < 0.1)
+            return false;
+        double delta = after.Position - seconds;
+        if (delta < -0.55 || delta > (playing ? Math.Min(1.85, elapsed + 0.5) : 0.55)) return false;
+        // 小幅向前跳转正好落在自然播放区间时无法区分，宁可提示未确认。
+        return !playing || after.Position < before.Position || after.Position - before.Position > elapsed + 0.6;
+    }
+
     // 最小化后首次读到的可能是旧帧。播放中须见到真实变化才显示，不在本地计时推算。
     internal Sample? Observe(Source source, nint window, double duration, int filled, int width, long now)
     {
@@ -93,6 +115,10 @@ internal sealed class NetEaseProgress
         long gap = now - _previousAt;
         _previousAt = now;
         _previous = (source, window, duration, filled, width);
+        // 新歌、新播放器或不同长度均使在途拖动失效。暂停与换封面不换标识。
+        if (old is not { } prior || prior.Window != window || prior.Duration != duration ||
+            (prior.Source with { Playing = source.Playing }) != source)
+            _token = Guid.NewGuid().ToString("N");
         if (gap > 3500 || old is not { } last || last.Source != source || last.Window != window ||
             last.Duration != duration || last.Width != width)
         {
@@ -105,6 +131,6 @@ internal sealed class NetEaseProgress
             _moving = true;
         }
         if (source.Playing && (!_moving || now - _lastMovement >= 3000)) return null;
-        return new Sample(Math.Round(duration * filled / width, 2), duration);
+        return new Sample(Math.Round(duration * filled / width, 2), duration, _token);
     }
 }

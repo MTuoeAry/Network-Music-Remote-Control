@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { PROTOCOL_VERSION } from '../src/types.js';
 import {
   parseClientMessage,
+  parseServerMessage,
   validateCommand,
   validateCommandResult,
   validatePlaybackState,
@@ -36,6 +37,51 @@ const validState = {
   updatedAt: 1_700_000_000_000,
   seq: 1,
 };
+
+describe('播放进度跳转', () => {
+  const seekToken = '0123456789abcdef0123456789abcdef';
+  const seek = { commandId: 'seek-1', name: 'seek', issuedAt: 1, position: 60, seekToken };
+  const invalidTokens = ['', seekToken.slice(1), seekToken + '0', seekToken.toUpperCase(), 'g'.repeat(32), 123];
+  const state = { ...validState, capabilities: { ...validState.capabilities, seek: true },
+    position: 0, duration: 180.25, seekToken };
+
+  it('手机和桌面消息均保留目标秒数和当前曲目标识', () => {
+    for (const position of [0, 45, 86_400]) {
+      const command = { ...seek, position };
+      const mobile = { type: 'mobile.command', command };
+      const relay = { type: 'command.relay', command };
+      assert.deepEqual(parseClientMessage(JSON.stringify(mobile)), { ok: true, value: mobile });
+      assert.deepEqual(parseServerMessage(JSON.stringify(relay)), { ok: true, value: relay });
+    }
+  });
+
+  it('拒绝非法目标和混合参数，其他指令不能夹带目标或曲目标识', () => {
+    for (const position of [undefined, null, -1, 0.5, 86_401, Infinity, NaN, '42'])
+      assert.equal(validateCommand({ ...seek, position }).ok, false);
+    for (const token of [undefined, null, ...invalidTokens])
+      assert.equal(validateCommand({ ...seek, seekToken: token }).ok, false);
+    for (const extra of [{ volume: 0 }, { minutes: 1 }, { repeatMode: 'one' }, { shuffleEnabled: false }])
+      assert.equal(validateCommand({ ...seek, ...extra }).ok, false);
+    for (const other of [{ name: 'next' }, { name: 'setVolume', volume: 1 }, { name: 'setSleepTimer', minutes: 5 },
+      { name: 'setShuffle', shuffleEnabled: false }, { name: 'setRepeatMode', repeatMode: 'off' }])
+      for (const extra of [{ position: 0 }, { seekToken }])
+        assert.equal(validateCommand({ ...other, ...extra, commandId: 'c', issuedAt: 1 }).ok, false);
+  });
+
+  it('兼容缺省和空标识，非空标识要求有效的可跳转时间轴', () => {
+    for (const token of [undefined, null, seekToken]) {
+      const result = validatePlaybackState({ ...state, seekToken: token });
+      assert.ok(result.ok);
+      assert.equal(result.value.seekToken, token);
+    }
+    assert.ok(validatePlaybackState({ ...validState, seekToken: null }).ok);
+    for (const token of invalidTokens)
+      assert.equal(validatePlaybackState({ ...state, seekToken: token }).ok, false);
+    for (const patch of [{ position: null }, { duration: null }, { duration: 0 }, { position: 181 },
+      { capabilities: validState.capabilities }])
+      assert.equal(validatePlaybackState({ ...state, ...patch }).ok, false);
+  });
+});
 
 describe('互斥播放模式', () => {
   it('要求完整状态，随机与循环不能同时开启', () => {

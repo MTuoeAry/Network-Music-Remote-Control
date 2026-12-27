@@ -19,7 +19,7 @@ public sealed record PlayerCapabilities
     public bool Previous { get; init; } = true;
     public bool Next { get; init; } = true;
 
-    /// <summary>播放器原生跳转能力。只读进度由 Position 和 Duration 决定。</summary>
+    /// <summary>播放器跳转能力，远端操作还需有效 SeekToken。只读进度由 Position 和 Duration 决定。</summary>
     public bool Seek { get; init; }
 
     /// <summary>播放模式切换（随机 / 循环）。网易云 3.1.43 不支持。</summary>
@@ -72,6 +72,7 @@ public sealed record PlaybackSnapshot
 
     /// <summary>总时长（秒）。仅当能力支持时有意义。</summary>
     public double? Duration { get; init; }
+    public string? SeekToken { get; init; }
     /// <summary>off / one / all；未上报时为 null。</summary>
     public string? RepeatMode { get; init; }
     public bool? ShuffleEnabled { get; init; }
@@ -79,6 +80,11 @@ public sealed record PlaybackSnapshot
     public required PlayerCapabilities Capabilities { get; init; }
     public long UpdatedAt { get; init; }
     public long Seq { get; init; }
+}
+
+internal interface ISeekablePlayer
+{
+    Task<bool> SeekAsync(int position, string seekToken, CancellationToken token);
 }
 
 /// <summary>可下发的控制指令。与协议白名单保持一致。</summary>

@@ -321,6 +321,25 @@ test('client heartbeat is auto-answered and authoritative state survives multipl
   pc.send({ type: 'desktop.state', state: { ...state, sleepTimerRemainingSec: 59 } });
   assert.equal((await phone.take('state.update')).state.sleepTimerRemainingSec, 59);
 });
+test('seek targets and track tokens survive the relay and are part of the command receipt', async (t) => {
+  const h = await harness(t);
+  const pc = await h.socket(true),
+    phone = await h.socket();
+  const seekToken = '0123456789abcdef0123456789abcdef';
+  const state = { ...idleState(1, Date.now()), status: 'playing', position: 0, duration: 180.32, seekToken };
+  state.capabilities.seek = true;
+  pc.send({ type: 'desktop.state', state });
+  assert.equal((await phone.take('state.update')).state.seekToken, seekToken);
+  const command = { commandId: randomUUID(), name: 'seek', position: 90, seekToken, issuedAt: Date.now() };
+  phone.send({ type: 'mobile.command', command });
+  assert.deepEqual((await pc.take('command.relay')).command, command);
+  for (const patch of [{ position: 91 }, { seekToken: 'a'.repeat(32) }]) {
+    phone.send({ type: 'mobile.command', command: { ...command, ...patch } });
+    assert.equal((await phone.take('error')).code, 'INVALID_COMMAND');
+  }
+  assert.equal(pc.messages.filter((m) => m.type === 'command.relay').length, 0);
+});
+
 test('request IDs, persistent receipts and deadlines prevent duplicate controls', async (t) => {
   const h = await harness(t);
   const pc = await h.socket(true),

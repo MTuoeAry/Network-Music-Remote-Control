@@ -294,6 +294,7 @@ public sealed class AppService : IAsyncDisposable
             playerMuted = snapshot.PlayerMuted,
             position = snapshot.Position,
             duration = snapshot.Duration,
+            seekToken = snapshot.SeekToken,
             repeatMode = snapshot.RepeatMode,
             shuffleEnabled = snapshot.ShuffleEnabled,
             capabilities = new
@@ -555,6 +556,28 @@ public sealed class AppService : IAsyncDisposable
         int? minutes = commandEl.TryGetProperty("minutes", out var minEl) && minEl.ValueKind == JsonValueKind.Number
             ? minEl.GetInt32()
             : null;
+
+        if (name == "seek")
+        {
+            if (_player is not ISeekablePlayer player || volume != null || minutes != null ||
+                !commandEl.TryGetProperty("position", out var pos) || pos.ValueKind != JsonValueKind.Number ||
+                !pos.TryGetInt32(out int seconds) || seconds is < 0 or > 86400 ||
+                !commandEl.TryGetProperty("seekToken", out var key) || key.ValueKind != JsonValueKind.String ||
+                key.GetString() is not { Length: 32 } seekToken || LatestSnapshot?.SeekToken != seekToken)
+            {
+                await ReportResultAsync(commandId, false, "曲目或进度已变化，请重新选择位置");
+                return;
+            }
+            using var deadline = new CancellationTokenSource(3400);
+            bool confirmed = false;
+            try { confirmed = await player.SeekAsync(seconds, seekToken, deadline.Token).WaitAsync(deadline.Token); }
+            catch (OperationCanceledException) { }
+            long elapsed = clock.ElapsedMilliseconds;
+            await ReportResultAsync(commandId, confirmed, confirmed ? null : "无法确认跳转，请查看当前进度");
+            await SyncCurrentStateAsync();
+            if (_relay != null) await _relay.ReportCommandTimingAsync(commandId, elapsed, confirmed ? elapsed : null);
+            return;
+        }
 
         // 定时暂停不走播放器接口：计时在桌面端，到点再调用精确暂停。
         if (name is "setSleepTimer" or "extendSleepTimer")

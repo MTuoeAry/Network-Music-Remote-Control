@@ -112,6 +112,27 @@ try
     Require(meter.Observe(paused, 1, 100, 200, 1000, 6000) == null &&
         meter.Observe(paused, 1, 100, 200, 1000, 9000)?.Position == 20 &&
         meter.Observe(paused, 2, 100, 300, 1000, 12000) == null, "pause must not drift or cross windows");
+    var seekMeter = new NetEaseProgress();
+    seekMeter.Observe(source, 1, 200, 100, 1000, 0);
+    var prior = seekMeter.Observe(source, 1, 200, 120, 1000, 1000)!.Value;
+    var tick = seekMeter.Observe(source, 1, 200, 125, 1000, 2000)!.Value;
+    Require(prior.Token.Length == 32 && prior.Token == tick.Token &&
+        !NetEaseProgress.Confirmed(prior, tick, 25, true, 1) &&
+        !NetEaseProgress.Confirmed(prior, prior, 24, false, 1) &&
+        NetEaseProgress.Confirmed(prior, tick with { Position = 80.4 }, 80, true, 1) &&
+        NetEaseProgress.Confirmed(prior, tick with { Position = 0.3 }, 0, false, 1) &&
+        !NetEaseProgress.Confirmed(prior, tick with { Position = 80.9 }, 80, false, 1) &&
+        !NetEaseProgress.Confirmed(prior, tick with { Position = 200 }, 200, false, 1),
+        "readback must match the requested position, not natural playback, end of track or a static sample");
+    seekMeter.Observe(paused, 1, 200, 125, 1000, 3000);
+    Require(seekMeter.Observe(paused, 1, 200, 125, 1000, 4000)?.Token == prior.Token,
+        "pause must not replace the track token");
+    var changedSong = paused with { Title = "B" };
+    seekMeter.Observe(changedSong, 1, 200, 400, 1000, 5000);
+    var otherTrack = seekMeter.Observe(changedSong, 1, 200, 400, 1000, 6000)!.Value;
+    Require(otherTrack.Token != prior.Token && !NetEaseProgress.Confirmed(prior, otherTrack, 80, false, 1),
+        "a delayed seek must never affect another track of equal duration");
+    Console.WriteLine("PASS: seek identity and readback reject stale targets and natural time ticks");
     var sample = new PlaybackSnapshot { Status = "playing", Position = 10, Duration = 100, Capabilities = new() };
     Require(Nmrc.Desktop.AppService.OnlyProgressChanged(sample, sample with { Position = 11, Seq = 2, UpdatedAt = 3 }) &&
         !Nmrc.Desktop.AppService.OnlyProgressChanged(sample, sample with { Position = null }) &&

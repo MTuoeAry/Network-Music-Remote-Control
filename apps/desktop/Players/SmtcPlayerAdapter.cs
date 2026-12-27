@@ -28,7 +28,7 @@ namespace Nmrc.Desktop.Players;
 /// 按媒体会话的能力及已验证的独立读数动态上报。
 /// 不同播放器或版本能力不同，界面据此降级。
 /// </remarks>
-public sealed class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
+public sealed class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection, ISeekablePlayer
 {
     private const string AdapterId = "smtc";
     private const string AdapterName = "Windows 媒体会话";
@@ -278,6 +278,7 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
         }
 
         // 读取与跳转独立，不能用是否允许写入来判断时间轴是否可读。
+        string? seekToken = null;
         double? position = null;
         double? duration = null;
         try
@@ -308,6 +309,7 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
             {
                 position = progress.Position;
                 duration = progress.Duration;
+                if (duration is > 1 and <= 86400 && observed.CanSeek) seekToken = progress.Token;
             }
         }
         if (revision != Interlocked.Read(ref _selectionRevision)) return null;
@@ -316,7 +318,7 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
             PlayPause = controls.IsPlayEnabled || controls.IsPauseEnabled,
             Previous = controls.IsPreviousEnabled,
             Next = controls.IsNextEnabled,
-            Seek = controls.IsPlaybackPositionEnabled,
+            Seek = seekToken != null || controls.IsPlaybackPositionEnabled,
             PlayMode = canRepeat || canShuffle || mode.HasValue,
             RepeatMode = canRepeat || mode.HasValue,
             Shuffle = canShuffle || mode.HasValue,
@@ -354,6 +356,7 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
             PlayerMuted = app?.Muted,
             Position = position,
             Duration = duration,
+            SeekToken = seekToken,
             RepeatMode = mode switch
             {
                 NetEasePlayMode.Mode.Single => "one",
@@ -545,6 +548,36 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
         && !(info.Controls.IsRepeatEnabled && info.AutoRepeatMode.HasValue)
         && !(info.Controls.IsShuffleEnabled && info.IsShuffleActive.HasValue);
 
+    async Task<bool> ISeekablePlayer.SeekAsync(int position, string seekToken, CancellationToken token)
+    {
+        try
+        {
+            var snapshot = await GetSnapshotAsync(token);
+            if (snapshot?.SeekToken != seekToken || snapshot.Track is not { } track ||
+                snapshot.Duration is not double duration || position < 0 || position >= duration) return false;
+            var session = _session;
+            long revision = Interlocked.Read(ref _selectionRevision);
+            if (session == null || !UseNetEaseModes(session, session.GetPlaybackInfo())) return false;
+            var source = new NetEaseProgress.Source(revision, track.Title, track.Artist, snapshot.Status == "playing");
+            bool Current()
+            {
+                if (_disposed || token.IsCancellationRequested || _pollCts?.IsCancellationRequested != false) return false;
+                AttachCurrentSession();
+                return ReferenceEquals(session, _session) && revision == Interlocked.Read(ref _selectionRevision);
+            }
+            bool SameSong()
+            {
+                if (!Current()) return false;
+                var media = session.TryGetMediaPropertiesAsync().AsTask(token).GetAwaiter().GetResult();
+                return media?.Title == track.Title && media.Artist == track.Artist &&
+                    (session.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing)
+                        == source.Playing && Current();
+            }
+            return await _modes.SeekAsync(source, position, seekToken, SameSong, token);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { return false; }
+    }
+
     private async Task<(bool Ok, string? Error)> SetPlayModeAsync(ControlCommand command, CancellationToken token)
     {
         AttachCurrentSession();
@@ -651,6 +684,7 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
             snapshot.Capabilities.RepeatMode.ToString(),
             snapshot.Capabilities.Shuffle.ToString(),
             snapshot.Capabilities.ExclusivePlayMode.ToString(),
+            snapshot.SeekToken ?? string.Empty,
             snapshot.Duration?.ToString("F2") ?? string.Empty,
             snapshot.Position?.ToString("F1") ?? string.Empty);
 
