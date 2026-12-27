@@ -171,6 +171,11 @@ body {
   display: block;
 }
 
+.cover-wrap img.cover-with-sleeve {
+  transform-origin: center bottom;
+  transform: scale(1.17);
+}
+
 .cover-wrap .placeholder {
   color: var(--text-tertiary);
   font-size: 48px;

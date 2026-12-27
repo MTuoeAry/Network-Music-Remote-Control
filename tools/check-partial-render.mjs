@@ -17,7 +17,8 @@ const bindingToken = 'partial-render-browser-test-token';
 const deviceToken = 'partial-render-desktop-test-token';
 server.store.createDevice('dev_partial', '隔离测试电脑', deviceToken, Date.now());
 server.store.createBinding('bnd_partial', 'dev_partial', bindingToken, '测试浏览器', Date.now());
-for (const id of ['cover-one', 'cover-two']) {
+const sleeveIds = ['a6924dcb8f7b0d33b3ae8f724628f46e', '721497b618d5fefce0854fa8341cabd7'];
+for (const id of ['cover-one', 'cover-two', ...sleeveIds]) {
   server.store.putCover(id, 'dev_partial', 'image/png', readFileSync('apps/web/public/icon-180.png'), Date.now());
 }
 
@@ -471,6 +472,21 @@ try {
   await waitFor(page, () => document.querySelector('.track .title')?.textContent === '恢复后曲目' && !document.querySelector('.ctrl-primary')?.disabled);
   assert.equal(await page.evaluate(() => document.querySelector('.cover-wrap img')?.getAttribute('src').endsWith('/cover-two')), true);
   assert.equal(await page.evaluate(() => window.saved.root === document.querySelector('#app > .screen') && window.saved.slider === document.querySelector('.volume input[type="range"]')), true);
+  for (const coverId of [...sleeveIds, 'cover-one']) {
+    report({ track: { ...state.track, coverId } });
+    await waitFor(page, (id) => {
+      const img = document.querySelector('.cover-wrap img');
+      return img?.src.endsWith('/' + id) && img.naturalWidth > 0;
+    }, coverId);
+    const crop = await page.evaluate(() => {
+      const frame = document.querySelector('.cover-wrap').getBoundingClientRect();
+      const img = document.querySelector('.cover-wrap img').getBoundingClientRect();
+      return { top: (frame.top - img.top) / img.height, bottom: Math.abs(frame.bottom - img.bottom) };
+    });
+    assert.ok(crop.bottom < 1);
+    assert.ok(coverId === 'cover-one' ? crop.top === 0 : crop.top >= 0.14 && crop.top < 0.15);
+  }
+  console.log('PASS: only the two sleeve covers are reframed, including after a track change');
   desktop.send(JSON.stringify({ type: 'desktop.revoke', bindingId: 'bnd_partial' }));
   await waitFor(page, () => document.querySelector('h1')?.textContent === '授权已失效');
   assert.equal(await page.evaluate(() => !!document.querySelector('.controls')), false);

@@ -30,6 +30,12 @@ import type { RemoteState } from './remote';
 import { loadTimerMinutes, validTimerMinutes } from './timer-preferences';
 import { h, brand, navigation, iconButton } from './ui';
 
+// 《18 Plus》原图顶部约 14% 是灰色纸套。按图片内容标识匹配，不影响同名歌曲或其他版本。
+const sleeveCoverIds = new Set([
+  'a6924dcb8f7b0d33b3ae8f724628f46e', // 系统缩略图
+  '721497b618d5fefce0854fa8341cabd7', // 网易云高清封面
+]);
+
 /** 剩余时间展示：只做格式化，不做本地倒计时（真实值来自桌面端状态）。 */
 function formatRemaining(sec: number): string {
   if (sec >= 3600) {
@@ -392,8 +398,9 @@ export function createMainView(handlers: RenderHandlers): MainView {
         if (!hint.parentNode) root.insertBefore(hint, cover);
       } else hint.remove();
 
-      const nextCover = caps?.cover && playback?.track?.coverId
-        ? `${handlers.serverBase}/api/cover/${encodeURIComponent(playback.track.coverId)}` : '';
+      const coverId = caps?.cover ? playback?.track?.coverId : null;
+      const nextCover = coverId
+        ? `${handlers.serverBase}/api/cover/${encodeURIComponent(coverId)}` : '';
       if (coverKey !== nextCover) {
         coverKey = nextCover;
         const placeholder = () => {
@@ -403,6 +410,7 @@ export function createMainView(handlers: RenderHandlers): MainView {
         if (nextCover) {
           cover.removeAttribute('data-empty');
           const image = h('img', { alt: '歌曲封面', loading: 'eager', src: nextCover });
+          if (coverId && sleeveCoverIds.has(coverId)) image.classList.add('cover-with-sleeve');
           let retries = 0;
           image.addEventListener('error', () => {
             if (disposed || coverKey !== nextCover) return;
