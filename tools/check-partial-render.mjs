@@ -268,63 +268,82 @@ try {
   assert.equal(await page.evaluate(() => [...document.querySelectorAll('.timer button')].some(el => el.textContent === '再加 10 分钟')), false);
   console.log('PASS: remembered custom timer survives reopening; extension follows confirmed state, respects maximum and hides when inactive');
 
-  assert.equal(await page.$('.play-modes'), null, 'unsupported player must have no mode controls');
+  assert.equal(await page.$('.mode-icon, .shuffle-icon'), null, 'unsupported modes must stay hidden');
   report({ capabilities: { ...state.capabilities, playMode: true, repeatMode: true, shuffle: true },
     repeatMode: 'off', shuffleEnabled: false });
-  await waitFor(page, () => !!document.querySelector('[data-repeat="one"]'));
-  const beforeMode = commands.length;
-  await clickText(page, '单曲循环');
-  await waitForCommand(beforeMode + 1);
+  const modeIs = async (key) => waitFor(page, (value) => {
+    const icon = document.querySelector('.mode-icon');
+    return icon?.dataset.mode === value && !icon.disabled && !icon.hasAttribute('data-pending');
+  }, key);
+  await modeIs('off');
+  let modeCount = commands.length;
+  await page.click('.mode-icon');
+  await waitForCommand(++modeCount);
   assert.equal(commands.at(-1).name, 'setRepeatMode');
-  assert.equal(commands.at(-1).repeatMode, 'one');
-  assert.equal(await page.$eval('[data-repeat="off"]', el => el.getAttribute('aria-pressed')), 'true');
-  report({ volume: state.volume }); // 无关快照不能确认循环切换。
+  assert.equal(commands.at(-1).repeatMode, 'all');
+  report({ volume: state.volume });
   await sleep(150);
-  assert.equal(await page.$eval('[data-repeat="one"]', el => el.getAttribute('data-pending')), 'true');
-  report({ repeatMode: 'one' });
-  await waitFor(page, () => document.querySelector('[data-repeat="one"]')?.getAttribute('aria-pressed') === 'true'
-    && !document.querySelector('[data-repeat="one"]')?.hasAttribute('data-pending'));
-  await clickText(page, '随机播放');
-  await waitForCommand(beforeMode + 2);
+  assert.equal(await page.$eval('.mode-icon', el => el.dataset.mode === 'off' && el.disabled), true);
+  report({ repeatMode: 'all' });
+  await modeIs('all');
+  await page.click('.shuffle-icon');
+  await waitForCommand(++modeCount);
   assert.equal(commands.at(-1).name, 'setShuffle');
   assert.equal(commands.at(-1).shuffleEnabled, true);
-  assert.equal(await page.evaluate(() => [...document.querySelectorAll('.play-modes button')].find(el => el.textContent === '随机播放').getAttribute('aria-pressed')), 'false');
+  assert.equal(await page.$eval('.shuffle-icon', el => el.getAttribute('aria-pressed')), 'false');
   report({ shuffleEnabled: true });
-  await waitFor(page, () => [...document.querySelectorAll('.play-modes button')].find(el => el.textContent === '随机播放')?.getAttribute('aria-pressed') === 'true');
-  for (const [width, height] of [[390, 844], [360, 640]]) {
-    await page.setViewport({ width, height });
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-  }
-  mkdirSync('.temp/partial-render-checks', { recursive: true });
-  await page.screenshot({ path: '.temp/partial-render-checks/play-modes.png', fullPage: true });
+  await waitFor(page, () => document.querySelector('.shuffle-icon')?.getAttribute('aria-pressed') === 'true');
+  await modeIs('all');
   const genericCaps = state.capabilities;
-  report({ capabilities: { ...genericCaps, exclusivePlayMode: true }, repeatMode: 'off', shuffleEnabled: true });
-  await waitFor(page, () => document.querySelector('.play-modes.exclusive [aria-pressed="true"]')?.textContent === '随机播放');
-  assert.equal(await page.$$eval('.play-modes [aria-pressed="true"]', entries => entries.length), 1);
-  await clickText(page, '顺序播放');
-  await waitForCommand(beforeMode + 3);
-  assert.equal(commands.at(-1).repeatMode, 'off');
-  report({ volume: 31 });
-  await sleep(180);
-  assert.equal(await page.$$eval('.play-modes button:disabled', entries => entries.length), 4);
-  report({ shuffleEnabled: false });
-  await waitFor(page, () => document.querySelector('.play-modes [aria-pressed="true"]')?.textContent === '顺序播放'
-    && !document.querySelector('.play-modes button:disabled'));
-  console.log('PASS: exclusive shuffle stays selected until the desktop confirms ordered playback');
+  report({ capabilities: { ...genericCaps, exclusivePlayMode: true }, repeatMode: 'one', shuffleEnabled: false });
+  await modeIs('one');
+  assert.equal(await page.$('.play-modes, .shuffle-icon'), null);
+  assert.equal(await page.$eval('.timer', el => el.hidden), true);
+  await page.click('.sleep-icon');
+  await waitFor(page, () => !document.querySelector('.timer').hidden);
+  await page.click('.sleep-icon');
+  await page.focus('.mode-icon');
+  for (const [from, to] of [['one', 'shuffle'], ['shuffle', 'off'], ['off', 'all'], ['all', 'one']]) {
+    await page.keyboard.press('Enter');
+    await waitForCommand(++modeCount);
+    const command = commands.at(-1);
+    if (to === 'shuffle') {
+      assert.equal(command.name, 'setShuffle');
+      assert.equal(command.shuffleEnabled, true);
+    } else {
+      assert.equal(command.name, 'setRepeatMode');
+      assert.equal(command.repeatMode, to);
+    }
+    report({ volume: 31 });
+    await sleep(130);
+    assert.equal(await page.$eval('.mode-icon', el => el.dataset.mode), from);
+    assert.equal(await page.$eval('.mode-icon', el => el.disabled), true);
+    report({ repeatMode: to === 'shuffle' ? 'off' : to, shuffleEnabled: to === 'shuffle' });
+    await modeIs(to);
+    await page.focus('.mode-icon');
+  }
+  for (const [width, height] of [[390, 844], [360, 640], [320, 568], [844, 390]]) {
+    await page.setViewport({ width, height });
+    assert.equal(await page.evaluate(() => {
+      const icon = document.querySelector('.mode-icon').getBoundingClientRect();
+      const prev = document.querySelector('[aria-label="上一首"]').getBoundingClientRect();
+      const main = document.querySelector('.ctrl-primary').getBoundingClientRect();
+      return icon.width >= 44 && icon.height >= 44 && icon.right <= prev.left + 1 &&
+        Math.abs(main.left + main.width / 2 - innerWidth / 2) < 1 && document.documentElement.scrollWidth <= innerWidth;
+    }), true);
+  }
+  console.log('PASS: one icon cycles four verified modes and remains aligned at phone widths');
   report({ capabilities: genericCaps, repeatMode: null, shuffleEnabled: null });
-  await waitFor(page, () => !document.querySelector('.play-modes'));
+  await waitFor(page, () => !document.querySelector('.mode-icon, .shuffle-icon'));
   report({ repeatMode: 'one', shuffleEnabled: true });
-  await waitFor(page, () => !!document.querySelector('.play-modes'));
-  const beforeRejectedMode = commands.length;
-  await clickText(page, '列表循环');
-  await waitForCommand(beforeRejectedMode + 1);
+  await modeIs('one');
+  await page.click('.mode-icon');
+  await waitForCommand(++modeCount);
   desktop.send(JSON.stringify({ type: 'desktop.command.result', result: {
     commandId: commands.at(-1).commandId, ok: false, error: '测试播放器拒绝切换', executedAt: Date.now(),
   } }));
-  await waitFor(page, () => !document.querySelector('[data-repeat="all"]')?.hasAttribute('data-pending'));
-  assert.equal(await page.$eval('[data-repeat="one"]', el => el.getAttribute('aria-pressed')), 'true');
-  assert.equal(await page.$eval('[data-repeat="all"]', el => el.getAttribute('aria-pressed')), 'false');
-  console.log('PASS: repeat/shuffle commands wait for matching real state; unsupported/unknown modes stay hidden');
+  await modeIs('one');
+  console.log('PASS: independent shuffle, pending state, rejection and unknown mode handling');
 
   report({ capabilities: { ...state.capabilities, previous: false, next: false, album: false } });
   await waitFor(page, () => !document.querySelector('[aria-label="上一首"]') && !document.querySelector('[aria-label="下一首"]'));
@@ -334,7 +353,7 @@ try {
   assert.equal(await page.evaluate(() => window.saved.previous === document.querySelector('[aria-label="上一首"]') && window.saved.next === document.querySelector('[aria-label="下一首"]')), true);
   desktop.close();
   await waitFor(page, () => document.querySelector('.statusbar')?.textContent.includes('电脑离线'));
-  assert.equal(await page.evaluate(() => [...document.querySelectorAll('.controls button, .play-modes button, .volume button, .volume input, .timer button')].every((node) => node.disabled)), true);
+  assert.equal(await page.evaluate(() => [...document.querySelectorAll('.controls button, .volume button, .volume input, .timer button')].every((node) => node.disabled)), true);
   assert.equal(await page.evaluate(() => document.querySelector('#app > .screen') === window.saved.root), true);
   console.log('PASS: capabilities and offline state update in place and disable all playback controls');
 

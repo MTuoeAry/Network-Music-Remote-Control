@@ -151,8 +151,9 @@ body {
 
 .cover-wrap {
   /* 同时受宽度与高度约束：小屏不挤占控制区，大屏不留下大片空白 */
-  margin: clamp(12px, 3vh, 26px) auto 0;
-  width: min(56vw, 37vh, 320px);
+  margin: clamp(12px, 4.2vh, 40px) auto 0;
+  width: min(71vw, 34vh, 308px);
+  box-shadow: 0 14px 32px -14px rgb(10 32 22 / .26);
   aspect-ratio: 1;
   border-radius: var(--radius-cover);
   background: var(--surface);
@@ -320,7 +321,7 @@ body {
   height: 44px;
   appearance: none;
   -webkit-appearance: none;
-  background: linear-gradient(var(--border), var(--border)) center / 100% 4px no-repeat;
+  background: linear-gradient(to right, var(--accent) var(--level, 0%), var(--border) var(--level, 0%)) center / 100% 4px no-repeat;
   border-radius: 999px;
   outline: none;
 }
@@ -597,28 +598,48 @@ button:disabled, .chip:disabled { cursor: default; opacity: .4; }
   to { transform: rotate(360deg); }
 }
 
-/* 解除绑定：文字按钮，两步确认 */
-.play-modes {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 8px;
-  margin-top: 12px;
-}
-.play-modes .chip { min-height: 44px; }
-.play-modes.exclusive {
+.controls.with-side-controls {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px;
+  position: relative;
+  grid-template-columns: 1fr 1fr minmax(68px, 1.3fr) 1fr 1fr;
+  justify-items: center;
+  gap: 0;
 }
-.play-modes.exclusive .chip { padding-inline: 2px; font-size: 13px; }
-.play-modes .chip[aria-pressed="true"] {
-  color: var(--text-primary);
-  border-color: var(--text-secondary);
-  background: var(--border);
+.with-side-controls .ctrl { grid-row: 1; width: min(100%, 56px); }
+.with-side-controls .ctrl-prev { grid-column: 2; }
+.with-side-controls .ctrl-primary { grid-column: 3; width: min(100%, 72px); aspect-ratio: 1; height: auto; }
+.with-side-controls .ctrl-next { grid-column: 4; }
+.with-side-controls .mode-icon { grid-column: 1; justify-self: start; }
+.with-side-controls :is(.shuffle-icon, .sleep-icon) { grid-column: 5; justify-self: end; }
+.controls :is(.mode-icon, .shuffle-icon, .sleep-icon) {
+  width: 44px;
+  height: 48px;
+  color: var(--text-secondary);
 }
-.play-modes .chip[data-pending="true"] { opacity: .55; }
+.controls :is(.mode-icon, .shuffle-icon, .sleep-icon) svg {
+  width: 23px;
+  height: 23px;
+  fill: none;
+  stroke-width: 1.6;
+}
+.controls :is(.mode-icon:not([data-mode="off"]), .shuffle-icon[aria-pressed="true"], .sleep-icon.is-active) {
+  color: var(--accent);
+}
+.mode-tip {
+  position: absolute;
+  bottom: calc(100% - 3px);
+  left: 0;
+  font-size: 12px;
+  color: var(--text-secondary);
+  pointer-events: none;
+}
+.timer[hidden] { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .mode-icon svg, .mode-tip:not(:empty) { animation: mode-in 200ms ease-out; }
+  @keyframes mode-in { from { opacity: 0; transform: translateY(3px) scale(.9); } }
+}
 
+/* 解除绑定：文字按钮，两步确认 */
 .footer {
   display: flex;
   justify-content: center;
@@ -627,6 +648,13 @@ button:disabled, .chip:disabled { cursor: default; opacity: .4; }
   margin-top: 16px;
 }
 
+.player-screen .footer { margin-top: auto; }
+.player-screen .toast { margin-top: 8px; }
+.player-screen .controls button:focus-visible,
+.player-screen input[type="range"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 .link-btn {
   appearance: none;
   background: none;

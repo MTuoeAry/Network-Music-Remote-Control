@@ -7,7 +7,7 @@ import { resolve } from 'node:path';
 import { build } from 'esbuild';
 import puppeteer from 'puppeteer-core';
 
-const output = resolve('doc/evidence/pwa-ui-20261211');
+const output = resolve(process.argv[2] ?? 'doc/evidence/pwa-ui-20261211');
 const temporary = resolve('.temp/pwa-ui');
 await mkdir(output, { recursive: true });
 await mkdir(temporary, { recursive: true });
@@ -55,7 +55,7 @@ window.show = async (scene) => {
     return;
   } else {
     const main = view.createMainView({serverBase: location.origin, cloud: true, onCommand: name => action(name),
-      onVolume: value => action('volume:' + value), onUnbind: () => action('unbind'), onDismissA2hs: () => action('dismiss')});
+      onVolume: (name, value) => action(name + ':' + value), onUnbind: () => action('unbind'), onDismissA2hs: () => action('dismiss')});
     const playback = {...idleState(1, Date.now()), status: 'playing', volume: 36,
       track: {title: scene === 'long-text' ? '用于检查超长标题是否仍能保持完整布局的本地测试曲目' : '本地界面测试曲目', artist: '界面验收 · 非实时播放', album: '示例封面', coverId: 'fixture-cover'},
       player: {id: 'fixture', name: '测试播放器'}, capabilities: {playPause: true, previous: true, next: true,
@@ -63,6 +63,11 @@ window.show = async (scene) => {
     if (scene === 'empty' || scene === 'no-session') { playback.track = null; playback.player = null; }
     if (scene === 'no-session') playback.status = 'idle';
     if (scene === 'timer-active') { playback.sleepTimerRemainingSec = 2220; playback.sleepTimerCanExtend = true; }
+    if (scene === 'netease-modes') {
+      playback.player = {id:'cloudmusic', name:'网易云音乐'};
+      Object.assign(playback.capabilities, {playMode:true, repeatMode:true, shuffle:true, exclusivePlayMode:true, playerVolume:true});
+      Object.assign(playback, {repeatMode:'one', shuffleEnabled:false, playerVolume:68, playerMuted:false});
+    }
     if (scene === 'modes') { playback.capabilities.repeatMode = true; playback.capabilities.shuffle = true; playback.repeatMode = 'one'; playback.shuffleEnabled = false; }
     const state = {link: scene === 'reconnecting' ? 'reconnecting' : 'online', deviceOnline: scene !== 'offline',
       deviceName: scene === 'long-text' ? '一台拥有非常非常长名称的隔离测试电脑' : '本地测试电脑', playback: scene === 'no-state' ? null : playback,
@@ -101,7 +106,7 @@ try {
   await page.goto(`http://127.0.0.1:${server.address().port}`, {waitUntil: 'networkidle0'});
   const scenes = ['onboarding','manual','manual-error','pending','submitting','loading','recovery','revoked',
     'scanner-starting','scanner-active','scanner-paused','scanner-denied','scanner-unavailable','scanner-error','scanner-image-error',
-    'player','offline','reconnecting','empty','no-state','no-session','timer-custom','timer-invalid','timer-active','modes',
+    'player','offline','reconnecting','empty','no-state','no-session','timer-custom','timer-invalid','timer-active','modes','netease-modes',
     'command-pending','command-error','install-hint','unbind','long-text'];
   async function show(scene) {
     await page.evaluate(scene => window.show(scene), scene);
@@ -138,7 +143,7 @@ try {
     await page.setViewport({width, height, isMobile: true, hasTouch: true});
     for (const theme of ['dark','light']) {
       await page.emulateMediaFeatures([{name:'prefers-color-scheme',value:theme}]);
-      for (const scene of ['onboarding','manual-error','scanner-paused','player','timer-custom','timer-active','unbind','long-text']) {
+      for (const scene of ['onboarding','manual-error','scanner-paused','player','netease-modes','timer-custom','timer-active','unbind','long-text']) {
         await show(scene); await layout(scene, theme, width, height);
         if (['onboarding','scanner-paused','timer-custom'].includes(scene)) await page.screenshot({path: resolve(output, `${scene}-${theme}-${width}x${height}.png`), fullPage:true});
       }

@@ -45,7 +45,7 @@ internal sealed class NetEasePlayMode
 
     private const int AutomationIdProperty = 30011;
     private const int ButtonControlType = 50000;
-    private const int InvokePattern = 10000;
+    private const int LegacyAccessiblePattern = 10018;
     private readonly object _gate = new();
     private Task _refresh = Task.CompletedTask;
     private bool _changing;
@@ -105,21 +105,19 @@ internal sealed class NetEasePlayMode
         finally { lock (_gate) _changing = false; }
     }
 
-    private static Reading? Change(Reading baseline, ControlCommand command, Func<bool> current, CancellationToken token)
+    private Reading? Change(Reading baseline, ControlCommand command, Func<bool> current, CancellationToken token)
     {
         Mode target = Target(baseline.Value, command);
-        // 只在本次命令的后台线程上复用播放栏锚点。按钮和当前模式每次都要重新读取。
-        Toolbar? toolbar = null;
-        var state = Read(ref toolbar);
-        if (state != baseline) return null;
+        var state = Read();
+        if (state != baseline || token.WaitHandle.WaitOne(125)) return null;
         for (int i = 0; i < 3 && state is { } before && before.Value != target; i++)
         {
-            if (Read(ref toolbar, before, () => !token.IsCancellationRequested && current()) != before)
+            if (Read(before, () => !token.IsCancellationRequested && current()) != before)
                 return null;
             do
             {
                 if (token.WaitHandle.WaitOne(90) || !current()) return null;
-                state = Read(ref toolbar);
+                state = Read();
             } while (state == null || state == before);
             if (state != (before with { Value = Next(before.Value) })) return null;
         }
@@ -128,20 +126,19 @@ internal sealed class NetEasePlayMode
 
     private sealed record Toolbar(nint Window, int Pid, IUIAutomationTreeWalker Walker, IUIAutomationElement Play);
 
-    private static Reading? Read()
-    {
-        Toolbar? toolbar = null;
-        return Read(ref toolbar);
-    }
+    // 轮询与指令在 MTA 串行执行。只复用当前窗口的播放栏定位，不缓存模式按钮或其状态。
+    private Toolbar? _toolbar;
 
-    private static Reading? Read(ref Toolbar? toolbar, Reading? expected = null, Func<bool>? allowInvoke = null)
+    private Reading? Read(Reading? expected = null, Func<bool>? allowInvoke = null)
     {
+        var toolbar = _toolbar;
+        _toolbar = null;
         try
         {
             if (FindRenderer() is not { } renderer) return null;
-            if (toolbar == null)
+            if (toolbar == null || renderer != (toolbar.Window, toolbar.Pid))
             {
-                var ui = new CUIAutomation8 { ConnectionTimeout = 350, TransactionTimeout = 500 };
+                var ui = new CUIAutomation8 { ConnectionTimeout = 650, TransactionTimeout = 950 };
                 // 从末尾查找，避免正向遍历整个歌单。托盘状态从渲染窗口进入。
                 var root = ui.ElementFromHandle(renderer.Window);
                 if (root is not IUIAutomationElement7 element) return null;
@@ -151,7 +148,7 @@ internal sealed class NetEasePlayMode
                 if (play == null) return null;
                 toolbar = new Toolbar(renderer.Window, renderer.Pid, ui.ControlViewWalker, play);
             }
-            if (renderer != (toolbar.Window, toolbar.Pid)) return null;
+            if (toolbar.Play.CurrentAutomationId != "btn_pc_minibar_play") return null;
             var walker = toolbar.Walker;
             var previous = walker.GetPreviousSiblingElement(toolbar.Play);
             if (previous?.CurrentName != "pre" || walker.GetNextSiblingElement(toolbar.Play)?.CurrentName != "next")
@@ -159,21 +156,35 @@ internal sealed class NetEasePlayMode
             var button = walker.GetPreviousSiblingElement(previous);
             if (button == null || button.CurrentControlType != ButtonControlType || button.CurrentIsEnabled == 0 ||
                 Parse(button.CurrentName) is not Mode value ||
-                button.GetCurrentPattern(InvokePattern) is not IUIAutomationInvokePattern invoke) return null;
+                button.GetCurrentPattern(LegacyAccessiblePattern) is not IUIAutomationLegacyIAccessiblePattern legacy)
+                return null;
+            // UIA Invoke 会抢焦点，最小化时还可能拒绝执行。直接调用同一控件的
+            // MSAA 默认操作，并在调用前交叉核对两个接口报告的模式。
+            var accessible = legacy.GetIAccessible();
+            int childId = legacy.CurrentChildId;
+            if (accessible == null || Parse(accessible.get_accName(childId)) != value) return null;
             var result = new Reading(renderer.Window, renderer.Pid, value);
             if (expected.HasValue)
             {
                 if (result != expected || allowInvoke?.Invoke() != true ||
                     Parse(button.CurrentName) != value) return null;
-                invoke.Invoke();
+                accessible.accDoDefaultAction(childId);
             }
+            else
+            {
+                // CEF 最小化后可能停留在上一次的无障碍树。向同一控件查询自身
+                // 中心的命中对象，让后续读取能取得新状态。此调用不派发鼠标事件。
+                accessible.accLocation(out int x, out int y, out int width, out int height, childId);
+                if (width > 0 && height > 0)
+                    _ = accessible.accHitTest(x + width / 2, y + height / 2);
+            }
+            _toolbar = toolbar;
             return result;
         }
         catch (Exception ex) when (ex is COMException or InvalidCastException or InvalidOperationException
             or ArgumentException or UnauthorizedAccessException or System.ComponentModel.Win32Exception
             or System.IO.IOException or NotSupportedException or TimeoutException)
         {
-            toolbar = null;
             return null;
         }
     }
@@ -184,15 +195,21 @@ internal sealed class NetEasePlayMode
         foreach (var process in Process.GetProcessesByName("cloudmusic"))
             using (process) pids.Add(process.Id);
         (nint Window, int Pid)? found = null;
-        bool hostFound = false;
+        int? hostPid = null;
         bool ambiguous = false;
         bool completed = EnumWindows((window, _) =>
         {
             GetWindowThreadProcessId(window, out int pid);
-            if (!pids.Contains(pid) || Class(window) != "OrpheusBrowserHost") return true;
-            // 最小化时 CEF 会分离渲染窗口，旧的按钮读数可能停滞。不要激活窗口。
-            if (hostFound || IsIconic(window)) return false;
-            hostFound = true;
+            if (!pids.Contains(pid)) return true;
+            // 最小化时 CEF 将渲染窗口移到独立的 Chrome_WidgetWin_0 下。
+            // 仅接受与唯一网易云主窗口同进程、且唯一的渲染窗口。
+            var kind = Class(window);
+            if (kind == "OrpheusBrowserHost")
+            {
+                if (hostPid.HasValue) return false;
+                hostPid = pid;
+            }
+            else if (kind != "Chrome_WidgetWin_0") return true;
             EnumChildWindows(window, (child, _) =>
             {
                 if (Class(child) != "Chrome_RenderWidgetHostHWND") return true;
@@ -203,7 +220,7 @@ internal sealed class NetEasePlayMode
             }, 0);
             return !ambiguous;
         }, 0);
-        return completed && !ambiguous ? found : null;
+        return completed && !ambiguous && hostPid.HasValue && found?.Pid == hostPid ? found : null;
     }
 
     private static string Class(nint window)
@@ -213,7 +230,6 @@ internal sealed class NetEasePlayMode
         return name.ToString();
     }
 
-    [DllImport("user32.dll")] private static extern bool IsIconic(nint window);
     private delegate bool Visitor(nint window, nint state);
     [DllImport("user32.dll")] private static extern bool EnumWindows(Visitor callback, nint state);
     [DllImport("user32.dll")] private static extern bool EnumChildWindows(nint parent, Visitor callback, nint state);

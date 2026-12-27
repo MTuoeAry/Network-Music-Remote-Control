@@ -39,3 +39,13 @@ export const CONNECTION_VISUAL = `<svg class="connection-visual" viewBox="0 0 32
   <path class="connection-line" d="M258 100h14m-14 67h14"/>
   <path class="connection-wave" d="M254 128v9m11-17v25m11-17v9"/>
 </svg>`;
+
+// 互斥模式共用一个位置，箭头内的数字 1 只在单曲循环时出现。
+const loop = '<path d="M16 5H9a7 7 0 0 0 0 14h6a7 7 0 0 0 7-7"/><path d="m14 2 3 3-3 3"/>';
+export const MODE_ICONS = {
+  off: line('<path d="M3 6h12M3 12h18M3 18h12m3-9 3 3-3 3"/>'),
+  all: line(loop),
+  one: line(loop + '<path d="m10.5 10 1.8-1.3V15"/>'),
+  shuffle: line('<path d="M3 6h1c7 0 8 12 15 12h2m-3-3 3 3-3 3M3 18h1c2.4 0 4-1.3 5.5-3.1M14.6 9c1.5-1.8 3-3 5.4-3h1m-3-3 3 3-3 3"/>'),
+};
+export const ICON_MOON = line('<path d="M20.7 14.1A9 9 0 0 1 9.9 3.3a9 9 0 1 0 10.8 10.8Z"/>');

@@ -11,6 +11,8 @@ import type { PlaybackState, RepeatMode } from '@nmrc/protocol';
 
 import {
   ICON_MUSIC,
+  MODE_ICONS,
+  ICON_MOON,
   ICON_MUTED,
   ICON_NEXT,
   ICON_PAUSE,
@@ -103,18 +105,29 @@ export function createMainView(handlers: RenderHandlers): MainView {
   const player = h('div', { class: 'player' });
   const track = h('div', { class: 'track' }, title, artist);
   const controls = h('div', { class: 'controls' });
-  const previous = h('button', { class: 'ctrl', 'aria-label': '上一首', html: ICON_PREV });
+  const previous = h('button', { class: 'ctrl ctrl-prev', 'aria-label': '上一首', html: ICON_PREV });
   const play = h('button', { class: 'ctrl ctrl-primary', 'aria-label': '播放', html: ICON_PLAY });
-  const next = h('button', { class: 'ctrl', 'aria-label': '下一首', html: ICON_NEXT });
+  const next = h('button', { class: 'ctrl ctrl-next', 'aria-label': '下一首', html: ICON_NEXT });
   controls.append(play);
-  const modes = h('div', { class: 'play-modes', 'aria-label': '播放模式' });
-  const repeatChoices = (['off', 'one', 'all'] as const).map((mode) => {
-    const label = { off: '不循环', one: '单曲循环', all: '列表循环' }[mode];
-    const button = h('button', { class: 'chip', type: 'button', 'aria-pressed': 'false', 'data-repeat': mode }, label);
-    button.addEventListener('click', () => handlers.onCommand('setRepeatMode', { repeatMode: mode }));
-    return button;
+  const mode = h('button', { class: 'ctrl mode-icon', type: 'button' });
+  const shuffle = h('button', { class: 'ctrl shuffle-icon', type: 'button', 'aria-label': '随机播放', html: MODE_ICONS.shuffle });
+  const sleep = h('button', { class: 'ctrl sleep-icon', type: 'button', 'aria-label': '定时暂停',
+    'aria-controls': 'sleep-panel', 'aria-expanded': 'false', html: ICON_MOON });
+  const modeTip = h('span', { class: 'mode-tip', role: 'status' });
+  const modeNames = { off: '顺序播放', one: '单曲循环', all: '列表循环', shuffle: '随机播放' };
+  let tipTimer: number | undefined;
+  let timerOpen = false;
+  mode.addEventListener('click', () => {
+    const state = current.playback;
+    if (!controllable() || !state?.repeatMode || mode.disabled) return;
+    if (state.capabilities.exclusivePlayMode && state.repeatMode === 'one') {
+      handlers.onCommand('setShuffle', { shuffleEnabled: true });
+    } else {
+      const repeatMode = state.capabilities.exclusivePlayMode && state.shuffleEnabled ? 'off'
+        : state.repeatMode === 'off' ? 'all' : state.repeatMode === 'all' ? 'one' : 'off';
+      handlers.onCommand('setRepeatMode', { repeatMode });
+    }
   });
-  const shuffle = h('button', { class: 'chip', type: 'button', 'aria-pressed': 'false' }, '随机播放');
   shuffle.addEventListener('click', () => handlers.onCommand('setShuffle', { shuffleEnabled: !current.playback?.shuffleEnabled }));
   const mute = h('button', { class: 'mute', 'aria-label': '静音', html: ICON_VOLUME });
   const slider = h('input', { type: 'range', min: '0', max: '100', step: '1', 'aria-label': 'Windows 系统音量' });
@@ -125,7 +138,15 @@ export function createMainView(handlers: RenderHandlers): MainView {
   const playerNote = h('div', { class: 'volume-note' });
   const playerRow = h('div', { class: 'volume player-volume' },
     h('span', { class: 'player-label' }, '网易云'), h('div', { class: 'slider' }, playerSlider), playerValue);
-  const timer = h('div', { class: 'timer' });
+  const timer = h('div', { class: 'timer', id: 'sleep-panel' });
+  const updateTimerPanel = () => {
+    timer.hidden = !!sleep.parentNode && !timerOpen;
+    sleep.setAttribute('aria-expanded', String(!timer.hidden));
+  };
+  sleep.addEventListener('click', () => {
+    timerOpen = !timerOpen;
+    updateTimerPanel();
+  });
   const timerLabel = h('span', { class: 'timer-label' }, '定时暂停');
   const timerRemaining = h('span', { class: 'timer-remain' });
   const timerCancel = h('button', { class: 'chip', type: 'button' }, '取消');
@@ -156,7 +177,7 @@ export function createMainView(handlers: RenderHandlers): MainView {
   const footer = h('div', { class: 'footer' });
   const toast = h('div', { class: 'toast', role: 'status' });
   root.append(h('div', { class: 'ambient' }), statusbar, cover, track, controls, volume,
-    h('div', { class: 'volume-note' }, 'Windows 系统音量'), timer, footer, toast);
+    h('div', { class: 'volume-note' }, 'Windows 系统音量'), timer, toast, footer);
 
   let current: RemoteState;
   let disposed = false;
@@ -187,6 +208,7 @@ export function createMainView(handlers: RenderHandlers): MainView {
       pending(slider, pendingVolume !== undefined);
       if (!editingVolume) {
         slider.value = String(pendingVolume ?? level ?? 0);
+        slider.style.setProperty('--level', slider.value + '%');
         text(value, String(level ?? 0));
       }
     };
@@ -201,6 +223,7 @@ export function createMainView(handlers: RenderHandlers): MainView {
     slider.addEventListener('input', () => {
       if (slider.disabled) return;
       editingVolume = true;
+      slider.style.setProperty('--level', slider.value + '%');
       text(value, slider.value);
     });
     slider.addEventListener('change', () => {
@@ -307,7 +330,7 @@ export function createMainView(handlers: RenderHandlers): MainView {
         if (!previous.parentNode) controls.insertBefore(previous, play);
       } else previous.remove();
       if (caps?.next !== false) {
-        if (!next.parentNode) controls.append(next);
+        if (!next.parentNode) controls.insertBefore(next, play.nextSibling);
       } else next.remove();
       previous.disabled = !controllable() || !caps?.previous;
       next.disabled = !controllable() || !caps?.next;
@@ -324,28 +347,45 @@ export function createMainView(handlers: RenderHandlers): MainView {
       pending(play, pendingName === 'playPause' || pendingName === 'play' || pendingName === 'pause');
       const exclusive = caps?.exclusivePlayMode === true;
       const changingMode = pendingName === 'setRepeatMode' || pendingName === 'setShuffle';
-      text(repeatChoices[0]!, exclusive ? '顺序播放' : '不循环');
-      modes.classList.toggle('exclusive', exclusive);
-      const repeatAvailable = caps?.repeatMode === true && playback?.repeatMode != null;
+      const repeatMode = caps?.repeatMode ? playback?.repeatMode : null;
       const shuffleAvailable = caps?.shuffle === true && playback?.shuffleEnabled != null;
-      for (const button of repeatChoices) {
-        if (repeatAvailable) {
-          if (!button.parentNode) modes.insertBefore(button, shuffle.parentNode ? shuffle : null);
-          button.setAttribute('aria-pressed', String(button.dataset.repeat === playback?.repeatMode &&
-            !(exclusive && playback?.shuffleEnabled)));
-          button.disabled = !controllable() || (exclusive ? changingMode : pendingName === 'setRepeatMode');
-          pending(button, pendingName === 'setRepeatMode');
-        } else button.remove();
+      if (repeatMode != null && playback && (!exclusive || shuffleAvailable)) {
+        const key = exclusive && playback.shuffleEnabled ? 'shuffle' : repeatMode;
+        const label = !exclusive && key === 'off' ? '不循环' : modeNames[key];
+        if (mode.dataset.mode !== key) {
+          if (mode.parentNode && mode.hasAttribute('data-pending')) {
+            text(modeTip, label);
+            window.clearTimeout(tipTimer);
+            tipTimer = window.setTimeout(() => text(modeTip, ''), 1400);
+          }
+          mode.dataset.mode = key;
+          mode.innerHTML = MODE_ICONS[key];
+        }
+        const hint = '当前' + label + '，轻点切换播放模式';
+        mode.setAttribute('aria-label', hint);
+        mode.title = hint;
+        mode.disabled = !controllable() || changingMode;
+        pending(mode, changingMode);
+        if (!mode.parentNode) controls.prepend(mode);
+      } else {
+        mode.remove();
+        pending(mode, false);
+        text(modeTip, '');
       }
-      if (shuffleAvailable) {
-        if (!shuffle.parentNode) modes.append(shuffle);
-        shuffle.setAttribute('aria-pressed', String(playback?.shuffleEnabled));
-        shuffle.disabled = !controllable() || (exclusive ? changingMode : pendingName === 'setShuffle');
+      if (shuffleAvailable && !exclusive) {
+        shuffle.setAttribute('aria-pressed', String(playback.shuffleEnabled));
+        shuffle.disabled = !controllable() || changingMode;
         pending(shuffle, pendingName === 'setShuffle');
+        if (!shuffle.parentNode) controls.append(shuffle);
       } else shuffle.remove();
-      if (repeatAvailable || shuffleAvailable) {
-        if (!modes.parentNode) root.insertBefore(modes, volume);
-      } else modes.remove();
+      if (exclusive && mode.parentNode) {
+        sleep.disabled = !controllable();
+        if (!sleep.parentNode) controls.append(sleep, modeTip);
+      } else {
+        sleep.remove();
+        modeTip.remove();
+      }
+      controls.classList.toggle('with-side-controls', !!(mode.parentNode || shuffle.parentNode));
       const nextMuted = playback?.muted ?? false;
       if (muted !== nextMuted) {
         muted = nextMuted;
@@ -367,8 +407,11 @@ export function createMainView(handlers: RenderHandlers): MainView {
       const remaining = playback?.sleepTimerRemainingSec ?? null;
       if (activeTimer !== (remaining !== null)) {
         activeTimer = remaining !== null;
+        timerOpen = activeTimer;
         timer.replaceChildren(timerLabel, ...(activeTimer ? [timerRemaining, timerCancel] : timerChoices), timerCustom);
       }
+      sleep.classList.toggle('is-active', activeTimer === true);
+      updateTimerPanel();
       if (activeTimer && playback?.sleepTimerCanExtend === true) {
         if (!timerExtend.parentNode) timer.insertBefore(timerExtend, timerCancel);
       } else timerExtend.remove();
@@ -392,6 +435,7 @@ export function createMainView(handlers: RenderHandlers): MainView {
     },
     dispose() {
       disposed = true;
+      window.clearTimeout(tipTimer);
       systemControl.dispose();
       playerControl.dispose();
     },
