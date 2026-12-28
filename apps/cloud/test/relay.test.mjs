@@ -321,6 +321,108 @@ test('client heartbeat is auto-answered and authoritative state survives multipl
   pc.send({ type: 'desktop.state', state: { ...state, sleepTimerRemainingSec: 59 } });
   assert.equal((await phone.take('state.update')).state.sleepTimerRemainingSec, 59);
 });
+const queueToken = 'a'.repeat(32);
+const queueState = {
+  ...idleState(1, Date.now()),
+  player: { id: 'cloudmusic', name: '网易云音乐' },
+  status: 'playing',
+  track: { title: '曲目', artist: '歌手', album: '专辑', coverId: null },
+  queue: { token: queueToken, currentId: '31', currentIndex: 30, total: 31, canPlay: true },
+};
+const queueRequest = (args) => ({
+  type: 'mobile.command',
+  command: { commandId: randomUUID(), issuedAt: Date.now(), queueToken, ...args },
+});
+
+test('large queue pages go only to the requesting binding and cannot be replayed', async (t) => {
+  const h = await harness(t);
+  const other = secret();
+  const imported = await h.api('/api/admin/import', {
+    method: 'POST', adminAuth: true,
+    data: { format: 1, devices: [], bindings: [
+      { id: 'second', device_id: 'pc', token_hash: hash(other), client_name: '第二台手机', bound_at: 1 },
+    ] },
+  });
+  assert.equal(imported.status, 200);
+  const pc = await h.socket(true);
+  const phone = await h.socket();
+  const second = await h.socket(false, other);
+  pc.send({ type: 'desktop.state', state: queueState });
+  assert.deepEqual((await phone.take('state.update')).state.queue, queueState.queue);
+  const read = queueRequest({ name: 'getQueue', queueOffset: 0 });
+  phone.send(read);
+  assert.deepEqual((await pc.take('command.relay')).command, read.command);
+  second.send(read);
+  assert.equal((await second.take('error')).code, 'INVALID_COMMAND');
+  const text = '曲'.repeat(256);
+  const items = Array.from({ length: 30 }, (_, i) => ({
+    id: String(i + 1), artist: text, album: text, title: text, duration: 190.5,
+  }));
+  const queue = { token: queueToken, offset: 0, total: 31, items };
+  const result = { commandId: read.command.commandId, ok: true, executedAt: Date.now(), queue };
+  assert.ok(Buffer.byteLength(JSON.stringify(result)) > 64 * 1024);
+  for (const patch of [
+    { queue: undefined },
+    { queue: { ...queue, token: 'b'.repeat(32) } },
+    { queue: { ...queue, offset: 30, items: [{ ...items[0], id: '31' }] } },
+    { queue: { ...queue, total: 32 } },
+    {}, {},
+  ]) pc.send({ type: 'desktop.command.result', result: { ...result, ...patch } });
+  assert.deepEqual((await phone.take('command.result')).result, result);
+
+  phone.send(read);
+  assert.equal((await phone.take('error')).code, 'COMMAND_EXPIRED');
+  pc.send({ type: 'desktop.state', state: { ...queueState, seq: 2 } });
+  for (const client of [phone, second]) {
+    await client.take('state.update', m => m.state.seq === 2);
+    assert.equal(client.messages.some(m => m.type === 'command.result'), false);
+  }
+  assert.equal(pc.messages.some(m => m.type === 'command.relay'), false);
+  const reconnected = await h.socket();
+  assert.deepEqual((await reconnected.take('state.update')).state.queue, queueState.queue);
+});
+
+test('queue validation blocks stale and read-only commands and rejects pages on play receipts', async (t) => {
+  const h = await harness(t);
+  const pc = await h.socket(true);
+  const phone = await h.socket();
+  pc.send({ type: 'desktop.state', state: {
+    ...queueState, queue: { ...queueState.queue, canPlay: false },
+  } });
+  await phone.take('state.update');
+  phone.send(queueRequest({ name: 'getQueue', queueOffset: 1 }));
+  assert.equal((await phone.take('error')).code, 'INVALID_COMMAND');
+  for (const args of [
+    { name: 'playQueueItem', queueItemId: '2' },
+    { name: 'getQueue', queueToken: 'b'.repeat(32), queueOffset: 0 },
+    { name: 'getQueue', queueOffset: 60 },
+  ]) {
+    const request = queueRequest(args);
+    phone.send(request);
+    const { result } = await phone.take('command.result');
+    assert.equal(result.commandId, request.command.commandId);
+    assert.equal(result.ok, false);
+  }
+
+  pc.send({ type: 'desktop.state', state: { ...queueState, seq: 2 } });
+  await phone.take('state.update');
+  const play = queueRequest({ name: 'playQueueItem', queueItemId: '2' });
+  phone.send(play);
+  const relay = await pc.take('command.relay');
+  assert.deepEqual(relay.command, play.command);
+  assert.equal(relay.deadline - relay.serverTime, 5000);
+  const result = { commandId: play.command.commandId, ok: true, executedAt: Date.now() };
+  const queue = { token: queueToken, total: 31, offset: 30, items: [
+    { id: '31', title: '曲目', artist: '歌手', album: '专辑', duration: 23.5 },
+  ] };
+  pc.send({ type: 'desktop.command.result', result: { ...result, queue } });
+  pc.send({ type: 'desktop.command.result', result });
+  assert.deepEqual((await phone.take('command.result')).result, result);
+  phone.send(play);
+  assert.deepEqual((await phone.take('command.result')).result, result);
+  assert.equal(pc.messages.some(m => m.type === 'command.relay'), false);
+});
+
 test('seek targets and track tokens survive the relay and are part of the command receipt', async (t) => {
   const h = await harness(t);
   const pc = await h.socket(true),

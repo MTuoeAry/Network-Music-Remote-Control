@@ -8,6 +8,10 @@
 
 import {
   COMMAND_NAMES,
+  QUEUE_PAGE_SIZE,
+  type QueueItem,
+  type QueuePage,
+  type QueueState,
   PROTOCOL_VERSION,
   type Capabilities,
   type ClientMessage,
@@ -105,8 +109,75 @@ export function isCommandName(v: unknown): v is CommandName {
   return typeof v === 'string' && COMMAND_NAME_SET.has(v);
 }
 
-function isSeekToken(value: unknown): value is string {
+function isVersionToken(value: unknown): value is string {
   return typeof value === 'string' && /^[0-9a-f]{32}$/.test(value);
+}
+
+function isQueueId(value: unknown): value is string {
+  return typeof value === 'string' && /^[1-9][0-9]{0,18}$/.test(value);
+}
+
+function isQueueTotal(value: unknown): value is number {
+  return isSafeInt(value) && value >= 1 && value <= 10_000;
+}
+
+function isQueueOffset(value: unknown): value is number {
+  return isSafeInt(value) && value >= 0 && value < 10_000 && value % QUEUE_PAGE_SIZE === 0;
+}
+
+function validateQueueState(raw: unknown): ValidationResult<QueueState> {
+  if (!isRecord(raw)) return fail('queue 必须为对象');
+  const { token, currentId, currentIndex, canPlay, total } = raw;
+  if (!isVersionToken(token) || !isQueueId(currentId) || !isQueueTotal(total) ||
+      !isSafeInt(currentIndex) || currentIndex < 0 || currentIndex >= total ||
+      typeof canPlay !== 'boolean') return fail('队列摘要非法');
+  return ok({ token, currentId, currentIndex, canPlay, total });
+}
+
+function queueText(value: unknown): value is string {
+  return isNonEmptyBoundedString(value, 256) && value.trim().length > 0;
+}
+
+function validateQueuePage(raw: unknown): ValidationResult<QueuePage> {
+  if (!isRecord(raw)) return fail('缺少队列页');
+  const { token, offset, total, items } = raw;
+  if (!isVersionToken(token) || !isQueueTotal(total) || !isQueueOffset(offset) || offset >= total ||
+      !Array.isArray(items) || items.length !== Math.min(QUEUE_PAGE_SIZE, total - offset))
+    return fail('队列页参数非法');
+  const page: QueueItem[] = [];
+  const ids = new Set<string>();
+  for (const item of items) {
+    if (!isRecord(item)) return fail('队列曲目必须为对象');
+    const { id, title, artist, album, duration } = item;
+    if (!isQueueId(id) || ids.has(id) || !queueText(title) || !queueText(artist) ||
+        !queueText(album) || !isFiniteNumber(duration) || duration <= 0 || duration > 86_400)
+      return fail('队列曲目信息非法或重复');
+    ids.add(id);
+    page.push({ id, title, artist, album, duration });
+  }
+  return ok({ token, offset, total, items: page });
+}
+
+/** 中继使用最近的真实摘要做初筛。桌面端执行前仍须核对实时队列和曲目归属。 */
+export function queueRequestError(
+  command: Command, queue: QueueState | null | undefined, now: number,
+): CommandResult | undefined {
+  if (command.name !== 'getQueue' && command.name !== 'playQueueItem') return;
+  let error: string;
+  if (!queue || command.queueToken !== queue.token ||
+      (command.name === 'getQueue' && (command.queueOffset ?? Infinity) >= queue.total))
+    error = '播放队列已变化，请刷新后重试';
+  else if (command.name === 'playQueueItem' && !queue.canPlay)
+    error = '当前播放队列仅可查看';
+  else return;
+  return { commandId: command.commandId, ok: false, error, executedAt: now };
+}
+
+/** 翻页期间允许自然切歌，但页内曲目和最新摘要必须指向同一版本、同一位置。 */
+export function queuePageMatchesState(page: QueuePage, queue: QueueState | null | undefined): boolean {
+  if (!queue || page.token !== queue.token || page.total !== queue.total) return false;
+  return page.items.every((item, index) =>
+    (item.id === queue.currentId) === (page.offset + index === queue.currentIndex));
 }
 
 export function validateCommand(raw: unknown): ValidationResult<Command> {
@@ -124,9 +195,25 @@ export function validateCommand(raw: unknown): ValidationResult<Command> {
     return fail('issuedAt 必须为正整数时间戳');
   }
 
+  const { queueToken, queueOffset, queueItemId } = raw;
+  if (name === 'getQueue' || name === 'playQueueItem') {
+    if (!isVersionToken(queueToken)) return fail('queueToken 非法');
+    if (Object.keys(raw).some(key => !['name', 'commandId', 'issuedAt', 'queueToken',
+        name === 'getQueue' ? 'queueOffset' : 'queueItemId'].includes(key)))
+      return fail('队列指令参数不匹配');
+    if (name === 'getQueue') {
+      if (!isQueueOffset(queueOffset)) return fail('queueOffset 非法');
+      return ok({ commandId, name, queueToken, queueOffset, issuedAt });
+    }
+    if (!isQueueId(queueItemId)) return fail('queueItemId 非法');
+    return ok({ commandId, name, queueToken, queueItemId, issuedAt });
+  }
+  if (queueToken !== undefined || queueOffset !== undefined || queueItemId !== undefined)
+    return fail('指令不接受队列参数');
+
   if (name === 'seek') {
     if (!isSafeInt(position) || position < 0 || position > 86_400) return fail('seek 的 position 必须为 0-86400 的整数');
-    if (!isSeekToken(seekToken)) return fail('seek 的 seekToken 非法');
+    if (!isVersionToken(seekToken)) return fail('seek 的 seekToken 非法');
     if (volume !== undefined || minutes !== undefined || repeatMode !== undefined || shuffleEnabled !== undefined)
       return fail('seek 参数不匹配');
     return ok({ commandId, name, position, seekToken, issuedAt });
@@ -261,10 +348,18 @@ export function validatePlaybackState(raw: unknown): ValidationResult<PlaybackSt
 
   const capResult = validateCapabilities(capabilities);
   if (!capResult.ok) return capResult;
-  if (seekToken != null && (!isSeekToken(seekToken) || !capResult.value.seek ||
+  if (seekToken != null && (!isVersionToken(seekToken) || !capResult.value.seek ||
       position === null || duration === null || duration <= 0 || position > duration)) {
     return fail('state.seekToken 非法或缺少可跳转的有效时间轴');
   }
+  let queue: QueueState | null | undefined;
+  if (raw.queue != null) {
+    const checked = validateQueueState(raw.queue);
+    if (!checked.ok) return checked;
+    if (playerResult.value?.id !== 'cloudmusic' || !trackResult.value || status === 'idle')
+      return fail('队列缺少有效的网易云播放会话');
+    queue = checked.value;
+  } else if (raw.queue === null) queue = null;
   if (playerVolume != null && (!isSafeInt(playerVolume) || playerVolume < 0 || playerVolume > 100 ||
       !capResult.value.playerVolume || playerResult.value?.id !== 'cloudmusic')) {
     return fail('state.playerVolume 非法或与播放器能力不匹配');
@@ -299,6 +394,7 @@ export function validatePlaybackState(raw: unknown): ValidationResult<PlaybackSt
     position: position ?? null,
     duration: duration ?? null,
     ...(seekToken !== undefined ? { seekToken } : {}),
+    ...(queue !== undefined ? { queue } : {}),
     capabilities: capResult.value,
     updatedAt,
     seq,
@@ -322,6 +418,12 @@ export function validateCommandResult(raw: unknown): ValidationResult<CommandRes
   if (!isSafeInt(executedAt) || executedAt <= 0) return fail('result.executedAt 非法');
 
   const result: CommandResult = { commandId, ok: okFlag, executedAt };
+  if (raw.queue !== undefined) {
+    if (!okFlag || error != null) return fail('失败回执不能携带队列');
+    const checked = validateQueuePage(raw.queue);
+    if (!checked.ok) return checked;
+    result.queue = checked.value;
+  }
   if (typeof error === 'string') result.error = error;
   return ok(result);
 }
@@ -344,7 +446,9 @@ export function parseClientMessage(text: string): ValidationResult<ClientMessage
 
   const type = raw['type'];
   if (!isNonEmptyString(type)) return fail('缺少 type');
-  if (type !== 'desktop.cover' && text.length > 64 * 1024) return fail('消息过大');
+  // Windows 序列化器可能将整页中文编码成 \\uXXXX。只有合法队列页和封面能超过常规上限。
+  const queueResult = type === 'desktop.command.result' && isRecord(raw.result) && isRecord(raw.result.queue);
+  if (type !== 'desktop.cover' && !queueResult && text.length > 64 * 1024) return fail('消息过大');
 
   switch (type) {
     case 'desktop.hello': {

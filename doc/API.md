@@ -83,7 +83,7 @@ HTTP 提供注册、媒体资源、授权恢复与客户端更新；不提供任
 | 路径 | `/ws`（其他路径直接断开） |
 | 子协议 | `nmrc.v1`（协商失败则拒绝升级） |
 | 帧类型 | 仅文本；二进制帧返回 `INVALID_COMMAND` |
-| 单帧上限 | 256 KiB（`maxPayload`）；普通客户端消息另限 64 KiB；封面原始字节最多 160 KiB，base64 后仍需满足单帧上限 |
+| 单帧上限 | 256 KiB（`maxPayload`）；普通客户端消息另限 64 KiB。封面原始字节最多 160 KiB，base64 后仍需满足单帧上限。含队列页的 `desktop.command.result` 可使用完整的 256 KiB，以容纳 Windows 转义后的中文元数据 |
 
 ### 2.1 角色与握手
 
@@ -178,6 +178,7 @@ HTTP 提供注册、媒体资源、授权恢复与客户端更新；不提供任
 | `playerMuted` | 可选，布尔或 `null`。应用会话的静音状态，只读，随有效的 `playerVolume` 提供 |
 | `position` / `duration` | 秒数或 `null`。读取进度独立于 `capabilities.seek`。仅在 `duration > 0` 且 `0 ≤ position ≤ duration` 时成对展示。仅当 `capabilities.seek=true` 且 `seekToken` 有效时允许操作。 |
 | `seekToken` | 可选，32 位小写十六进制字符串。由桌面端为当前播放会话、曲目和时长生成，换歌或播放器变更时失效。它只用于匹配拖动目标，不能替代绑定授权。 |
+| `queue` | 可选的网易云队列摘要，见 3.5。缺省或 `null` 时无法读取队列或点歌。无需增加 `capabilities` 字段，协议版本仍为 1 |
 | `capabilities` | 原 9 个键必须齐全且为布尔；可选 `repeatMode` / `shuffle` / `exclusivePlayMode` 为布尔，缺省按不支持处理 |
 | `repeatMode` | 可选 `off` / `one` / `all` / `null`；真实循环状态，缺省表示未知 |
 | `shuffleEnabled` | 可选布尔或 `null`；真实随机状态，缺省表示未知 |
@@ -201,6 +202,8 @@ HTTP 提供注册、媒体资源、授权恢复与客户端更新；不提供任
 | `setRepeatMode` | `repeatMode` 为 `off` / `one` / `all` | 精确设置不循环 / 单曲循环 / 列表循环；仅能力启用且状态可读时提供 |
 | `setShuffle` | `shuffleEnabled` 布尔 | 精确设置随机播放；仅能力启用且状态可读时提供 |
 | `seek` | `position` 为 0–86400 整数秒，`seekToken` 为拖动开始时的曲目标识 | 目标必须小于当前时长。手机只发一次，超时不重试。成功需要指令结果和同一曲目的实际进度。 |
+| `getQueue` | `queueToken` 与 `queueOffset` | 读取当前队列的一页，允许只读队列 |
+| `playQueueItem` | `queueToken` 与 `queueItemId` | 从同一版队列中指定一首歌，要求 `queue.canPlay=true` |
 | `setVolume` | `volume` 0–100 整数 | 系统主音量 |
 | `setPlayerVolume` | `volume` 0–100 整数 | 调整网易云音乐在 Windows 混音器中的音量。写入后读回确认。会话缺失、共享或无法唯一确定时拒绝，绝不回退至系统音量 |
 | `toggleMute` | — | 切换系统静音 |
@@ -221,7 +224,7 @@ HTTP 提供注册、媒体资源、授权恢复与客户端更新；不提供任
 > 跟随系统的 `playPause` 保留原兼容行为（历史耗时见 TESTING 1.15）。固定目标的 `next` / `previous` 也使用指定会话，不向其他播放器回退。
 > 定时相关命令等待匹配的 `command.result`，倒计时仍只展示桌面端上报值。活动期间约每秒上报，网络发送与本机截止执行分开。
 
-- `commandId` 非空、≤64；服务端按 `bindingId + commandId` 去重。
+- `commandId` 非空、≤64。服务端按 `deviceId + commandId` 去重，另一绑定不能复用同一电脑上已受理的指令 ID。
 - `issuedAt` 必须为正整数毫秒；与服务端时钟偏差超过 **30 秒** 即拒绝（防重放）。
 
 ### 3.3 `commandResult` 结构
@@ -233,9 +236,11 @@ HTTP 提供注册、媒体资源、授权恢复与客户端更新；不提供任
 `error` 允许缺省、`null` 或字符串（桌面端成功时序列化为 `null`）。
 `ok=false` 时移动端会清除等待态并展示 `error`，**不会**伪造状态变化。
 
+只有成功的 `getQueue` 回执必须附带 `queue` 分页对象，结构见 3.5。其余回执均省略该字段，包括读取失败和点歌成功。
+
 ### 3.4 `command.timing` 分段耗时（诊断）
 
-服务端在同时拿到「状态确实变化」与「桌面端本地耗时」后，向发起指令的移动端下发一次：
+Node 服务端收到实际状态变化、桌面端本地耗时和执行结果后，向发起指令的绑定下发一次分段耗时。
 
 ```json
 {
@@ -264,7 +269,41 @@ HTTP 提供注册、媒体资源、授权恢复与客户端更新；不提供任
 手机端总耗时由客户端自己测量，`手机网络 ≈ total − stateMs`。
 
 无状态变化的指令不会收到该消息（避免把「没变化」误算成延迟）；
-服务端只保留 15 秒，超时丢弃。
+Node 服务端通常保留 15 秒，`playQueueItem` 延长至 25 秒，超时丢弃。`getQueue` 属于只读请求，不参与状态变化计时。
+
+### 3.5 网易云播放队列与点歌
+
+#### 队列摘要与权限
+
+桌面端能将唯一的网易云播放会话及当前曲目与本机队列对应时，在 `desktop.state.state.queue` 提供摘要。中继通过 `state.update` 同步同一份摘要，快照中不附加曲目列表。
+
+```json
+{ "token": "0123456789abcdef0123456789abcdef", "currentId": "101", "currentIndex": 0, "total": 2, "canPlay": true }
+```
+
+| 字段 | 约束 |
+| --- | --- |
+| `token` | 32 位小写十六进制字符串，标识播放会话及有序队列版本。仅切歌或暂停可沿用版本。会话、队列内容或顺序变化后必须重新读取 |
+| `currentId` | 当前曲目 ID。与 `queueItemId`、列表项 `id` 一样，使用 1–19 位无前导零的正整数字符串，禁止转为 JavaScript 数值 |
+| `total` | 队列总曲数，1–10000 的整数 |
+| `currentIndex` | 当前曲目从零开始的整数下标，小于 `total`。所在页偏移量为 `Math.floor(currentIndex / 30) * 30` |
+| `canPlay` | 布尔值。为 `false` 时仍可翻页。桌面端仅在有其他曲目、网易云窗口已最小化或收进托盘且满足后台控制条件时开放点歌 |
+
+两项命令都要求已鉴权、未撤销的手机绑定和在线的对应电脑。版本标识仅用于防止操作过时的队列，不能替代授权。只接收表 3.2 指定的参数及通用的 `commandId`、`name`、`issuedAt`。手机不能通过此接口提交链接、文件路径、按键、坐标或指定其他设备。
+
+#### 分页与回执
+
+- `queueToken` 必须匹配当前摘要的 `token`。`queueOffset` 必须是从零开始、严格小于 `total` 的 30 的整数倍。
+- 成功的 `result.queue` 包含 `token`、`offset`、`total` 和 `items`。前三者必须与请求及最新摘要匹配。条目按播放队列顺序排列，数量严格等于 `min(30, total - offset)`。
+- 每项包含 `id`、`title`、`artist`、`album`、`duration`。页内 ID 唯一。三个文本字段各为 1–256 个 UTF-16 代码单元，不能全为空白。`duration` 为大于 0 且不超过 86400 的有限秒数，允许小数。
+- 当前曲目在该页时，`items[currentIndex - offset].id` 必须等于 `currentId`。不在该页时，该 ID 不能出现在本页。切换版本或断线时丢弃旧页及在途读取，重新打开时以最新摘要为准。
+
+#### 执行与确认
+
+1. 中继先检查摘要。摘要缺失、版本不匹配、偏移量越界或请求点播只读队列时，直接返回对应 `commandId` 的 `command.result`，其中 `ok=false`，不下发到电脑。格式不符按 `INVALID_COMMAND` 处理。
+2. 桌面端每次重新核对会话和有序队列。点歌要求目标属于该队列、与当前曲目不同且可以唯一识别。目标行、曲目元数据、时长和真实播放进度均需核实。同一首歌的两次播放采样须至少推进 0.5 秒，最终再次核对会话和曲目后才能返回成功。
+3. 手机用 `commandId` 匹配回执。读取等待最多 8 秒，点歌等待最多 25 秒。点歌须同时收到成功回执及同一版本、目标 ID 且 `status=playing` 的真实快照，二者可先后任意到达。超时只表示未确认，不自动重发，不预先切换封面、曲名或高亮。
+4. 中继只接受对应设备、原桌面连接或云端连接代次、同一指令的回执。队列页仅发给发起请求的有效绑定，不广播给其他绑定。云端沿用 5 秒的开始执行期限，允许随后回传确认结果。休眠期间凭持久化请求摘要关联队列页，成功页只标记已消费，不将歌曲列表写入收据或 WebSocket 附件。再次读取须使用新的 `commandId`。
 
 ---
 
@@ -278,7 +317,7 @@ HTTP 提供注册、媒体资源、授权恢复与客户端更新；不提供任
 | `state.update` | 移动 | `state` | 转发桌面端上报的真实状态 |
 | `command.relay` | 桌面 | `command` | 转发的控制指令 |
 | `command.dispatched` | 移动 | `commandId` | 指令已送达桌面端（**不代表已执行**） |
-| `command.result` | 移动 | `result` | 桌面端真实执行结果 |
+| `command.result` | 移动 | `result` | 桌面端真实执行结果，或中继对过期队列等请求的明确拒绝 |
 | `command.timing` | 移动 | `timing` | 指令分段耗时（诊断用，界面忽略） |
 | `state.request` | 桌面 | — | 要求立即读取并上报状态 |
 | `presence.update` | 移动 | `deviceId` `online` | 电脑在线状态变化 |
@@ -302,7 +341,7 @@ HTTP 提供注册、媒体资源、授权恢复与客户端更新；不提供任
 | `BINDING_REVOKED` | 授权已撤销（含解绑前建立的旧连接） | 是 |
 | `DEVICE_OFFLINE` | 目标电脑离线 | 否 |
 | `INVALID_COMMAND` | 消息结构非法、未知指令、重复指令、非法参数 | 否 |
-| `COMMAND_EXPIRED` | `issuedAt` 超出 30 秒窗口 | 否 |
+| `COMMAND_EXPIRED` | `issuedAt` 超出 30 秒窗口，或云端重复请求尚未确认的指令、已消费的队列页 | 否 |
 | `RATE_LIMITED` | 超过每绑定 10 次/秒（突发 20） | 否 |
 | `NOT_AUTHENTICATED` | 未握手就发送业务消息 | 是 |
 | `INTERNAL_ERROR` | 服务端内部异常 | 否 |
@@ -360,5 +399,31 @@ HTTP 提供注册、媒体资源、授权恢复与客户端更新；不提供任
 { "type": "state.update", "state": { "status": "paused", … } }
 ```
 
-> 客户端界面**只能**依据 `state.update` 更新播放数据；`command.dispatched`
-> 与 `command.result` 仅用于等待态与错误提示。
+> 客户端界面**只能**依据 `state.update` 更新当前播放数据。普通控制的回执用于等待态、确认与错误提示。读取队列时，`command.result` 还提供列表内容，当前播放项始终由真实快照决定。
+
+### 7.4 读取队列并点歌
+
+假设已收到 3.5 中的队列摘要。下面省略 `command.dispatched` 与中继转发步骤，时间戳仅用于演示。
+
+```jsonc
+// 手机发起读取
+{ "type": "mobile.command", "command": {
+  "commandId": "read-1", "name": "getQueue", "issuedAt": 1796658123456,
+  "queueToken": "0123456789abcdef0123456789abcdef", "queueOffset": 0
+} }
+// 手机收到当前页
+{ "type": "command.result", "result": {
+  "commandId": "read-1", "ok": true, "executedAt": 1796658123500,
+  "queue": { "token": "0123456789abcdef0123456789abcdef", "offset": 0, "total": 2, "items": [
+    { "id": "101", "title": "曲目一", "artist": "歌手甲", "album": "专辑甲", "duration": 180.25 },
+    { "id": "102", "title": "曲目二", "artist": "歌手乙", "album": "专辑乙", "duration": 190 }
+  ] }
+} }
+// 手机选择第二首
+{ "type": "mobile.command", "command": {
+  "commandId": "play-1", "name": "playQueueItem", "issuedAt": 1796658124000,
+  "queueToken": "0123456789abcdef0123456789abcdef", "queueItemId": "102"
+} }
+// 手机还需核对 state.update 中的版本、currentId 和 status
+{ "type": "command.result", "result": { "commandId": "play-1", "ok": true, "executedAt": 1796658127000 } }
+```

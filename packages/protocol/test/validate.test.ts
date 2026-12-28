@@ -38,6 +38,77 @@ const validState = {
   seq: 1,
 };
 
+describe('网易云播放队列', () => {
+  const token = '0123456789abcdef0123456789abcdef';
+  const queue = { token, currentId: '9007199254740993123', currentIndex: 30, total: 31, canPlay: true };
+  const get = { commandId: 'read', name: 'getQueue', issuedAt: 1, queueToken: token, queueOffset: 30 };
+  const play = { commandId: 'play', name: 'playQueueItem', issuedAt: 1, queueToken: token, queueItemId: queue.currentId };
+  const item = { id: queue.currentId, title: '曲目', artist: '歌手', album: '专辑', duration: 128.125 };
+  const page = { token, offset: 30, total: 31, items: [item] };
+  const result = { commandId: get.commandId, ok: true, executedAt: 2, queue: page };
+  const badIds = [undefined, null, '0', '-2', '01', 1, '1.1', '１', '1'.repeat(20)];
+  const badTokens = [undefined, null, token.toUpperCase(), token.slice(1), 'x'.repeat(32)];
+
+  it('快照只保留摘要，兼容无队列的旧桌面端，拒绝其他播放器及越界索引', () => {
+    for (const value of [undefined, null, { ...queue, canPlay: false }, queue]) {
+      const checked = validatePlaybackState({ ...validState, queue: value && { ...value, items: [item] } });
+      assert.ok(checked.ok);
+      assert.deepEqual(checked.value.queue, value);
+    }
+    for (const patch of [{ currentIndex: undefined }, { currentIndex: -1 }, { currentIndex: 31 },
+      { currentIndex: 1.5 }, { total: 0 }, { total: 10_001 }, { canPlay: 'true' },
+      ...badIds.map(currentId => ({ currentId })), ...badTokens.map(token => ({ token }))])
+      assert.equal(validatePlaybackState({ ...validState, queue: { ...queue, ...patch } }).ok, false);
+    for (const patch of [{ player: { id: 'another', name: '播放器' } }, { track: null }, { status: 'idle' }])
+      assert.equal(validatePlaybackState({ ...validState, ...patch, queue }).ok, false);
+  });
+
+  it('两端保留版本及精确 ID，拒绝错配、混合参数和非法分页', () => {
+    for (const command of [get, { ...get, queueOffset: 0 }, { ...get, queueOffset: 9990 }, play]) {
+      const mobile = { type: 'mobile.command', command };
+      const relay = { type: 'command.relay', command };
+      assert.deepEqual(parseClientMessage(JSON.stringify(mobile)), { ok: true, value: mobile });
+      assert.deepEqual(parseServerMessage(JSON.stringify(relay)), { ok: true, value: relay });
+      for (const patch of [{ name: 'next' }, { volume: 1 }, { position: 0 }, { songUrl: 'unknown' },
+        ...badTokens.map(queueToken => ({ queueToken }))])
+        assert.equal(validateCommand({ ...command, ...patch }).ok, false);
+    }
+    for (const queueOffset of [undefined, null, -30, 1, 3.5, '30', 10020])
+      assert.equal(validateCommand({ ...get, queueOffset }).ok, false);
+    for (const queueItemId of badIds)
+      assert.equal(validateCommand({ ...play, queueItemId }).ok, false);
+    assert.equal(validateCommand({ ...get, queueItemId: '1' }).ok, false);
+    assert.equal(validateCommand({ ...play, queueOffset: 0 }).ok, false);
+  });
+
+  it('仅成功回执可带完整页，拒绝坏数据及重复 ID', () => {
+    assert.deepEqual(validateCommandResult(result), { ok: true, value: result });
+    for (const patch of [{ ok: false }, { error: '失败' }, { queue: null }])
+      assert.equal(validateCommandResult({ ...result, ...patch }).ok, false);
+    for (const patch of [{ offset: 31 }, { offset: 60 }, { offset: 0 }, { total: 10_001 }, { items: [] },
+      { total: 32, items: [item, item] }, { total: 61, items: Array.from({ length: 31 }, (_, i) => ({ ...item, id: String(i + 1) })) },
+      ...badTokens.map(token => ({ token }))])
+      assert.equal(validateCommandResult({ ...result, queue: { ...page, ...patch } }).ok, false);
+    for (const patch of [{ title: '' }, { artist: ' ' }, { album: 'A'.repeat(257) }, { duration: NaN },
+      { duration: 0 }, { duration: 86401 }, ...badIds.map(id => ({ id }))])
+      assert.equal(validateCommandResult({ ...result, queue: { ...page, items: [{ ...item, ...patch }] } }).ok, false);
+  });
+
+  it('30 首长中文曲目的 Windows 转义 JSON 可完整通过两端解析', () => {
+    const text = '曲'.repeat(256);
+    const items = Array.from({ length: 30 }, (_, i) => ({
+      ...item, id: String(i + 1), title: text, artist: text, album: text,
+    }));
+    const full = { ...result, queue: { ...page, offset: 0, items } };
+    const desktop = { type: 'desktop.command.result', result: full };
+    const mobile = { type: 'command.result', result: full };
+    const wire = JSON.stringify(desktop).replaceAll('曲', '\\u66f2');
+    assert.ok(wire.length > 64 * 1024 && wire.length < 256 * 1024);
+    assert.deepEqual(parseClientMessage(wire), { ok: true, value: desktop });
+    assert.deepEqual(parseServerMessage(JSON.stringify(mobile)), { ok: true, value: mobile });
+  });
+});
+
 describe('播放进度跳转', () => {
   const seekToken = '0123456789abcdef0123456789abcdef';
   const seek = { commandId: 'seek-1', name: 'seek', issuedAt: 1, position: 60, seekToken };

@@ -1,0 +1,185 @@
+/** 真 Edge + 临时本地中继和可控桌面回执，避免切换用户正在听的歌。 */
+import assert from 'node:assert/strict';
+import { mkdirSync } from 'node:fs';
+import { resolve } from 'node:path';
+import puppeteer from 'puppeteer-core';
+import { WebSocket } from 'ws';
+import { idleState } from '@nmrc/protocol';
+import { startServer } from '../apps/server/dist/index.js';
+
+const server = await startServer({
+  port: 0, host: '127.0.0.1', dbPath: ':memory:', publicBaseUrl: 'http://localhost',
+  registrationToken: null, coverCacheSize: 10,
+  webRoot: resolve(process.argv[2] ?? 'apps/web/dist'),
+});
+const base = `http://127.0.0.1:${server.port}`;
+const bindingToken = 'queue-render-browser-test-token';
+const deviceToken = 'queue-render-desktop-test-token';
+server.store.createDevice('dev_queue', '我的电脑', deviceToken, Date.now());
+server.store.createBinding('bnd_queue', 'dev_queue', bindingToken, '测试浏览器', Date.now());
+const items = Array.from({ length: 128 }, (_, index) => ({
+  id: String(1000 + index), title: '曲目 ' + (index + 1), artist: '演奏者', album: '专辑', duration: 151 + index,
+}));
+items[45].title = '曲目测试 <img src=x onerror=alert(1)>'.repeat(5);
+const commands = [];
+let desktop;
+let browser;
+let seq = 0;
+
+const summary = (index) => ({ token: '1'.repeat(32), currentId: items[index].id,
+  total: items.length, currentIndex: index, canPlay: true });
+const track = index => ({ title: items[index].title, artist: items[index].artist, album: items[index].album, coverId: null });
+let state = {
+  ...idleState(seq, Date.now()), status: 'playing', volume: 24, position: 31, duration: 192,
+  track: track(41), player: { id: 'cloudmusic', name: '网易云音乐' }, queue: summary(41),
+  capabilities: { playPause: true, previous: true, next: true, seek: false, playMode: true,
+    repeatMode: true, shuffle: true, exclusivePlayMode: true,
+    playerVolume: true, cover: false, metadata: true, album: false },
+  repeatMode: 'all', shuffleEnabled: false, playerVolume: 68, playerMuted: false,
+};
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+async function waitFor(page, predicate, ...args) {
+  for (let i = 0; i < 70; i++) {
+    if (await page.evaluate(predicate, ...args)) return;
+    await sleep(100);
+  }
+  throw new Error('Queue browser check timed out');
+}
+async function waitForCommand(count) {
+  for (let i = 0; i < 50 && commands.length < count; i++) await sleep(50);
+  assert.equal(commands.length, count, 'expected relayed command must arrive at isolated desktop');
+}
+async function connectDesktop() {
+  const socket = new WebSocket(`${base.replace('http', 'ws')}/ws`, 'nmrc.v1');
+  await new Promise((done, reject) => {
+    const timer = setTimeout(() => reject(new Error('Desktop hello timeout')), 5000);
+    socket.on('open', () => socket.send(JSON.stringify({
+      type: 'desktop.hello', protocolVersion: 1, deviceId: 'dev_queue', deviceToken,
+      deviceName: '隔离测试电脑', clientVersion: '0.1.0',
+    })));
+    socket.on('message', (data) => {
+      const message = JSON.parse(data.toString());
+      if (message.type === 'hello.ack') { clearTimeout(timer); done(); }
+      if (message.type === 'error') console.error(message.message);
+      if (message.type === 'ping') socket.send(JSON.stringify({ type: 'pong', ts: message.ts }));
+      if (message.type === 'command.relay') commands.push(message.command);
+    });
+    socket.on('error', reject);
+  });
+  return socket;
+}
+function report(patch = {}) {
+  state = { ...state, ...patch, seq: ++seq, updatedAt: Date.now() };
+  desktop.send(JSON.stringify({ type: 'desktop.state', state }));
+}
+
+function respond(command, patch) {
+  desktop.send(JSON.stringify({ type: 'desktop.command.result',
+    result: { commandId: command.commandId, ok: true, error: null, executedAt: Date.now(), ...patch } }));
+}
+async function replyPage(n, offset) {
+  await waitForCommand(n);
+  const cmd = commands[n - 1];
+  assert.equal(cmd.name, 'getQueue');
+  assert.equal(cmd.queueToken, state.queue.token);
+  assert.equal(cmd.queueOffset, offset);
+  respond(cmd, { queue: { token: cmd.queueToken, offset, total: items.length, items: items.slice(offset, offset + 30) } });
+}
+try {
+  desktop = await connectDesktop();
+  report();
+  browser = await puppeteer.launch({
+    executablePath: 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+    headless: true,
+  });
+  const page = await browser.newPage();
+  await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+  await page.setUserAgent('Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 Version/26.0 Mobile/15E148 Safari/604.1');
+  const errors = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await page.goto(`${base}/#access=${bindingToken}`, { waitUntil: 'networkidle2' });
+
+  const row = index => '.queue-row[data-id="' + items[index].id + '"]';
+  const selected = () => page.$eval('.queue-row[aria-current="true"]', el => el.dataset.id);
+  const shot = name => page.screenshot({ path: '.temp/queue-ui/' + name + '.png' });
+  const show = selector => page.waitForSelector(selector, { visible: true, timeout: 5000 });
+  mkdirSync('.temp/queue-ui', { recursive: true });
+  await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'dark' }]);
+  await show('.queue-open');
+  assert.equal(commands.length, 0);
+  await page.tap('.queue-open');
+  await replyPage(1, 30);
+  await show(row(41));
+  await sleep(400);
+  assert.equal(await selected(), items[41].id);
+  assert.equal(await page.$$eval('.queue-row img', x => x.length), 0);
+  assert(await page.$eval('.queue-scroll', el => el.scrollWidth <= el.clientWidth));
+  assert(await page.$eval(row(41), el => Math.abs(el.getBoundingClientRect().top - 534) < 85));
+  await shot('queue-dark');
+  await page.tap(row(42));
+  await waitForCommand(2);
+  const play = commands[1];
+  assert.equal(play.name, 'playQueueItem');
+  assert.equal(play.queueItemId, items[42].id);
+  await page.tap(row(43));
+  await show('.is-waiting');
+  assert.equal(await selected(), items[41].id);
+  respond(play, {});
+  await sleep(100);
+  assert.equal(await selected(), items[41].id);
+  assert.equal(commands.length, 2);
+  await shot('pending');
+  report({ queue: summary(42), track: track(42) });
+  await show(row(42) + '[aria-current="true"]:not(.is-waiting)');
+  console.log('PASS: initial page, escaped labels, no optimistic selection, double tap blocked');
+  await page.evaluate(() => document.querySelector('.queue-scroll').scrollTop = 0);
+  await replyPage(3, 0);
+  await show(row(0));
+  assert(await page.$eval('.queue-scroll', el => el.scrollTop > 1600));
+  for (const offset of [60, 90, 120]) {
+    await page.$eval('.queue-scroll', el => el.scrollTop = el.scrollHeight);
+    await replyPage(offset / 30 + 2, offset);
+    await show(row(offset));
+    assert(await page.$$eval('.queue-row', x => x.length <= 90));
+  }
+  await page.tap('[aria-label="定位当前歌曲"]');
+  await replyPage(7, 30);
+  await show(row(42));
+  await page.evaluate(() => { window.oldItem = document.querySelector('.queue-row'); });
+  report({ queue: { ...state.queue, canPlay: false } });
+  await show('.queue-notice');
+  await page.tap(row(43));
+  assert.equal(commands.length, 7);
+  await page.setViewport({ width: 320, height: 568, isMobile: true, hasTouch: true });
+  await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'light' }]);
+  await waitFor(page, () => {
+    const bounds = document.querySelector('.queue-row[aria-current="true"]')?.getBoundingClientRect();
+    return bounds && bounds.bottom < innerHeight && bounds.top > document.querySelector('.queue-head').getBoundingClientRect().bottom;
+  });
+  await shot('queue-light');
+  assert(await page.$eval('.queue-sheet', el => el.scrollWidth <= el.clientWidth));
+  console.log('PASS: bidirectional paging, windowed rows, locate, read-only, small and light layouts');
+  report({ queue: { ...summary(42), token: '2'.repeat(32) } });
+  await waitForCommand(8);
+  assert.equal(await page.$$eval('.queue-row', list => list.length), 0);
+  respond(commands[7], { ok: false, error: '暂时不可用' });
+  await show('.queue-notice button');
+  await page.tap('.queue-notice button');
+  await replyPage(9, 30);
+  await show(row(42));
+  await page.evaluate(() => window.oldItem.click());
+  await page.keyboard.press('Escape');
+  await waitFor(page, () => !document.querySelector('.queue-sheet').open);
+  await page.tap('.queue-open');
+  await show(row(42));
+  assert.equal(commands.length, 9);
+  desktop.close();
+  await waitFor(page, () => !document.querySelector('.queue-open') && !document.querySelector('.queue-sheet').open);
+  assert.equal(await page.$$eval('.queue-row', list => list.length), 0);
+  assert.deepEqual(errors, []);
+  console.log('PASS: invalidation, load error retry, stale action rejected, reopen and offline cleanup');
+} finally {
+  desktop?.close();
+  await browser?.close();
+  await server.close();
+}

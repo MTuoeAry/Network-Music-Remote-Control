@@ -73,6 +73,7 @@ public sealed record PlaybackSnapshot
     /// <summary>总时长（秒）。仅当能力支持时有意义。</summary>
     public double? Duration { get; init; }
     public string? SeekToken { get; init; }
+    internal QueueDescriptor? Queue { get; init; }
     /// <summary>off / one / all；未上报时为 null。</summary>
     public string? RepeatMode { get; init; }
     public bool? ShuffleEnabled { get; init; }
@@ -80,6 +81,16 @@ public sealed record PlaybackSnapshot
     public required PlayerCapabilities Capabilities { get; init; }
     public long UpdatedAt { get; init; }
     public long Seq { get; init; }
+}
+
+internal sealed record QueueDescriptor(string Token, string CurrentId, int CurrentIndex, bool CanPlay, int Total);
+internal sealed record QueueItem(string Id, string Title, string Artist, string Album, double Duration);
+internal sealed record QueuePage(string Token, int Offset, int Total, QueueItem[] Items);
+
+internal interface IQueuePlayer
+{
+    Task<QueuePage?> GetQueueAsync(string queueToken, int offset, CancellationToken token);
+    Task<bool> PlayQueueItemAsync(string queueToken, string itemId, CancellationToken token);
 }
 
 internal interface ISeekablePlayer

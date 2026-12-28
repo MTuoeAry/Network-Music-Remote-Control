@@ -295,6 +295,11 @@ public sealed class AppService : IAsyncDisposable
             position = snapshot.Position,
             duration = snapshot.Duration,
             seekToken = snapshot.SeekToken,
+            queue = snapshot.Queue is { } list ? new
+            {
+                token = list.Token, currentId = list.CurrentId, currentIndex = list.CurrentIndex,
+                canPlay = list.CanPlay, total = list.Total,
+            } : null,
             repeatMode = snapshot.RepeatMode,
             shuffleEnabled = snapshot.ShuffleEnabled,
             capabilities = new
@@ -557,6 +562,12 @@ public sealed class AppService : IAsyncDisposable
             ? minEl.GetInt32()
             : null;
 
+        if (name is "getQueue" or "playQueueItem")
+        {
+            await HandleQueueAsync(commandEl, commandId, name);
+            return;
+        }
+
         if (name == "seek")
         {
             if (_player is not ISeekablePlayer player || volume != null || minutes != null ||
@@ -738,14 +749,67 @@ public sealed class AppService : IAsyncDisposable
         return _commandChangeMs;
     }
 
-    private async Task ReportResultAsync(string commandId, bool ok, string? error)
+    private async Task HandleQueueAsync(JsonElement command, string commandId, string name)
+    {
+        var relay = _relay;
+        if (relay is null) return;
+        bool play = name == "playQueueItem";
+        string field = play ? "queueItemId" : "queueOffset";
+        if (_player is not IQueuePlayer player || LatestSnapshot?.Queue is not { } list ||
+            command.EnumerateObject().Any(p => p.Name is not ("name" or "commandId" or "issuedAt" or "queueToken") && p.Name != field) ||
+            !command.TryGetProperty("queueToken", out var key) || key.ValueKind != JsonValueKind.String ||
+            key.GetString() != list.Token || !command.TryGetProperty(field, out var arg))
+        {
+            await ReportResultAsync(commandId, false, "播放队列已变化，请重新选择");
+            return;
+        }
+
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(relay.ConnectionToken);
+        deadline.CancelAfter(play ? 22_000 : 3_500);
+        bool confirmed = false;
+        object? page = null;
+        string error = play ? "未能确认点歌，请查看电脑播放状态" : "无法读取队列，请重试";
+        try
+        {
+            if (!play && arg.ValueKind == JsonValueKind.Number && arg.TryGetInt32(out int offset) &&
+                offset >= 0 && offset < list.Total && offset % NetEaseQueueSession.PageSize == 0)
+            {
+                var result = await player.GetQueueAsync(list.Token, offset, deadline.Token).WaitAsync(deadline.Token);
+                if (result != null && LatestSnapshot?.Queue?.Token == list.Token)
+                {
+                    page = new
+                    {
+                        token = result.Token, offset = result.Offset, total = result.Total,
+                        items = result.Items.Select(song => new
+                        {
+                            id = song.Id, title = song.Title, artist = song.Artist,
+                            album = song.Album, duration = song.Duration,
+                        }).ToArray(),
+                    };
+                    confirmed = true;
+                }
+            }
+            else if (play && !list.CanPlay)
+                error = "请先将网易云音乐最小化或收进托盘";
+            else if (play && arg.ValueKind == JsonValueKind.String && arg.GetString() is { Length: > 0 and <= 19 } id &&
+                id[0] != '0' && id.All(char.IsAsciiDigit) && id != list.CurrentId)
+                confirmed = await player.PlayQueueItemAsync(list.Token, id, deadline.Token).WaitAsync(deadline.Token);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { Log($"Queue: {name} failed ({ex.GetType().Name})"); }
+        if (relay.ConnectionToken.IsCancellationRequested) return;
+        await ReportResultAsync(commandId, confirmed, confirmed ? null : error, page);
+        if (play || !confirmed) await SyncCurrentStateAsync();
+    }
+
+    private async Task ReportResultAsync(string commandId, bool ok, string? error, object? queue = null)
     {
         if (_relay is null) return;
         bool sent = await _relay.ReportCommandResultAsync(
             commandId,
             ok,
             error,
-            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), queue);
         Log($"ReportResult: commandId={commandId} ok={ok} sent={sent}");
     }
 

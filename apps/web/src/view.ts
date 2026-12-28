@@ -26,6 +26,7 @@ import {
   ICON_CLOSE,
   CONNECTION_VISUAL,
 } from './icons';
+import { createQueue } from './queue';
 import type { RemoteState } from './remote';
 import { loadTimerMinutes, validTimerMinutes } from './timer-preferences';
 import { h, brand, navigation, iconButton } from './ui';
@@ -73,6 +74,8 @@ function statusInfo(state: RemoteState): { text: string; key: string } {
 }
 
 export interface RenderHandlers {
+  onGetQueue: (token: string, offset: number) => void;
+  onPlayQueueItem: (token: string, id: string) => void;
   onCommand: (
     name: 'play' | 'pause' | 'playPause' | 'next' | 'previous' | 'toggleMute' | 'setSleepTimer' | 'extendSleepTimer' | 'cancelSleepTimer' | 'setRepeatMode' | 'setShuffle' | 'seek',
     params?: { minutes?: number; repeatMode?: RepeatMode; shuffleEnabled?: boolean; position?: number; seekToken?: string },
@@ -116,6 +119,7 @@ export function createMainView(handlers: RenderHandlers): MainView {
   const album = h('div', { class: 'player' });
   const player = h('div', { class: 'player' });
   const track = h('div', { class: 'track' }, title, artist);
+  const queue = createQueue(handlers, clock);
   const elapsed = h('span');
   const length = h('span');
   const fill = h('div', { class: 'progress-fill' });
@@ -207,7 +211,7 @@ export function createMainView(handlers: RenderHandlers): MainView {
   const footer = h('div', { class: 'footer' });
   const toast = h('div', { class: 'toast', role: 'status' });
   root.append(h('div', { class: 'ambient' }), statusbar, cover, track, controls, volume,
-    timer, toast, footer);
+    timer, toast, footer, queue.dialog);
 
   let current: RemoteState;
   let disposed = false;
@@ -442,6 +446,9 @@ export function createMainView(handlers: RenderHandlers): MainView {
         text(player, playback.player.name);
         if (!player.parentNode) track.append(player);
       } else player.remove();
+      if (queue.update(state)) {
+        if (!queue.opener.parentNode) track.append(queue.opener);
+      } else queue.opener.remove();
 
       const position = playback?.position;
       const duration = playback?.duration;
@@ -578,6 +585,7 @@ export function createMainView(handlers: RenderHandlers): MainView {
     },
     dispose() {
       disposed = true;
+      queue.dispose();
       clearSeek();
       window.clearTimeout(tipTimer);
       systemControl.dispose();

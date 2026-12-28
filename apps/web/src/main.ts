@@ -12,6 +12,7 @@
  */
 
 import { RemoteClient } from './remote';
+import './queue.css';
 import { createScanner } from './scanner';
 import {
   extractAmbientColor,
@@ -86,6 +87,9 @@ function buildRenderKey(): string {
     name: state.deviceName,
     revoked: state.revoked,
     pending: state.pending,
+    queueLoading: state.queueLoading,
+    queueError: state.queueError,
+    queuePage: state.queuePage?.offset,
     error: state.error,
     playback: state.playback
       ? {
@@ -99,6 +103,7 @@ function buildRenderKey(): string {
           position: state.playback.position,
           duration: state.playback.duration,
           seekToken: state.playback.seekToken,
+          queue: state.playback.queue,
           capabilities: state.playback.capabilities,
           repeatMode: state.playback.repeatMode,
           shuffleEnabled: state.playback.shuffleEnabled,
@@ -123,6 +128,8 @@ function render(): void {
     if (!mainView) {
       mainView = createMainView({
         onCommand: (name, params) => client.sendCommand(name, params),
+        onGetQueue: (token, offset) => client.getQueue(token, offset),
+        onPlayQueueItem: (token, id) => client.playQueueItem(token, id),
         onVolume: (name, volume) => client.sendCommand(name, { volume }),
         onUnbind: () => client.unbind(),
         serverBase,

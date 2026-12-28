@@ -2,6 +2,8 @@ import { DurableObject } from 'cloudflare:workers';
 import { Buffer } from 'node:buffer';
 import {
   parseClientMessage,
+  queuePageMatchesState,
+  queueRequestError,
   type PlaybackState,
   type Command,
   type CommandResult,
@@ -37,6 +39,11 @@ import {
 } from './security';
 import type { Env } from './index';
 import { enrollDevice } from './enrollment';
+
+// 休眠后仍可核对 getQueue 回执。沿用原有收据，只保存请求摘要，不保存歌曲列表。
+function pagePrefix(token: string, offset: number): string {
+  return 'queue:' + hashToken(JSON.stringify([token, offset])) + ':';
+}
 
 interface Attachment {
   role: 'desktop' | 'mobile';
@@ -428,7 +435,8 @@ export class RelayHub extends DurableObject<Env> {
       this.error(ws, 'COMMAND_EXPIRED', '指令已过期');
       return;
     }
-    const hash = hashToken(JSON.stringify(c));
+    const prefix = c.name === 'getQueue' ? pagePrefix(c.queueToken!, c.queueOffset!) : '';
+    const hash = prefix + hashToken(JSON.stringify(c));
     const old = this.store.first<Receipt>(
       'SELECT * FROM receipts WHERE device_id=? AND command_id=?',
       a.deviceId,
@@ -439,7 +447,8 @@ export class RelayHub extends DurableObject<Env> {
         this.error(ws, 'INVALID_COMMAND', '指令 ID 冲突');
         return;
       }
-      if (old.result) this.send(ws, { type: 'command.result', result: JSON.parse(old.result) });
+      if (old.result === 'null') this.error(ws, 'COMMAND_EXPIRED', '队列页已发送，请重新请求');
+      else if (old.result) this.send(ws, { type: 'command.result', result: JSON.parse(old.result) });
       else this.error(ws, 'COMMAND_EXPIRED', '指令已接收，执行结果尚未确认；请查看真实状态');
       return;
     }
@@ -448,7 +457,13 @@ export class RelayHub extends DurableObject<Env> {
       return;
     }
     this.store.cleanup(now);
-    const epoch = this.identity(desktop).epoch;
+    const { epoch, state } = this.identity(desktop);
+    const rejected = queueRequestError(c, state?.queue, now);
+    if (rejected) {
+      this.send(ws, { type: 'command.result', result: rejected });
+      return;
+    }
+    // 仅限制开始执行的时机，不截断桌面端后续的实际播放确认。
     const deadline = now + 5000;
     this.store.sql.exec(
       'INSERT INTO receipts VALUES(?,?,?,?,?,?,NULL,?)',
@@ -475,14 +490,20 @@ export class RelayHub extends DurableObject<Env> {
       result.commandId,
     );
     if (!receipt || receipt.epoch !== a.epoch || receipt.result) return;
+    if (result.queue) {
+      if (!receipt.payload_hash.startsWith(pagePrefix(result.queue.token, result.queue.offset)) ||
+          !queuePageMatchesState(result.queue, a.state?.queue)) return;
+    } else if (result.ok && receipt.payload_hash.startsWith('queue:')) return;
+
+    // SQL NULL 表示待回执；JSON null 标记队列页已消费，不缓存或重放曲目。
     this.store.sql.exec(
       'UPDATE receipts SET result=? WHERE device_id=? AND command_id=?',
-      JSON.stringify(result),
+      JSON.stringify(result.queue ? null : result),
       a.deviceId,
       result.commandId,
     );
     for (const ws of this.ctx.getWebSockets('binding:' + receipt.binding_id))
-      if (this.alive(ws)) this.send(ws, { type: 'command.result', result });
+      if (this.identity(ws).hello && this.alive(ws)) this.send(ws, { type: 'command.result', result });
   }
   private offerPair(ws: WebSocket, a: Attachment): void {
     const code = generatePairingCode();

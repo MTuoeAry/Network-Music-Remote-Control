@@ -447,6 +447,73 @@ describe('指令转发与安全边界', () => {
     await h.close();
   });
 
+  const token = 'a'.repeat(32);
+  const queue = { token, currentId: '51', currentIndex: 30, canPlay: true, total: 31 };
+  const item = { id: '51', title: '曲目', artist: '歌手', album: '专辑', duration: 90.5 };
+  const page = { token, offset: 30, total: 31, items: [item] };
+  const playing = makeState(1, {
+    queue, status: 'playing', player: { id: 'cloudmusic', name: '网易云音乐' },
+    track: { title: item.title, artist: item.artist, album: item.album, coverId: null },
+  });
+
+  it('队列页只交给发起绑定，拒绝冲突 ID、错页、伪造和重复回执', async () => {
+    const { client: pc } = await connectDesktop(h);
+    const { client: phone } = await bindMobile(h, await requestPairing(h, pc));
+    const { client: second } = await bindMobile(h, await requestPairing(h, pc));
+    pc.send({ type: 'desktop.state', state: playing });
+    const update = await phone.wait(m => m.type === 'state.update');
+    assert.equal(update.type, 'state.update');
+    assert.deepEqual(update.state.queue, queue);
+    const request = validCommand('read', 'getQueue', { queueToken: token, queueOffset: 30 });
+    phone.send(request);
+    const relay = await pc.wait(m => m.type === 'command.relay');
+    assert.equal(relay.type, 'command.relay');
+    assert.deepEqual(relay.command, request.command);
+    second.send(request);
+    await second.wait(m => m.type === 'error' && m.code === 'INVALID_COMMAND');
+
+    const result = { commandId: 'read', ok: true, executedAt: Date.now(), queue: page };
+    for (const patch of [{ commandId: 'never' }, { queue: undefined },
+      { queue: { ...page, token: 'b'.repeat(32) } },
+      { queue: { ...page, items: [{ ...item, id: '52' }] } },
+      { queue: { ...page, offset: 0, items: Array.from({ length: 30 }, (_, i) => ({ ...item, id: String(i + 1) })) } },
+      {}, {}]) pc.send({ type: 'desktop.command.result', result: { ...result, ...patch } });
+
+    pc.send({ type: 'desktop.state', state: { ...playing, seq: 2 } });
+    for (const client of [phone, second])
+      await client.wait(m => m.type === 'state.update' && m.state.seq === 2);
+    assert.deepEqual(phone.messages.filter(m => m.type === 'command.result'), [{ type: 'command.result', result }]);
+    assert.equal(second.has(m => m.type === 'command.result'), false);
+  });
+
+  it('队列已失效、页码越界或不可点播时不转发，点歌结果不能夹带歌单', async () => {
+    const { client: pc } = await connectDesktop(h);
+    const { client: phone } = await bindMobile(h, await requestPairing(h, pc));
+    const play = { queueToken: token, queueItemId: '1' };
+    pc.send({ type: 'desktop.state', state: { ...playing, queue: { ...queue, canPlay: false } } });
+    await phone.wait(m => m.type === 'state.update');
+    for (const request of [
+      validCommand('readonly', 'playQueueItem', play),
+      validCommand('over', 'getQueue', { queueToken: token, queueOffset: 60 }),
+      validCommand('stale', 'getQueue', { queueToken: 'b'.repeat(32), queueOffset: 0 }),
+    ]) {
+      phone.send(request);
+      await phone.wait(m => m.type === 'command.result' && m.result.commandId === request.command.commandId && !m.result.ok);
+    }
+    pc.send({ type: 'desktop.state', state: { ...playing, seq: 2 } });
+    await phone.wait(m => m.type === 'state.update' && m.state.seq === 2);
+    const request = validCommand('play', 'playQueueItem', play);
+    phone.send(request);
+    const relay = await pc.wait(m => m.type === 'command.relay');
+    assert.equal(relay.type, 'command.relay');
+    assert.deepEqual(relay.command, request.command);
+    const result = { commandId: 'play', ok: true, executedAt: Date.now() };
+    pc.send({ type: 'desktop.command.result', result: { ...result, queue: page } });
+    pc.send({ type: 'desktop.command.result', result });
+    const reply = await phone.wait(m => m.type === 'command.result' && m.result.commandId === 'play');
+    assert.deepEqual(reply, { type: 'command.result', result });
+  });
+
   it('透传可跳转曲目标识和目标秒数，拒绝缺失标识的跳转', async () => {
     const { client: desktop } = await connectDesktop(h);
     const mobile = await bindMobile(h, await requestPairing(h, desktop));

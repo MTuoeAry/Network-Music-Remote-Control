@@ -68,6 +68,33 @@ export interface PlayerInfo {
   name: string;
 }
 
+/** 每页固定长度，最后一页可不足一页。 */
+export const QUEUE_PAGE_SIZE = 30;
+
+/** 播放状态仅携带队列摘要。列表内容按需返回给发起请求的绑定。 */
+export interface QueueState {
+  token: string;
+  currentId: string;
+  currentIndex: number;
+  canPlay: boolean;
+  total: number;
+}
+
+export interface QueueItem {
+  id: string;
+  title: string;
+  artist: string;
+  album: string;
+  duration: number;
+}
+
+export interface QueuePage {
+  token: string;
+  offset: number;
+  total: number;
+  items: QueueItem[];
+}
+
 /** 播放状态快照。桌面端为唯一事实来源。 */
 export interface PlaybackState {
   status: PlaybackStatus;
@@ -88,6 +115,7 @@ export interface PlaybackState {
   duration: number | null;
   /** 当前可跳转曲目的标识，旧客户端或只读时间轴可缺省。 */
   seekToken?: string | null;
+  queue?: QueueState | null;
   /** 播放器真实上报的循环/随机状态；缺省或 null 表示未知。 */
   repeatMode?: RepeatMode | null;
   shuffleEnabled?: boolean | null;
@@ -115,6 +143,8 @@ export type CommandName =
   | 'next'
   | 'previous'
   | 'seek'
+  | 'getQueue'
+  | 'playQueueItem'
   | 'setVolume'
   | 'setPlayerVolume'
   | 'toggleMute'
@@ -132,6 +162,10 @@ export interface Command {
   /** seek 的目标秒数（0–86400 的整数）和拖动开始时的曲目标识。 */
   position?: number;
   seekToken?: string;
+  /** getQueue 与 playQueueItem 都绑定队列版本，分别只接受偏移量、曲目 ID。 */
+  queueToken?: string;
+  queueOffset?: number;
+  queueItemId?: string;
   /** setVolume 或 setPlayerVolume 时必填，0-100 的整数。 */
   volume?: number;
   /** setSleepTimer / extendSleepTimer 时必填，1-180 分钟。 */
@@ -147,6 +181,8 @@ export interface CommandResult {
   commandId: string;
   /** 是否已成功下发到系统。 */
   ok: boolean;
+  /** 仅成功的 getQueue 包含当页曲目。 */
+  queue?: QueuePage;
   /** 失败原因（用户可读）。 */
   error?: string;
   /** 桌面端完成执行的 Unix 毫秒时间戳。 */
@@ -507,6 +543,8 @@ export const COMMAND_NAMES: readonly CommandName[] = Object.freeze([
   'next',
   'previous',
   'seek',
+  'getQueue',
+  'playQueueItem',
   'setVolume',
   'setPlayerVolume',
   'toggleMute',

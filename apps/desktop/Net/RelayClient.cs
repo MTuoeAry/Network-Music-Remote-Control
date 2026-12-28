@@ -59,6 +59,8 @@ public sealed class RelayClient : IAsyncDisposable
     private bool _disposed;
     private readonly SemaphoreSlim _sendGate = new(1, 1);
     private readonly Dictionary<string, (bool Ok, string? Error, long At)> _cloudResults = new();
+    private Task? _playQueueTask;
+    internal CancellationToken ConnectionToken => _cts?.Token ?? new CancellationToken(true);
     private readonly HashSet<string> _cloudReceived = new();
     private readonly object _pairGate = new();
     private readonly Dictionary<string, TaskCompletionSource<bool>> _pairConfirmations = new();
@@ -197,6 +199,8 @@ public sealed class RelayClient : IAsyncDisposable
         {
             _cts.Cancel();
             await SafeAwait(_receiveTask);
+            await SafeAwait(_playQueueTask);
+            _playQueueTask = null;
             await SafeAwait(_heartbeatTask);
             await CloseSocketAsync();
         }
@@ -287,9 +291,16 @@ public sealed class RelayClient : IAsyncDisposable
                 await ReportCommandResultAsync(id, false, "指令已过期或连接已变更", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
                 return;
             }
-            if (!_cloudReceived.Add(id))
+            (bool Ok, string? Error, long At) completed = default;
+            bool duplicate;
+            lock (_cloudResults)
             {
-                if (_cloudResults.TryGetValue(id, out var completed)) await ReportCommandResultAsync(id, completed.Ok, completed.Error, completed.At);
+                duplicate = !_cloudReceived.Add(id);
+                if (duplicate && !_cloudResults.TryGetValue(id, out completed)) return;
+            }
+            if (duplicate)
+            {
+                await ReportCommandResultAsync(id, completed.Ok, completed.Error, completed.At);
                 return;
             }
         }
@@ -349,7 +360,22 @@ public sealed class RelayClient : IAsyncDisposable
         }
 
         var receiver = MessageReceived;
-        if (receiver is not null) await receiver(json);
+        if (receiver is null) return;
+        // 后台点歌需等待播放器读回进度。保持接收循环可用，并在本次连接结束时取消和收尾。
+        if (type == MessageTypes.CommandRelay)
+        {
+            using var relay = JsonDocument.Parse(json);
+            var command = relay.RootElement.GetProperty("command");
+            if (command.GetProperty("name").GetString() == "playQueueItem")
+            {
+                if (_playQueueTask is { IsCompleted: false })
+                    await ReportCommandResultAsync(command.GetProperty("commandId").GetString()!, false,
+                        "上一次点歌仍在确认中", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                else _playQueueTask = receiver(json);
+                return;
+            }
+        }
+        await receiver(json);
     }
 
     /// <summary>读取消息 type 字段，解析失败时返回 null。</summary>
@@ -440,18 +466,20 @@ public sealed class RelayClient : IAsyncDisposable
     public Task<bool> ReportStateAsync(object state) => TrySendAsync(new { type = "desktop.state", state });
 
     /// <summary>回传指令执行结果。</summary>
-    public Task<bool> ReportCommandResultAsync(string commandId, bool ok, string? error, long executedAt)
+    public Task<bool> ReportCommandResultAsync(string commandId, bool ok, string? error, long executedAt, object? queue = null)
     {
         if (IsCloud)
         {
-            if (_cloudResults.Count > 4096) { _cloudResults.Clear(); _cloudReceived.Clear(); }
-            _cloudResults[commandId] = (ok, error, executedAt);
+            lock (_cloudResults)
+            {
+                if (_cloudResults.Count > 4096) { _cloudResults.Clear(); _cloudReceived.Clear(); }
+                // 去重表只保存指令结果，不保留用户的歌单。
+                _cloudResults[commandId] = queue is null ? (ok, error, executedAt) : (false, "请重新读取队列", executedAt);
+            }
         }
-        return TrySendAsync(new
-        {
-            type = "desktop.command.result",
-            result = new { commandId, ok, error, executedAt },
-        });
+        object result = queue is null ? new { commandId, ok, error, executedAt }
+            : new { commandId, ok, error, executedAt, queue };
+        return TrySendAsync(new { type = "desktop.command.result", result });
     }
 
     public async Task<bool> ConfirmPairingAsync(string requestId, bool approve)

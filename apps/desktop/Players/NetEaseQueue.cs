@@ -8,7 +8,7 @@ using System.Text.Json;
 
 namespace Nmrc.Desktop.Players;
 
-// 仅供本机能力验证。playingList 是候选快照，不能代替播放器当前状态。
+// playingList 是候选快照，不能代替播放器当前状态。
 internal static class NetEaseQueue
 {
     internal sealed record Song(string Id, int Order, string Title, string[] Artists, string Album, int DurationMs)
@@ -19,11 +19,12 @@ internal static class NetEaseQueue
 
         internal bool MatchesRow(string label)
         {
+            if (string.IsNullOrEmpty(label) || !label.StartsWith(Title, StringComparison.Ordinal)) return false;
             var seconds = DurationMs / 1000;
             var time = FormattableString.Invariant($"{seconds / 60:00}:{seconds % 60:00}");
             string suffix = " " + string.Join(" / ", Artists) + " " + time;
-            if (label.Length < Title.Length + suffix.Length || !label.StartsWith(Title, StringComparison.Ordinal) ||
-                !label.EndsWith(suffix, StringComparison.Ordinal)) return false;
+            if (label.Length < Title.Length + suffix.Length || !label.EndsWith(suffix, StringComparison.Ordinal))
+                return false;
             // 只允许实测的别名和徽标。不能把“歌名 Remix”当成“歌名”。
             return Regex.IsMatch(label[Title.Length..^suffix.Length],
                 @"\A(?:（[^\r\n]*）)?(?: (?:fromCloudDisk|clouddiskAndDownload|Tag: VIP|jymaster|MV|tagsmall|sky))*\z",
@@ -31,11 +32,12 @@ internal static class NetEaseQueue
         }
     }
 
+    internal static readonly string FilePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "Netease", "CloudMusic", "webdata", "file", "playingList");
+
     internal static Song[] Read()
     {
-        string path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-            "Netease", "CloudMusic", "webdata", "file", "playingList");
-        using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var file = new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         if (file.Length is 0 or > 8 * 1024 * 1024) throw new InvalidDataException("播放队列文件大小异常");
         using var doc = JsonDocument.Parse(file);
         return Parse(doc.RootElement);

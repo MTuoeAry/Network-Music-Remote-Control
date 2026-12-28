@@ -17,6 +17,8 @@ import {
   PAIRING_TTL_MS,
   WS_SUBPROTOCOL,
   parseClientMessage,
+  queuePageMatchesState,
+  queueRequestError,
   type BindingInfo,
   type ClientMessage,
   type Command,
@@ -43,6 +45,8 @@ type Identity =
 /** 单条指令的分段耗时跟踪（全部使用服务端本地时钟）。 */
 interface CommandTrace {
   commandId: string;
+  desktop: Connection;
+  page?: { token: string; offset: number };
   bindingId: string;
   deviceId: string;
   /** 服务端收到指令的时间。 */
@@ -97,13 +101,10 @@ export class Hub {
   private readonly states = new Map<string, PlaybackState>();
   /** bindingId → 令牌桶剩余额度与上次补充时间。 */
   private readonly rateBuckets = new Map<string, { tokens: number; updatedAt: number }>();
-  /** 已被消费的 commandId，用于去重。 */
+  /** 与桌面端去重范围一致，防止同一设备不同绑定复用 ID 抢收回执。 */
   private readonly seenCommands = new Map<string, number>();
 
-  /**
-   * 指令分段耗时跟踪（诊断用）。
-   * 键为 commandId；只保留 15 秒，避免内存增长。
-   */
+  /** 按设备和指令 ID 关联发起绑定、桌面连接与分段耗时。 */
   private readonly commandTraces = new Map<string, CommandTrace>();
 
   private heartbeatTimer: NodeJS.Timeout | null = null;
@@ -366,17 +367,24 @@ export class Hub {
     const identity = conn.identity;
     if (identity?.kind !== 'desktop') return;
 
-    const trace = this.commandTraces.get(result.commandId);
-    if (trace && trace.deviceId === identity.deviceId) {
-      trace.resultMs = Math.max(0, this.now() - trace.recvAt);
-      this.maybeEmitTiming(trace);
-    }
+    const key = JSON.stringify([identity.deviceId, result.commandId]);
+    const trace = this.commandTraces.get(key);
+    if (!trace || trace.desktop !== conn || trace.resultMs !== undefined ||
+        !this.isBindingActive(trace.bindingId)) return;
+    if (result.queue) {
+      if (trace.page?.token !== result.queue.token || trace.page.offset !== result.queue.offset ||
+          !queuePageMatchesState(result.queue, this.states.get(identity.deviceId)?.queue)) return;
+    } else if (trace.page && result.ok) return;
 
-    for (const mobile of this.mobileConnections()) {
-      if (mobile.identity?.kind !== 'mobile') continue;
-      if (mobile.identity.deviceId !== identity.deviceId) continue;
+    trace.resultMs = Math.max(0, this.now() - trace.recvAt);
+    for (const mobile of this.mobiles.get(trace.bindingId) ?? [])
       this.send(mobile, { type: 'command.result', result });
-    }
+
+    // 只读请求不会触发状态变化，不让它占用下一次实际控制的耗时统计。
+    if (trace.page) {
+      clearTimeout(trace.timer);
+      this.commandTraces.delete(key);
+    } else this.maybeEmitTiming(trace);
   }
 
   private handleDesktopRevoke(conn: Connection, bindingId: string): void {
@@ -576,7 +584,7 @@ export class Hub {
     }
 
     // 去重：同一 commandId 只转发一次
-    const dedupeKey = `${identity.bindingId}:${command.commandId}`;
+    const dedupeKey = JSON.stringify([identity.deviceId, command.commandId]);
     if (this.seenCommands.has(dedupeKey)) {
       this.sendError(conn, 'INVALID_COMMAND', '重复指令', false);
       return;
@@ -593,26 +601,31 @@ export class Hub {
       return;
     }
 
+    const rejected = queueRequestError(command, this.states.get(identity.deviceId)?.queue, now);
+    if (rejected) {
+      this.send(conn, { type: 'command.result', result: rejected });
+      return;
+    }
+
     this.seenCommands.set(dedupeKey, now);
     this.store.touchBinding(identity.bindingId, now);
 
     this.send(desktop, { type: 'command.relay', command });
     this.send(conn, { type: 'command.dispatched', commandId: command.commandId });
 
-    this.trackCommand(command.commandId, identity.bindingId, identity.deviceId, now);
-  }
-
-  /** 记录一条指令的分段计时，15 秒后自动清理（避免无人消费时长期占用内存）。 */
-  private trackCommand(commandId: string, bindingId: string, deviceId: string, recvAt: number): void {
-    const timer = setTimeout(() => this.commandTraces.delete(commandId), 15_000);
-    // 诊断用途，不应阻止进程退出
+    // 点歌需要等待播放器切换和真实播放确认。
+    const ttl = command.name === 'playQueueItem' ? 25_000 : 15_000;
+    const timer = setTimeout(() => this.commandTraces.delete(dedupeKey), ttl);
     timer.unref?.();
-    this.commandTraces.set(commandId, {
-      commandId,
-      bindingId,
-      deviceId,
-      recvAt,
-      relayMs: Math.max(0, this.now() - recvAt),
+    this.commandTraces.set(dedupeKey, {
+      commandId: command.commandId,
+      desktop,
+      page: command.name === 'getQueue'
+        ? { token: command.queueToken!, offset: command.queueOffset! } : undefined,
+      bindingId: identity.bindingId,
+      deviceId: identity.deviceId,
+      recvAt: now,
+      relayMs: Math.max(0, this.now() - now),
       timer,
     });
   }
@@ -625,8 +638,8 @@ export class Hub {
     const identity = conn.identity;
     if (identity?.kind !== 'desktop') return;
 
-    const trace = this.commandTraces.get(msg.commandId);
-    if (!trace || trace.deviceId !== identity.deviceId) return;
+    const trace = this.commandTraces.get(JSON.stringify([identity.deviceId, msg.commandId]));
+    if (!trace || trace.desktop !== conn || trace.page) return;
 
     trace.execMs = msg.execMs;
     trace.changeMs = msg.changeMs;
@@ -636,7 +649,7 @@ export class Hub {
   /** 状态确实变化时，把「首次变化」归给该设备最早的一条待计时指令。 */
   private markCommandStateReceived(deviceId: string): void {
     for (const trace of this.commandTraces.values()) {
-      if (trace.deviceId !== deviceId) continue;
+      if (trace.deviceId !== deviceId || trace.page || trace.desktop !== this.desktops.get(deviceId)) continue;
       if (trace.stateAt !== undefined) continue;
       trace.stateAt = this.now();
       this.maybeEmitTiming(trace);
@@ -646,10 +659,10 @@ export class Hub {
 
   /** 服务端与桌面端数据都齐了才下发，保证一条消息里信息完整。 */
   private maybeEmitTiming(trace: CommandTrace): void {
-    if (trace.stateAt === undefined || trace.execMs === undefined) return;
+    if (trace.stateAt === undefined || trace.execMs === undefined || trace.resultMs === undefined) return;
 
     clearTimeout(trace.timer);
-    this.commandTraces.delete(trace.commandId);
+    this.commandTraces.delete(JSON.stringify([trace.deviceId, trace.commandId]));
 
     const sessions = this.mobiles.get(trace.bindingId);
     if (!sessions) return;
@@ -659,7 +672,7 @@ export class Hub {
       timing: {
         commandId: trace.commandId,
         relayMs: trace.relayMs,
-        resultMs: trace.resultMs ?? trace.relayMs,
+        resultMs: trace.resultMs,
         stateMs: Math.max(0, trace.stateAt - trace.recvAt),
         execMs: trace.execMs,
         changeMs: trace.changeMs ?? null,

@@ -28,7 +28,7 @@ namespace Nmrc.Desktop.Players;
 /// 按媒体会话的能力及已验证的独立读数动态上报。
 /// 不同播放器或版本能力不同，界面据此降级。
 /// </remarks>
-public sealed class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection, ISeekablePlayer
+public sealed partial class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection, ISeekablePlayer, IQueuePlayer
 {
     private const string AdapterId = "smtc";
     private const string AdapterName = "Windows 媒体会话";
@@ -62,6 +62,7 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection, ISeeka
     {
         lock (_sessionGate)
         {
+            _pendingQueue?.Cancel();
             _preferredSourceId = string.IsNullOrWhiteSpace(sourceId) ? null : sourceId;
             Interlocked.Increment(ref _selectionRevision);
             _lastFingerprint = null;
@@ -127,7 +128,7 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection, ISeeka
         {
             _manager.SessionsChanged -= OnSessionsChanged;
         }
-        DetachSession();
+        lock (_sessionGate) DetachSession();
         return Task.CompletedTask;
     }
 
@@ -168,6 +169,7 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection, ISeeka
     private void DetachSession()
     {
         if (_session is null) return;
+        _pendingQueue?.Cancel();
         _session.PlaybackInfoChanged -= OnPlaybackInfoChanged;
         _session.MediaPropertiesChanged -= OnMediaPropertiesChanged;
         _session.TimelinePropertiesChanged -= OnTimelinePropertiesChanged;
@@ -312,7 +314,13 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection, ISeeka
                 if (duration is > 1 and <= 86400 && observed.CanSeek) seekToken = progress.Token;
             }
         }
-        if (revision != Interlocked.Read(ref _selectionRevision)) return null;
+        QueueDescriptor? queue = null;
+        if (hasMetadata && !string.IsNullOrWhiteSpace(artist) && IsQueueSource(session))
+        {
+            queue = await Task.Run(() => _queue.Read(revision, title, artist)?.Descriptor, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        if (revision != Interlocked.Read(ref _selectionRevision) || !ReferenceEquals(session, _session)) return null;
         Capabilities = new PlayerCapabilities
         {
             PlayPause = controls.IsPlayEnabled || controls.IsPauseEnabled,
@@ -357,6 +365,7 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection, ISeeka
             Position = position,
             Duration = duration,
             SeekToken = seekToken,
+            Queue = status == "idle" ? null : queue,
             RepeatMode = mode switch
             {
                 NetEasePlayMode.Mode.Single => "one",
@@ -473,6 +482,14 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection, ISeeka
         try
         {
             AttachCurrentSession();
+            lock (_sessionGate)
+            {
+                // 定时暂停始终优先，撤销尚未投递的点播。音量调整不占用队列控件。
+                if (command == ControlCommand.Pause) _pendingQueue?.Cancel();
+                else if (_pendingQueue != null && command is not (ControlCommand.ToggleMute or
+                    ControlCommand.SetVolume or ControlCommand.SetPlayerVolume))
+                    return (false, "正在切换队列歌曲，请稍后再试");
+            }
             // Global media keys cannot honor a pinned app; route its playback controls to the exact session.
             if (!string.IsNullOrWhiteSpace(_preferredSourceId)
                 && command is ControlCommand.PlayPause or ControlCommand.Next or ControlCommand.Previous)
@@ -552,6 +569,7 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection, ISeeka
     {
         try
         {
+            lock (_sessionGate) if (_pendingQueue != null) return false;
             var snapshot = await GetSnapshotAsync(token);
             if (snapshot?.SeekToken != seekToken || snapshot.Track is not { } track ||
                 snapshot.Duration is not double duration || position < 0 || position >= duration) return false;
@@ -684,6 +702,9 @@ public sealed class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection, ISeeka
             snapshot.Capabilities.RepeatMode.ToString(),
             snapshot.Capabilities.Shuffle.ToString(),
             snapshot.Capabilities.ExclusivePlayMode.ToString(),
+            snapshot.Queue?.Token ?? string.Empty,
+            snapshot.Queue?.CurrentId ?? string.Empty,
+            snapshot.Queue?.CanPlay.ToString() ?? string.Empty,
             snapshot.SeekToken ?? string.Empty,
             snapshot.Duration?.ToString("F2") ?? string.Empty,
             snapshot.Position?.ToString("F1") ?? string.Empty);

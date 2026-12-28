@@ -96,6 +96,36 @@ internal sealed class NetEasePlayMode
         _sampled = Environment.TickCount64;
     }
 
+    // 队列操作会临时改变最小化窗口的绘图区域；与跳转、模式及 UIA 进度读取互斥。
+    internal async Task<string?> PlayQueueAsync(NetEaseQueueSession.View view, NetEaseQueue.Song target,
+        Func<bool> current, CancellationToken token)
+    {
+        Task refresh;
+        lock (_gate)
+        {
+            if (_changing) return null;
+            _changing = true;
+            refresh = _refresh;
+        }
+        try
+        {
+            await refresh.WaitAsync(token).ConfigureAwait(false);
+            return await Task.Run(() =>
+                NetEaseQueueControl.Play(view.Songs, view.Current, target, current, token, out var row)
+                    ? row : null, token).ConfigureAwait(false);
+        }
+        finally
+        {
+            lock (_gate)
+            {
+                _changing = false;
+                _sample = null;
+                _source = null;
+                _progressAt = 0;
+            }
+        }
+    }
+
     internal async Task<bool> SeekAsync(NetEaseProgress.Source source, int seconds, string tokenId,
         Func<bool> current, CancellationToken token)
     {
