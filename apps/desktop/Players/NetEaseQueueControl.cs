@@ -22,7 +22,7 @@ internal static class NetEaseQueueControl
         {
             return NetEasePlayMode.FindRenderer() is { } renderer &&
                 NetEaseSeek.Locate(renderer.Pid) is { } window &&
-                NetEaseQueuePanel.Background(window);
+                NetEaseQueuePanel.Available(window);
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception
             or ArgumentException or UnauthorizedAccessException) { return false; }
@@ -33,7 +33,7 @@ internal static class NetEaseQueueControl
 
     // 这里只确认目标行高亮，调用方仍需核对播放器会话和真实进度。
     internal static bool Play(Song[] songs, Song original, Song target, Func<bool> current,
-        CancellationToken token, out string activeRow)
+        CancellationToken token, out string activeRow, Action? afterClick = null)
     {
         activeRow = string.Empty;
         if (token.IsCancellationRequested || target.Id == original.Id ||
@@ -46,12 +46,14 @@ internal static class NetEaseQueueControl
             {
                 queue.CheckActive(original);
                 queue.SelectSong(target, current);
+                afterClick?.Invoke();
                 // 不重复点播。虚拟表格可能在第二次刷新时才显示新高亮。
-                for (int i = 0; i < 4; i++)
+                const int lastAttempt = 13;
+                for (int i = 0; i <= lastAttempt; i++)
                 {
                     string? label = null;
                     try { label = queue.Rows().SingleOrDefault(r => r.Song == target).Row?.CurrentName; }
-                    catch (Exception ex) when (i < 3 && ex is COMException or InvalidOperationException)
+                    catch (Exception ex) when (i < lastAttempt && ex is COMException or InvalidOperationException)
                     {
                         // CEF 刚重绘时，行可能已被回收或临时缺少时长。下次重新定位并完整核对。
                         // Refresh 仍会检查原窗口、队列版本和取消状态，不会再次点击。
@@ -62,7 +64,7 @@ internal static class NetEaseQueueControl
                         confirmed = label;
                         break;
                     }
-                    if (i < 3) queue.Refresh();
+                    if (i < lastAttempt) queue.Refresh();
                 }
             });
             if (confirmed == null || token.IsCancellationRequested) return false;
@@ -92,6 +94,8 @@ internal sealed class NetEaseQueuePanel
 {
     private readonly Song[] songs;
     private readonly CancellationToken cancellation;
+    private const int RoleGraphic = 40, RoleButtonDropDown = 57;
+    private readonly nint initialFront = GetForegroundWindow();
     private bool cleanup;
     private bool panelOpened;
     private readonly NetEaseSeek window;
@@ -107,9 +111,18 @@ internal sealed class NetEaseQueuePanel
     internal bool Minimized => IsIconic(window.Host);
     internal bool Visible => IsWindowVisible(window.Host);
 
-    internal static bool Background(NetEaseSeek target) =>
-        (IsIconic(target.Host) || !IsWindowVisible(target.Host)) &&
-        IsWindowEnabled(target.Host) && IsWindowEnabled(target.Browser) && IsWindowEnabled(target.Widget);
+    internal static bool Available(NetEaseSeek target)
+    {
+        var front = GetForegroundWindow();
+        return IsWindowEnabled(target.Host) && IsWindowEnabled(target.Browser) && IsWindowEnabled(target.Widget) &&
+            GetWindowThreadProcessId(front, out int pid) != 0 &&
+            AcceptFocus(front, pid, target.Host, target.Pid, IsWindowVisible(front), IsWindowEnabled(front), IsIconic(front));
+    }
+
+    // 仅接受主窗口自己或其他应用的正常前台窗口。网易云自己的对话框不能视作主窗口。
+    internal static bool AcceptFocus(nint front, int pid, nint host, int owner, bool visible, bool enabled, bool iconic) =>
+        front != 0 && pid != 0 && visible && enabled && !iconic &&
+        (pid == owner ? front == host : front != host);
 
     internal NetEaseQueuePanel(Song[] songs, CancellationToken token)
     {
@@ -120,7 +133,7 @@ internal sealed class NetEaseQueuePanel
         window = NetEaseSeek.Locate(found.Pid) ?? throw new InvalidOperationException("窗口结构或播放器版本不受支持");
         minimized = IsIconic(window.Host);
         visible = IsWindowVisible(window.Host);
-        Check(Background(window), "请先最小化或收进托盘");
+        Check(Available(window), "主窗口有弹窗或暂时不可用");
     }
 
     private static void Check(bool ok, string reason)
@@ -158,7 +171,7 @@ internal sealed class NetEaseQueuePanel
                 cancellation.ThrowIfCancellationRequested();
                 sized = SetWindowPos(window.Widget, 0, 0, 0, surface.right, surface.bottom, 0x216);
                 Check(sized, "无法恢复内部渲染");
-                Thread.Sleep(380);
+                Wait(100);
             }
             Guard();
             OpenQueue();
@@ -221,14 +234,14 @@ internal sealed class NetEaseQueuePanel
                     ?? throw new InvalidOperationException("无法读取播放窗口");
                 break;
             }
-            catch (COMException) when (i < 3) { Thread.Sleep(300); }
+            catch (COMException) when (i < 3) { Wait(150); }
         }
         walker = ui.ControlViewWalker;
         var play = Find("btn_pc_minibar_play", 30011) ?? throw new InvalidOperationException("缺少播放栏");
         var sibling = walker.GetNextSiblingElement(play) ?? throw new InvalidOperationException("播放栏结构变化");
         button = walker.GetNextSiblingElement(sibling) ?? throw new InvalidOperationException("缺少列表入口");
         Check(button.CurrentName == "playlist" && button.CurrentControlType == 50011, "列表入口不匹配");
-        if (Find("播放列表") == null)
+        if (WaitForHit(button, "playlist"))
         {
             var p = Legacy(button);
             var a = p.GetIAccessible() ?? throw new InvalidOperationException("列表入口不可访问");
@@ -237,11 +250,20 @@ internal sealed class NetEaseQueuePanel
             cancellation.ThrowIfCancellationRequested();
             panelOpened = true;
             a.accDoDefaultAction(p.CurrentChildId);
-            Thread.Sleep(650);
+            // 先等滑入动画结束，再促使 CEF 更新命中缓存，避免从未展开的整棵树查找标题。
+            Wait(345);
         }
-        else panelOpened = true;
+        else Check(Find("播放列表") != null, "列表入口被遮挡");
+        // 用户自己展开的列表保留，只有本次打开的面板需要收起。
         Refresh();
-        panel = walker.GetParentElement(Find("播放列表") ?? throw new InvalidOperationException("未打开播放列表"))
+        var heading = Find("播放列表");
+        for (int retry = 0; heading == null && retry < 3; retry++)
+        {
+            Wait(90);
+            Prime(root);
+            heading = Find("播放列表");
+        }
+        panel = walker.GetParentElement(heading ?? throw new InvalidOperationException("未打开播放列表"))
             ?? throw new InvalidOperationException("未定位播放列表面板");
         Check(Children(panel).ElementAt(1).CurrentName == songs.Length.ToString(), "列表数量不一致");
     }
@@ -252,15 +274,56 @@ internal sealed class NetEaseQueuePanel
         Guard();
         var p = Point(button);
         Check(SameWindow() && PostMessageW(window.Widget, 0x200, 0, p), "刷新队列失败");
-        Thread.Sleep(160);
+        Wait(25);
         Check(SameWindow() && PostMessageW(window.Widget, 0x2a3, 0, 0), "刷新队列失败");
-        foreach (var node in new Element[] { button, root })
+        Prime(button);
+        Prime(root);
+        Wait(45);
+    }
+
+    private void Wait(int milliseconds)
+    {
+        if (cleanup) Thread.Sleep(milliseconds);
+        else if (cancellation.WaitHandle.WaitOne(milliseconds)) cancellation.ThrowIfCancellationRequested();
+    }
+
+    private static void Prime(Element node)
+    {
+        var a = Accessible(node);
+        a.accLocation(out int x, out int y, out int w, out int h, 0);
+        _ = a.accHitTest(x + w / 2, y + h / 2);
+    }
+
+    private bool WaitForHit(Element node, string name)
+    {
+        for (int i = 0; i < 6; i++)
         {
-            var a = Accessible(node);
-            a.accLocation(out int x, out int y, out int w, out int h, 0);
-            _ = a.accHitTest(x + w / 2, y + h / 2);
+            if (Hit(node, name)) return true;
+            Wait(35);
         }
-        Thread.Sleep(500);
+        return false;
+    }
+
+    // 从网易云自身的文档核对命中对象，其他程序覆盖窗口不影响验证。
+    private bool Hit(Element node, string name)
+    {
+        // 面板动画期间命中缓存可能仍指向已释放的节点。这一次不能以此为依据派发点击。
+        try { return CheckHit(node, name); }
+        catch (COMException) { return false; }
+    }
+
+    private bool CheckHit(Element node, string name)
+    {
+        var b = node.CurrentBoundingRectangle;
+        var hit = Accessible(root).accHitTest((b.left + b.right) / 2, (b.top + b.bottom) / 2) as IAccessible;
+        for (int i = 0; i < 4 && hit != null; i++, hit = hit.accParent as IAccessible)
+        {
+            hit.accLocation(out int x, out int y, out int w, out int h, 0);
+            if (x == b.left && y == b.top && w == b.right - b.left && h == b.bottom - b.top &&
+                (hit.get_accName(0) ?? "") == name &&
+                hit.get_accRole(0) is int role && role == (name == "playlist" ? RoleButtonDropDown : RoleGraphic)) return true;
+        }
+        return false;
     }
 
     internal (Element Row, Song Song)[] Rows()
@@ -287,20 +350,31 @@ internal sealed class NetEaseQueuePanel
         if (row.GetCurrentPattern(10017) is not IUIAutomationScrollItemPattern scroll)
             throw new InvalidOperationException("目标行不支持滚动");
         scroll.ScrollIntoView();
-        Thread.Sleep(500);
+        Wait(70);
         Refresh();
     }
 
     internal Element Locate(Song song)
     {
-        for (int step = 0; step < 12; step++)
+        int failures = 0;
+        for (int step = 0; step < 12;)
         {
-            var match = Rows().MinBy(x => Math.Abs(x.Song.Order - song.Order));
-            var b = match.Row.CurrentBoundingRectangle;
-            var area = panel.CurrentBoundingRectangle;
-            if (match.Song == song && b.top >= area.top + 72 && b.bottom <= area.bottom && b.bottom > b.top)
-                return match.Row;
-            Scroll(match.Row);
+            try
+            {
+                var match = Rows().MinBy(x => Math.Abs(x.Song.Order - song.Order));
+                var b = match.Row.CurrentBoundingRectangle;
+                var area = panel.CurrentBoundingRectangle;
+                if (match.Song == song && b.top >= area.top + 72 && b.bottom <= area.bottom && b.bottom > b.top)
+                    return match.Row;
+                Scroll(match.Row);
+                step++;
+                failures = 0;
+            }
+            catch (Exception ex) when (failures < 5 && ex is COMException or InvalidOperationException)
+            {
+                failures++;
+                Refresh();
+            }
         }
         throw new InvalidOperationException("目标行未完整显示");
     }
@@ -330,12 +404,11 @@ internal sealed class NetEaseQueuePanel
             to.MatchesRow(row.CurrentName) && Point(cover) == point, "当前歌曲或目标行已变化");
         var front = GetForegroundWindow();
         uint thread = GetWindowThreadProcessId(front, out int owner);
-        Check(thread != 0 && owner != window.Pid && IsWindowEnabled(window.Widget), "前台或控件不可用");
+        Check(thread != 0 && Available(window), "前台或控件不可用");
         cancellation.ThrowIfCancellationRequested();
-        Check(SameWindow() && PostMessageW(window.Widget, 0x200, 0, point), "无法定位选择行");
-        Thread.Sleep(200);
+        Check(WaitForHit(cover, ""), "目标封面被遮挡");
         Guard();
-        Check(current() &&
+        Check(front == initialFront && current() && to.MatchesRow(row.CurrentName) &&
             Point(cover) == point && GetForegroundWindow() == front,
             "目标位置或前台已变化");
         Click(point, front, thread, owner, true);
@@ -346,12 +419,14 @@ internal sealed class NetEaseQueuePanel
     private void CloseQueue()
     {
         Guard();
-        if (Find("播放列表") == null) return;
+        _ = Hit(button, "playlist");
+        Wait(30);
+        if (Hit(button, "playlist")) return;
         var document = Accessible(root);
         var b = button.CurrentBoundingRectangle;
         int x = (b.left + b.right) / 2, y = (b.top + b.bottom) / 2;
         _ = document.accHitTest(x, y);
-        Thread.Sleep(160);
+        Wait(40);
         if (document.accHitTest(x, y) is not IAccessible hit || hit.accParent is not IAccessible shade ||
             shade.get_accDefaultAction(0) != "click" || !string.IsNullOrEmpty(shade.get_accName(0)))
             throw new InvalidOperationException("无法确认队列遮罩");
@@ -362,9 +437,14 @@ internal sealed class NetEaseQueuePanel
             button.CurrentName == "playlist", "遮罩位置变化");
         var front = GetForegroundWindow();
         uint thread = GetWindowThreadProcessId(front, out int owner);
-        Check(thread != 0 && owner != window.Pid && IsWindowEnabled(window.Widget), "前台或控件不可用");
+        Check(thread != 0 && Available(window), "前台或控件不可用");
         Click(Point(button), front, thread, owner, false);
         Refresh();
+        for (int retry = 0; retry < 5; retry++)
+        {
+            if (Hit(button, "playlist")) return;
+            Wait(65);
+        }
         Check(Find("播放列表") == null, "队列未关闭");
     }
 
@@ -372,15 +452,23 @@ internal sealed class NetEaseQueuePanel
     {
         Guard();
         Check(twice != cleanup, "非法点播状态");
-        Check(GetForegroundWindow() == front && !EnableWindow(window.Widget, false), "前台变化或目标已禁用");
+        bool guarded = front != window.Host;
+        Check(GetForegroundWindow() == front && Available(window) &&
+            GetWindowThreadProcessId(front, out int pidAtPress) == thread && pidAtPress == owner, "前台或目标已变化");
+        // 主窗已在前台时不禁用控件。被遮挡或隐藏时，只保护当前渲染子窗口。
+        if (guarded) Check(!EnableWindow(window.Widget, false), "目标已禁用");
         try
         {
             foreach (uint msg in twice ? new uint[] { 0x201, 0x203 } : new uint[] { 0x201 })
             {
                 if (twice) cancellation.ThrowIfCancellationRequested();
-                Check(SameWindow() && !IsWindowEnabled(window.Widget) && GetForegroundWindow() == front &&
+                Check(SameWindow() && IsWindowEnabled(window.Widget) != guarded && GetForegroundWindow() == front &&
                     PostMessageW(window.Widget, msg, 1, point), "派发失败");
-                try { window.WaitForPress(renderer, front, thread, owner); }
+                try
+                {
+                    if (guarded) window.WaitForPress(renderer, front, thread, owner);
+                    else Thread.Sleep(24);
+                }
                 finally
                 {
                     if (window.Attached(renderer)) PostMessageW(window.Widget, 0x202, 0, point);
@@ -390,7 +478,7 @@ internal sealed class NetEaseQueuePanel
         }
         finally
         {
-            if (GetWindowThreadProcessId(window.Widget, out int pid) != 0 && pid == window.Pid &&
+            if (guarded && GetWindowThreadProcessId(window.Widget, out int pid) != 0 && pid == window.Pid &&
                 NetEasePlayMode.Class(window.Widget) == "Chrome_WidgetWin_0") EnableWindow(window.Widget, true);
         }
     }

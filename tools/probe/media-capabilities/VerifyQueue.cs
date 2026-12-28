@@ -68,6 +68,7 @@ internal sealed class VerifyQueue
 
     private void VerifyOpenQueue(NetEaseQueuePanel panel, Song? target, ref double? position)
     {
+        Check(panel.Minimized || !panel.Visible, "此探针只用于后台验证");
         panel.CheckActive(original, pausedOnly: true);
         if (target == null)
         {

@@ -123,13 +123,23 @@ try {
   assert.equal(play.queueItemId, items[42].id);
   await page.tap(row(43));
   await show('.is-waiting');
+  assert.equal(await page.$eval('.queue-count', el => el.textContent), '正在切歌…');
   assert.equal(await selected(), items[41].id);
+  report({ queue: summary(42), track: track(42), status: 'playing' });
+  await waitFor(page, () => document.querySelector('.queue-count').textContent === '正在核对进度…');
+  assert(await page.$('.is-waiting'));
+  report({ queue: summary(41), track: track(41), status: 'playing' });
+  await waitFor(page, () => document.querySelector('.queue-count').textContent === '正在切歌…');
   respond(play, {});
   await sleep(100);
   assert.equal(await selected(), items[41].id);
   assert.equal(commands.length, 2);
   await shot('pending');
-  report({ queue: summary(42), track: track(42) });
+  report({ queue: null, status: 'idle', track: null });
+  await waitFor(page, () => document.querySelector('.queue-sheet').open &&
+    document.querySelector('.queue-row.is-waiting') && !document.querySelector('.queue-row[aria-current="true"]'));
+  assert.equal(commands.length, 2);
+  report({ queue: summary(42), track: track(42), status: 'playing' });
   await show(row(42) + '[aria-current="true"]:not(.is-waiting)');
   console.log('PASS: initial page, escaped labels, no optimistic selection, double tap blocked');
   await page.evaluate(() => document.querySelector('.queue-scroll').scrollTop = 0);
@@ -148,6 +158,7 @@ try {
   await page.evaluate(() => { window.oldItem = document.querySelector('.queue-row'); });
   report({ queue: { ...state.queue, canPlay: false } });
   await show('.queue-notice');
+  assert.match(await page.$eval('.queue-notice', el => el.textContent), /仅可查看/);
   await page.tap(row(43));
   assert.equal(commands.length, 7);
   await page.setViewport({ width: 320, height: 568, isMobile: true, hasTouch: true });

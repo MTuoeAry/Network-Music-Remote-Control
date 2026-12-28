@@ -790,7 +790,7 @@ public sealed class AppService : IAsyncDisposable
                 }
             }
             else if (play && !list.CanPlay)
-                error = "请先将网易云音乐最小化或收进托盘";
+                error = "网易云暂时无法点歌，请检查播放窗口或弹窗";
             else if (play && arg.ValueKind == JsonValueKind.String && arg.GetString() is { Length: > 0 and <= 19 } id &&
                 id[0] != '0' && id.All(char.IsAsciiDigit) && id != list.CurrentId)
                 confirmed = await player.PlayQueueItemAsync(list.Token, id, deadline.Token).WaitAsync(deadline.Token);

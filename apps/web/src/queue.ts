@@ -67,7 +67,7 @@ export function createQueue(handlers: QueueHandlers, clock: (seconds: number) =>
   }
 
   function request(offset: number) {
-    if (!queue || !dialog.open || state.queueLoading || offset < 0 || offset >= queue.total) return;
+    if (!queue || !state.playback?.queue || !dialog.open || state.queueLoading || offset < 0 || offset >= queue.total) return;
     requested = offset;
     handlers.onGetQueue(queue.token, offset);
   }
@@ -100,7 +100,7 @@ export function createQueue(handlers: QueueHandlers, clock: (seconds: number) =>
   }
 
   function center() {
-    if (!queue) return;
+    if (!queue || !state.playback?.queue) return;
     const current = rows.children[queue.currentIndex - start];
     if (current) {
       const rect = current.getBoundingClientRect();
@@ -110,7 +110,7 @@ export function createQueue(handlers: QueueHandlers, clock: (seconds: number) =>
   }
 
   function showCurrent() {
-    if (!queue || !dialog.open) return;
+    if (!queue || !state.playback?.queue || !dialog.open) return;
     if (queue.currentIndex >= start && queue.currentIndex < end) { center(); return; }
     clear();
     before.hidden = after.hidden = true;
@@ -131,21 +131,23 @@ export function createQueue(handlers: QueueHandlers, clock: (seconds: number) =>
     const firstPage = !rows.childElementCount;
     receive();
     const pendingId = state.pending?.queueItemId;
+    const currentId = state.playback?.queue?.currentId;
     const playing = state.playback?.status === 'playing';
-    const key = JSON.stringify([queue, playing, state.pending?.name, pendingId, state.error, state.queueError, state.queueLoading]);
+    const key = JSON.stringify([queue, currentId, playing, state.pending?.name, pendingId, state.error, state.queueError, state.queueLoading]);
     if (lastKey === key) return;
     lastKey = key;
     dialog.classList.toggle('is-playing', playing);
+    locate.disabled = !currentId;
     for (const item of rows.querySelectorAll<HTMLButtonElement>('.queue-row')) {
-      const active = item.dataset.id === queue.currentId;
+      const active = item.dataset.id === currentId;
       item.setAttribute('aria-current', String(active));
       item.setAttribute('aria-disabled', String(active || !queue.canPlay || !!state.pending));
       item.classList.toggle('is-waiting', item.dataset.id === pendingId);
     }
     const error = state.queueError || state.error;
-    count.textContent = pendingId ? '等待电脑确认…' : label.textContent;
-    const hint = error || (!pendingId && !queue.canPlay && queue.total > 1
-      ? '点歌需将网易云 3.1.45 最小化或收进托盘' : '');
+    count.textContent = !pendingId ? label.textContent :
+      playing && currentId === pendingId ? '正在核对进度…' : '正在切歌…';
+    const hint = error || (!pendingId && !queue.canPlay ? '当前队列仅可查看，暂时无法点歌' : '');
     notice.textContent = hint;
     notice.hidden = !hint;
     notice.classList.toggle('is-error', !!error);
@@ -158,7 +160,7 @@ export function createQueue(handlers: QueueHandlers, clock: (seconds: number) =>
     if (!rows.childElementCount) before.hidden = !loading;
     before.textContent = loading && (!rows.childElementCount || requested < start) ? '正在读取队列…' : '加载前面的歌曲';
     after.textContent = loading && requested === end ? '正在读取队列…' : '加载更多歌曲';
-    before.disabled = after.disabled = !!loading;
+    before.disabled = after.disabled = !!loading || !currentId;
     if (firstPage && rows.childElementCount) center();
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(nearEdge);
@@ -196,15 +198,24 @@ export function createQueue(handlers: QueueHandlers, clock: (seconds: number) =>
   return {
     opener, dialog, dispose: dismiss,
     update(next: RemoteState) {
+      // 刚打开列表时若首屏请求被中断，摘要恢复后需要补读。
+      const resumeLoad = dialog.open && !state?.playback?.queue && !rows.childElementCount;
       state = next;
       const previous = queue;
-      queue = state.deviceOnline && !state.revoked && state.link === 'online' ? state.playback?.queue ?? null : null;
+      const online = state.deviceOnline && !state.revoked && state.link === 'online';
+      // 切歌间隙保留已打开的列表和滚动位置。缺少实时摘要时不高亮、不允许操作。
+      if (online && dialog.open && previous && !state.playback?.queue &&
+          state.pending?.name === 'playQueueItem' && state.pending.queueToken === previous.token) {
+        refresh();
+        return false;
+      }
+      queue = online ? state.playback?.queue ?? null : null;
       if (!queue) {
         if (previous) dismiss();
         return false;
       }
       if (queue.total !== previous?.total) label.textContent = count.textContent = queue.total + ' 首';
-      if (dialog.open && (queue.token !== previous?.token || queue.total !== previous.total)) {
+      if (dialog.open && (resumeLoad || queue.token !== previous?.token || queue.total !== previous.total)) {
         clear();
         queueMicrotask(showCurrent);
       } else refresh();

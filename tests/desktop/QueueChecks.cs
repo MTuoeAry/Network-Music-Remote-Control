@@ -10,6 +10,15 @@ internal static class QueueChecks
             if (!condition) throw new Exception("Unexpected queue validation result");
         }
 
+        Check(NetEaseQueuePanel.AcceptFocus(10, 1, 10, 1, true, true, false));
+        Check(NetEaseQueuePanel.AcceptFocus(20, 2, 10, 1, true, true, false));
+        Check(!NetEaseQueuePanel.AcceptFocus(11, 1, 10, 1, true, true, false));
+        Check(!NetEaseQueuePanel.AcceptFocus(0, 0, 10, 1, true, true, false));
+        Check(!NetEaseQueuePanel.AcceptFocus(20, 2, 10, 1, false, true, false));
+        Check(!NetEaseQueuePanel.AcceptFocus(20, 2, 10, 1, true, false, false));
+        Check(!NetEaseQueuePanel.AcceptFocus(20, 2, 10, 1, true, true, true));
+        Console.WriteLine("PASS: queue accepts player foreground and covered windows, rejecting popups and invalid focus");
+
         const string json = """
         {"list":[
           {"resourceType":"track","trackId":"42","resourceId":"42","displayOrder":1,

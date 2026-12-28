@@ -42,6 +42,7 @@ export interface PendingCommand {
   seekToken?: string;
   seekConfirmed?: boolean;
   queueToken?: string;
+  queueTotal?: number;
   queueItemId?: string;
   queueConfirmed?: boolean;
   baselineTrack?: PlaybackState['track'];
@@ -153,9 +154,15 @@ export class RemoteClient {
         patch.playback = { ...this.state.playback, queue: null };
       }
     }
-    const pending = this.state.pending?.name;
-    if ((pending === 'seek' && disconnected) ||
-        (pending === 'playQueueItem' && (disconnected || queueChanged))) {
+    const pending = this.state.pending;
+    // 切歌时媒体会话可能暂时没有队列摘要。此时停止分页，但仍等原指令的回执和真实播放状态。
+    // 对比发出指令时的版本，即使中间缺了一帧也能识别真正换了队列或播放器。
+    const next = patch.playback;
+    const invalidated = pending?.name === 'playQueueItem' && (
+      (next?.player != null && next.player.id !== 'cloudmusic') ||
+      (next?.queue != null && (next.queue.token !== pending.queueToken || next.queue.total !== pending.queueTotal))
+    );
+    if (invalidated || (disconnected && (pending?.name === 'seek' || pending?.name === 'playQueueItem'))) {
       if (this.pendingTimer !== null) window.clearTimeout(this.pendingTimer);
       this.pendingTimer = null;
       patch.pending = null;
@@ -405,7 +412,7 @@ export class RemoteClient {
       case 'state.update': {
         const pending = this.state.pending;
         this.update({ playback: msg.state, link: 'online' });
-        if (pending?.name === 'playQueueItem' && pending.queueToken !== msg.state.queue?.token) {
+        if (pending?.name === 'playQueueItem' && !this.state.pending) {
           this.setError('播放队列已变化，点歌结果未确认');
         }
         this.clearPendingIfConfirmed();
@@ -554,7 +561,7 @@ export class RemoteClient {
       }
       if (queue.currentId === params.queueItemId) return;
       if (!queue.canPlay) {
-        this.setError('请先将网易云音乐最小化或收进托盘');
+        this.setError('当前队列仅可查看，暂时无法点歌');
         return;
       }
       if (this.state.pending) {
@@ -611,7 +618,11 @@ export class RemoteClient {
         startedAt: Date.now(),
         baselineSeq: this.state.playback?.seq,
         ...(name === 'seek' ? { position: command.position, seekToken: command.seekToken } : {}),
-        ...(name === 'playQueueItem' ? { queueToken: command.queueToken, queueItemId: command.queueItemId } : {}),
+        ...(name === 'playQueueItem' ? {
+          queueToken: command.queueToken,
+          queueTotal: this.state.playback?.queue?.total,
+          queueItemId: command.queueItemId,
+        } : {}),
         baselineTrack: this.state.playback?.track,
         baselineMuted: this.state.playback?.muted,
         baselineStatus: this.state.playback?.status,

@@ -56,12 +56,13 @@ function fixture() {
   const reply = (command, args = {}) => receive({
     type: 'command.result', result: { commandId: command.commandId, ok: true, executedAt: Date.now(), ...args },
   });
-  const snapshot = (seq, n, status = 'playing', queue = {}, epoch = 1) => receive({
+  const snapshot = (seq, n, status = 'playing', queue = {}, epoch = 1, playerId = 'cloudmusic') => receive({
     type: 'state.update', epoch, state: {
       seq, status, updatedAt: Date.now(), volume: 60, muted: false, position: 6, duration: 199.75,
-      player: { id: 'cloudmusic', name: '网易云音乐' }, track: { ...song(n), coverId: null },
+      player: playerId ? { id: playerId, name: '测试播放器' } : null,
+      track: n === null ? null : { ...song(n), coverId: null },
       capabilities: NO_CAPABILITIES,
-      queue: { token, currentId: String(n), currentIndex: n - 1, total, canPlay: true, ...queue },
+      queue: queue === null ? null : { token, currentId: String(n), currentIndex: n - 1, total, canPlay: true, ...queue },
     },
   });
 
@@ -159,14 +160,17 @@ it('只读队列和非法 ID 不会发起点歌，点歌 25 秒未确认后可�
   const { client, sent, snapshot, state, fire, reply } = fixture();
   snapshot(2, 1, 'playing', { canPlay: false });
   client.playQueueItem(token, '2');
+  assert.match(state().error, /仅可查看/);
   snapshot(3, 1);
   client.playQueueItem(otherToken, '2');
   for (const id of ['0', '1', '01', '1'.repeat(20), '2a', 2]) client.playQueueItem(token, id);
   assert.equal(sent.length, 0);
   client.playQueueItem(token, '2');
+  snapshot(4, null, 'idle', null);
   fire(25_000);
   assert.equal(state().pending, null);
   assert.match(state().error, /未确认/);
+  snapshot(5, 1);
   client.playQueueItem(token, '2');
   reply(sent[0], { ok: false, error: '已过期' });
   assert.equal(state().pending.commandId, sent[1].commandId);
@@ -186,6 +190,57 @@ it('曲目可正常切换，队列不变时允许加载同一页，换版本时�
   assert.match(state().error, /未确认/);
   client.destroy();
 });
+
+it('切歌时短暂丢失队列摘要，保留等待态，匹配的成功回执不能单独确认', () => {
+  const { client, sent, state, snapshot, reply } = fixture();
+  client.getQueue(token, 0);
+  reply(sent[0], { queue: page(0) });
+  client.playQueueItem(token, '2');
+  snapshot(2, null, 'idle', null, 1, null);
+  assert.equal(state().playback.queue, null);
+  assert.equal(state().queuePage, null);
+  assert.equal(state().pending.queueItemId, '2');
+  assert.equal(state().error, null);
+  reply(sent[1]);
+  snapshot(3, 2, 'playing', null);
+  assert.equal(state().pending.queueConfirmed, true);
+  snapshot(4, 2, 'paused');
+  assert.equal(state().pending.queueItemId, '2');
+  snapshot(5, 2);
+  assert.equal(state().pending, null);
+  assert.equal(state().error, null);
+  client.destroy();
+});
+
+it('队列恢复后仍要等待同一条点歌指令的真实结果', () => {
+  const { client, sent, state, snapshot, reply } = fixture();
+  client.playQueueItem(token, '2');
+  snapshot(2, null, 'idle', null);
+  snapshot(3, 2);
+  assert.equal(state().pending.queueItemId, '2');
+  reply(sent[0], { ok: false, error: '未能确认点歌' });
+  assert.equal(state().pending, null);
+  assert.equal(state().error, '未能确认点歌');
+  client.destroy();
+});
+
+for (const [reason, change] of [
+  ['版本变化', snapshot => snapshot(3, 2, 'playing', { token: otherToken })],
+  ['总数变化', snapshot => snapshot(3, 2, 'playing', { total: total + 1 })],
+  ['切换播放器', snapshot => snapshot(3, 2, 'playing', null, 1, 'other')],
+]) {
+  it('队列短暂缺失后' + reason + '，回执不得错误确认', () => {
+    const { client, sent, state, snapshot, reply } = fixture();
+    client.playQueueItem(token, '2');
+    snapshot(2, null, 'idle', null);
+    assert.equal(state().pending.queueItemId, '2');
+    change(snapshot);
+    reply(sent[0]);
+    assert.equal(state().pending, null);
+    assert.match(state().error, /未确认/);
+    client.destroy();
+  });
+}
 
 it('中继拒绝单个分页或点歌请求时，无需等到超时就能重试', () => {
   const { client, state, receive, sent } = fixture();

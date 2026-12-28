@@ -56,6 +56,8 @@ internal sealed class NetEasePlayMode
     private NetEaseProgress.Source? _source;
     private NetEaseProgress.Sample? _sample;
     private long _progressAt;
+    private long _queueReadUntil;
+    private bool _readingQueue;
     private bool _canSeek;
 
     // UIA 可能阻塞。定期在 MTA 后台读取，不让每 300ms 的快照、切歌、音量等待它。
@@ -66,8 +68,9 @@ internal sealed class NetEasePlayMode
             long age = Environment.TickCount64 - _sampled;
             // 切换模式也会刷新 _sampled，不能因此推迟进度采样。
             long progressAge = Environment.TickCount64 - _progressAt;
-            if (!_changing && _refresh.IsCompleted && (_generation != generation || _source != source ||
-                progressAge >= (source?.Playing == true ? 800 : 1500)))
+            int interval = Environment.TickCount64 < _queueReadUntil ? 105 : source?.Playing == true ? 800 : 1500;
+            if ((!_changing || _readingQueue) && _refresh.IsCompleted && (_generation != generation || _source != source ||
+                progressAge >= interval))
             {
                 _refresh = Task.Run(() =>
                 {
@@ -96,7 +99,7 @@ internal sealed class NetEasePlayMode
         _sampled = Environment.TickCount64;
     }
 
-    // 队列操作会临时改变最小化窗口的绘图区域；与跳转、模式及 UIA 进度读取互斥。
+    // 定位和点击阶段与 UIA 进度采样互斥。等待高亮时可读进度，仍禁止跳转和模式写入。
     internal async Task<string?> PlayQueueAsync(NetEaseQueueSession.View view, NetEaseQueue.Song target,
         Func<bool> current, CancellationToken token)
     {
@@ -110,8 +113,20 @@ internal sealed class NetEasePlayMode
         try
         {
             await refresh.WaitAsync(token).ConfigureAwait(false);
+            void AfterClick()
+            {
+                // 已完成投递，此后 UIA 仅读取高亮并关闭列表。并行预热真实进度读数。
+                lock (_gate)
+                {
+                    _sample = null;
+                    _source = null;
+                    _progressAt = 0;
+                    _readingQueue = true;
+                    _queueReadUntil = Environment.TickCount64 + 5500;
+                }
+            }
             return await Task.Run(() =>
-                NetEaseQueueControl.Play(view.Songs, view.Current, target, current, token, out var row)
+                NetEaseQueueControl.Play(view.Songs, view.Current, target, current, token, out var row, AfterClick)
                     ? row : null, token).ConfigureAwait(false);
         }
         finally
@@ -119,9 +134,7 @@ internal sealed class NetEasePlayMode
             lock (_gate)
             {
                 _changing = false;
-                _sample = null;
-                _source = null;
-                _progressAt = 0;
+                _readingQueue = false;
             }
         }
     }

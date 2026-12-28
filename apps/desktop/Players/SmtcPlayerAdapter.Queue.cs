@@ -97,6 +97,7 @@ public sealed partial class SmtcPlayerAdapter
         var row = await _modes.PlayQueueAsync(view, target, Current, dispatch.Token);
         if (row == null) return false;
 
+        long fastUntil = Environment.TickCount64 + 4200;
         PlaybackSnapshot? first = null;
         while (SameQueue(session, revision, queueToken, token))
         {
@@ -114,7 +115,7 @@ public sealed partial class SmtcPlayerAdapter
                 return final != null && final.Status == Status.Playing && final.View.Current.Id == target.Id &&
                     SameQueue(session, revision, queueToken, token);
             }
-            await Task.Delay(350, token);
+            await Task.Delay(Environment.TickCount64 < fastUntil ? 75 : 350, token);
         }
         return false;
     }
