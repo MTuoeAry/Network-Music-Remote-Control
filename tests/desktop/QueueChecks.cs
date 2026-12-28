@@ -47,6 +47,20 @@ internal static class QueueChecks
         Check(NetEaseQueue.Resolve(Parse(json.Replace("A Remix", "A")), "A", "B") == null);
         Check(q[1].MatchesRow("A（副标题） Tag: VIP jymaster B / C 03:12"));
         Check(!q[1].MatchesRow("A Remix jymaster B / C 03:12") && !q[1].MatchesRow("A B / C 03:13"));
+        const string remix = "A Remix fromCloudDisk hires B 03:12";
+        const string single = "A B / C 03:12";
+        var repeated = new[] { q[0], q[1], q[0] with { Id = "52", Order = 2 } };
+        Check(NetEaseQueue.FindRows(repeated, [remix, single]) == 0);
+        Check(NetEaseQueue.FindRows(repeated, [single, remix]) == 1);
+        Check(NetEaseQueue.FindRows(repeated, [remix, single, remix]) == 0);
+        Check(NetEaseQueue.FindRows(repeated, [remix]) == null);
+        Check(NetEaseQueue.FindRows(repeated, [remix, remix]) == null);
+        Check(NetEaseQueue.FindRows(repeated, [single, remix, single]) == null);
+        Check(NetEaseQueue.FindRows(repeated, [remix.Replace("hires", "Remix"), single]) == null);
+        Check(NetEaseQueue.FindRows(repeated, [single, remix.Replace("03:12", "03:13")]) == null);
+        Check(NetEaseQueue.FindRows(repeated, []) == null);
+        Check(NetEaseQueue.FindRows(q, [remix, single, remix]) == null);
+        Console.WriteLine("PASS: continuous queue rows with Hi-Res badges and unrelated duplicates require a unique match");
         CheckSession(q);
         Console.WriteLine("PASS: queue display order, exact metadata, duplicate IDs, ambiguous artists and stale entries");
 

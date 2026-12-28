@@ -19,7 +19,7 @@ internal sealed record NetEaseSeek(int Pid, nint Host, nint Browser, nint Widget
         {
             // 未验证版本保留只读时间轴。
             using var process = Process.GetProcessById(pid);
-            if (process.MainModule?.FileVersionInfo.FileVersion != "3.1.45.205680") return null;
+            if (process.MainModule?.FileVersionInfo.FileVersion is not ("3.1.45.205680" or "3.1.46.205697")) return null;
             NetEaseSeek? result = null;
             bool ambiguous = false;
             EnumWindows((host, _) =>
@@ -47,6 +47,8 @@ internal sealed record NetEaseSeek(int Pid, nint Host, nint Browser, nint Widget
 
     private static bool Matches(nint h, int pid, string kind) =>
         h != 0 && GetWindowThreadProcessId(h, out int owner) != 0 && owner == pid && NetEasePlayMode.Class(h) == kind;
+
+    internal bool NeedsRefresh => IsIconic(Host) || !IsWindowVisible(Host);
 
     internal bool Attached(nint renderer) => Matches(Host, Pid, "OrpheusBrowserHost") &&
         Matches(Browser, Pid, "CefBrowserWindow") && GetParent(Browser) == Host &&
@@ -214,7 +216,8 @@ internal sealed record NetEaseSeek(int Pid, nint Host, nint Browser, nint Widget
                 if (SetForegroundWindow(front) || ++attempts == 3) break;
             }
             else if (active != 0 && active != front) break;
-            if (attempts == 0 && timer.ElapsedMilliseconds < 3) Thread.SpinWait(1500);
+            // Sleep(1) 在低分辨率计时器上可能跨过一整帧。按下后的短窗口内优先观察焦点。
+            if (attempts == 0 && timer.ElapsedMilliseconds < 12) Thread.SpinWait(1500);
             else Thread.Sleep(1);
         }
         int remaining = 40 - (int)timer.ElapsedMilliseconds;

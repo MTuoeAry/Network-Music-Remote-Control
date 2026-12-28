@@ -27,7 +27,7 @@ internal static class NetEaseQueue
                 return false;
             // 只允许实测的别名和徽标。不能把“歌名 Remix”当成“歌名”。
             return Regex.IsMatch(label[Title.Length..^suffix.Length],
-                @"\A(?:（[^\r\n]*）)?(?: (?:fromCloudDisk|clouddiskAndDownload|Tag: VIP|jymaster|MV|tagsmall|sky))*\z",
+                @"\A(?:（[^\r\n]*）)?(?: (?:fromCloudDisk|clouddiskAndDownload|Tag: VIP|hires|jymaster|MV|tagsmall|sky))*\z",
                 RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
         }
     }
@@ -74,6 +74,22 @@ internal static class NetEaseQueue
                 Text(track.GetProperty("album"), "name"), duration);
         }
         return songs;
+    }
+
+    // 只接受整段可见行在队列中的唯一连续位置。无关的同名重复曲目不应拦截点歌。
+    internal static int? FindRows(Song[] songs, string[] labels)
+    {
+        if (labels.Length == 0) return null;
+        int? start = null;
+        for (int i = 0; i <= songs.Length - labels.Length; i++)
+        {
+            int n = 0;
+            while (n < labels.Length && songs[i + n].MatchesRow(labels[n])) n++;
+            if (n != labels.Length) continue;
+            if (start != null) return null;
+            start = i;
+        }
+        return start;
     }
 
     internal static bool Same(Song[] a, Song[] b) => a.Length == b.Length && a.Zip(b).All(pair =>

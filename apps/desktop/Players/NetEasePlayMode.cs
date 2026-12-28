@@ -305,7 +305,7 @@ internal sealed class NetEasePlayMode
                     Parse(button.CurrentName) != value) return null;
                 accessible.accDoDefaultAction(childId);
             }
-            else
+            else if (toolbar.SeekTarget?.NeedsRefresh != false)
             {
                 // CEF 最小化后可能停留在上一次的无障碍树。向同一控件查询自身
                 // 中心的命中对象，让后续读取能取得新状态。此调用不派发鼠标事件。
