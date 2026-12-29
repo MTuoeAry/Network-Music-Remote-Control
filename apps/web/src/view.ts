@@ -74,6 +74,7 @@ function statusInfo(state: RemoteState): { text: string; key: string } {
 }
 
 export interface RenderHandlers {
+  onQueuePreview: (token: string, index: number | null) => void;
   onGetQueue: (token: string, offset: number) => void;
   onPlayQueueItem: (token: string, id: string) => void;
   onInsertQueueItem: (token: string, id: string) => void;

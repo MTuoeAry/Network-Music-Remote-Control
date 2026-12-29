@@ -128,6 +128,7 @@ function render(): void {
     if (!mainView) {
       mainView = createMainView({
         onCommand: (name, params) => client.sendCommand(name, params),
+        onQueuePreview: (token, index) => client.previewQueue(token, index),
         onGetQueue: (token, offset) => client.getQueue(token, offset),
         onPlayQueueItem: (token, id) => client.playQueueItem(token, id),
         onInsertQueueItem: (token, id) => client.insertQueueItem(token, id),

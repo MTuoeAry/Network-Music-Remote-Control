@@ -1,5 +1,6 @@
 /** 真 Edge + 临时本地中继和可控桌面回执，避免切换用户正在听的歌。 */
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
 import puppeteer from 'puppeteer-core';
@@ -10,7 +11,7 @@ import { startServer } from '../apps/server/dist/index.js';
 const server = await startServer({
   port: 0, host: '127.0.0.1', dbPath: ':memory:', publicBaseUrl: 'http://localhost',
   registrationToken: null, coverCacheSize: 10,
-  webRoot: resolve(process.argv[2] ?? 'apps/web/dist'),
+  webRoot: resolve(process.argv.slice(2).find(arg => arg !== '--service') ?? 'apps/web/dist'),
 });
 const base = `http://127.0.0.1:${server.port}`;
 const bindingToken = 'queue-render-browser-test-token';
@@ -22,6 +23,7 @@ const items = Array.from({ length: 417 }, (_, index) => ({
 }));
 items[45].title = '曲目测试 <img src=x onerror=alert(1)>'.repeat(5);
 const commands = [];
+const previews = [];
 let desktop;
 let browser;
 let seq = 0;
@@ -62,6 +64,7 @@ async function connectDesktop() {
       if (message.type === 'hello.ack') { clearTimeout(timer); done(); }
       if (message.type === 'error') console.error(message.message);
       if (message.type === 'ping') socket.send(JSON.stringify({ type: 'pong', ts: message.ts }));
+      if (message.type === 'queue.preview') previews.push(message);
       if (message.type === 'command.relay') commands.push(message.command);
     });
     socket.on('error', reject);
@@ -308,12 +311,91 @@ try {
   await replyPage(++requests, 390);
   await show(row(last) + '[aria-current="true"]');
   console.log('PASS: 417 songs, end-to-end paging, last item selection, reverse paging and relocation');
+  assert.deepEqual(previews, [], 'old desktops never receive preview traffic');
+  const capable = index => ({ ...summary(index), token: state.queue.token, canPreview: true });
+  report({ queue: capable(last) });
+  await waitFor(page, () => document.querySelector('.queue-insert').hidden);
+  await page.keyboard.press('Escape');
+  await waitFor(page, () => !document.querySelector('.queue-sheet').open);
+  await page.tap('.queue-open');
+  await show(row(last));
+  await sleep(350);
+  assert.equal(previews[0]?.index, last);
+  assert.equal(previews[0]?.queueToken, state.queue.token);
+  const start = previews.length;
+  for (const i of [400, 409, 397, 405]) {
+    await page.$eval(row(i), el => el.scrollIntoView({ block: 'center' }));
+  }
+  await sleep(400);
+  assert.equal(previews.length, start + 1);
+  assert.equal(previews.at(-1).index, 405);
+  assert.equal(commands.length, requests);
+  assert.equal(await selected(), items[last].id);
+  // 预定位不限制真实选择。点旁边的歌，只有一条明确的普通点歌，不重排。
+  await page.tap(row(406));
+  await waitForCommand(++requests);
+  const picked = commands.at(-1);
+  assert.equal(picked.name, 'playQueueItem');
+  assert.equal(picked.queueItemId, items[406].id);
+  assert.equal(await selected(), items[last].id);
+  await show(row(406) + '.is-waiting');
+  respond(picked, {});
+  report({ queue: capable(406), track: track(406) });
+  await show(row(406) + '[aria-current="true"]:not(.is-waiting)');
+  await sleep(260);
+  assert.equal(previews.at(-1).index, null);
+  await page.$eval(row(397), el => el.scrollIntoView({ block: 'center' }));
+  await sleep(340);
+  assert.equal(previews.at(-1).index, 397);
+  await page.$eval(row(405), el => el.scrollIntoView({ block: 'center' }));
+  await page.keyboard.press('Escape');
+  await sleep(360);
+  assert.equal(previews.at(-1).index, null);
+  assert.equal(previews.length, start + 4);
+  assert.equal(commands.length, requests);
+  console.log('PASS: preview opt-in, 417-row viewport, scroll coalescing, independent play and release on close');
+  await page.tap('.queue-open');
+  await show(row(406));
   desktop.close();
   await waitFor(page, () => !document.querySelector('.queue-open') && !document.querySelector('.queue-sheet').open);
   assert.equal(await page.$$eval('.queue-row', list => list.length), 0);
   assert.equal(await isArmed(), false);
   assert.deepEqual(errors, []);
   console.log('PASS: invalidation, load error retry, stale action rejected, reopen and offline cleanup');
+
+  // node tools/check-queue.mjs apps/web/dist --service 额外连接已编译的桌面测试程序。
+  if (process.argv.includes('--service')) {
+    const binary = resolve('tests/desktop/bin/Debug/net10.0-windows10.0.19041.0/win-x64/Nmrc.Desktop.Checks.exe');
+    const child = spawn(binary, ['--queue-preview', base.replace('http', 'ws') + '/ws'], { windowsHide: true });
+    let output = '';
+    child.stdout.on('data', chunk => { output += chunk; });
+    child.stderr.on('data', chunk => { output += chunk; });
+    const done = new Promise(resolve => {
+      child.once('error', error => { output += error.message; resolve(-1); });
+      child.once('close', resolve);
+    });
+    try {
+      await show('.queue-open');
+      await page.tap('.queue-open');
+      await show(row(0));
+      for (let offset = 30; offset < items.length; offset += 30) {
+        await page.$eval('.queue-scroll', el => el.scrollTop = el.scrollHeight);
+        await show(row(offset));
+      }
+      await page.$eval('.queue-scroll', el => el.scrollTop = el.scrollHeight);
+      for (let i = 0; i < 60 && !/POSITION 41[0-6]/.test(output); i++) await sleep(25);
+      assert.match(output, /POSITION 41[0-6]/);
+      assert.doesNotMatch(output, /SELECT|CLOSED/);
+      await page.tap(row(last));
+      await show(row(last) + '[aria-current="true"]:not(.is-waiting)');
+      assert.deepEqual(output.match(/OPEN|SELECT \d+|CLOSED/g), ['OPEN', 'SELECT 1416', 'CLOSED']);
+      assert.deepEqual(errors, []);
+      console.log('PASS: Edge → relay → AppService → isolated queue, one panel from 1 to 417 and one explicit selection');
+    } finally {
+      if (child.stdin.writable) child.stdin.end('stop\n');
+      assert.equal(await done, 0, output);
+    }
+  }
 } finally {
   desktop?.close();
   await browser?.close();

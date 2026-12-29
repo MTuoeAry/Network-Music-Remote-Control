@@ -4,6 +4,7 @@ import { ICON_CLOSE } from './icons';
 import { h } from './ui';
 
 interface QueueHandlers {
+  onQueuePreview: (token: string, index: number | null) => void;
   onGetQueue: (token: string, offset: number) => void;
   onPlayQueueItem: (token: string, id: string) => void;
   onInsertQueueItem: (token: string, id: string) => void;
@@ -47,9 +48,51 @@ export function createQueue(handlers: QueueHandlers, clock: (seconds: number) =>
   let requested = 0;
   let lastKey = '';
   let frame = 0;
+  let previewTimer = 0;
+  let preview: { token: string; index: number; at: number } | null = null;
+
+  function releasePreview() {
+    window.clearTimeout(previewTimer);
+    if (preview) handlers.onQueuePreview(preview.token, null);
+    preview = null;
+  }
+
+  function canPreview() {
+    return dialog.open && !document.hidden && insertHelp.hidden && queue?.canPlay && queue.canPreview &&
+      !state.pending && !state.queueError && !state.error && state.playback?.queue?.token === queue.token;
+  }
+
+  function prepare(index: number) {
+    if (!queue || !canPreview()) return;
+    const at = performance.now();
+    if (preview && preview.token === queue.token && Math.abs(preview.index - index) < 3 && at - preview.at < 5000) return;
+    preview = { token: queue.token, index, at };
+    handlers.onQueuePreview(queue.token, index);
+  }
+
+  // 停稳后从实际可见的行取中点，分页回收前后的 scrollTop 不能用作全队列索引。
+  function prepareVisible() {
+    window.clearTimeout(previewTimer);
+    if (!canPreview()) return;
+    previewTimer = window.setTimeout(() => {
+      if (!canPreview()) return;
+      const bounds = scroll.getBoundingClientRect();
+      const y = (bounds.top + bounds.bottom) / 2;
+      for (let i = 0; i < rows.childElementCount; i++) {
+        const rect = rows.children[i]?.getBoundingClientRect();
+        if (rect && rect.top <= y && rect.bottom > y) { prepare(start + i); break; }
+      }
+    }, Math.max(160, 260 - (performance.now() - (preview?.at ?? 0))));
+  }
+
+  function visibilityChanged() {
+    if (document.hidden) releasePreview();
+    else prepareVisible();
+  }
 
   // 只对下次点选生效。插播入口始终由当前电脑的能力决定，不在手机保存偏好。
   function setInsert(active: boolean) {
+    if (active) releasePreview();
     insertHelp.hidden = !active;
     insertLabel.textContent = active ? '取消' : '插播';
     insert.setAttribute('aria-label', active ? '取消插播' : '插播一首（实验功能）');
@@ -65,6 +108,9 @@ export function createQueue(handlers: QueueHandlers, clock: (seconds: number) =>
   }
 
   function dismiss() {
+    releasePreview();
+    document.removeEventListener('visibilitychange', visibilityChanged);
+    window.removeEventListener('pagehide', releasePreview);
     setInsert(false);
     insert.hidden = true;
     window.removeEventListener('resize', center);
@@ -83,6 +129,7 @@ export function createQueue(handlers: QueueHandlers, clock: (seconds: number) =>
     item.addEventListener('click', () => {
       if (!dialog.open || !item.isConnected || !queue?.canPlay || state.pending ||
           state.playback?.queue?.token !== token || queue.token !== token || song.id === queue.currentId) return;
+      window.clearTimeout(previewTimer);
       if (!insertHelp.hidden) {
         setInsert(false);
         if (queue.canInsert === true) handlers.onInsertQueueItem(token, song.id);
@@ -189,23 +236,31 @@ export function createQueue(handlers: QueueHandlers, clock: (seconds: number) =>
     before.textContent = loading && (!rows.childElementCount || requested < start) ? '正在读取队列…' : '加载前面的歌曲';
     after.textContent = loading && requested === end ? '正在读取队列…' : '加载更多歌曲';
     before.disabled = after.disabled = !!loading || !currentId;
-    if (firstPage && rows.childElementCount) center();
+    if (firstPage && rows.childElementCount) {
+      center();
+      prepareVisible();
+    }
+    if (!pendingId && !canPreview()) releasePreview();
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(nearEdge);
   }
 
-  scroll.addEventListener('scroll', nearEdge, { passive: true });
+  scroll.addEventListener('scroll', () => { nearEdge(); prepareVisible(); }, { passive: true });
   before.onclick = () => request(start - QUEUE_PAGE_SIZE);
   after.onclick = () => request(end);
   opener.onclick = () => {
     if (!queue || dialog.open) return;
     dialog.showModal();
+    document.addEventListener('visibilitychange', visibilityChanged);
+    window.addEventListener('pagehide', releasePreview);
+    prepare(queue.currentIndex);
     window.addEventListener('resize', center);
     showCurrent();
   };
   insert.onclick = () => {
     if (dialog.open && !insert.hidden && !state.pending && queue?.canPlay && queue.canInsert === true)
       setInsert(insertHelp.hidden);
+    if (insertHelp.hidden) prepareVisible();
   };
   locate.onclick = showCurrent;
   close.onclick = dismiss;
@@ -232,7 +287,9 @@ export function createQueue(handlers: QueueHandlers, clock: (seconds: number) =>
     update(next: RemoteState) {
       // 刚打开列表时若首屏请求被中断，摘要恢复后需要补读。
       const resumeLoad = dialog.open && !state?.playback?.queue && !rows.childElementCount;
+      const finished = state?.pending?.queueItemId && !next.pending?.queueItemId;
       state = next;
+      if (finished) releasePreview();
       const previous = queue;
       const online = state.deviceOnline && !state.revoked && state.link === 'online';
       // 切歌间隙保留已打开的列表和滚动位置。缺少实时摘要时不高亮、不允许操作。
@@ -251,6 +308,7 @@ export function createQueue(handlers: QueueHandlers, clock: (seconds: number) =>
           queue.total !== previous.total)) setInsert(false);
       if (queue.total !== previous?.total) label.textContent = count.textContent = queue.total + ' 首';
       if (dialog.open && (resumeLoad || queue.token !== previous?.token || queue.total !== previous.total)) {
+        releasePreview();
         clear();
         insert.hidden = true;
         queueMicrotask(showCurrent);

@@ -517,6 +517,16 @@ export class RemoteClient {
     this.queueRequest = null;
   }
 
+  /** 可丢弃的位置提示。没有指令回执、重试或乐观状态，不占用真实点歌的通道。 */
+  previewQueue(queueToken: string, index: number | null): void {
+    if (this.state.link !== 'online' || !this.state.deviceOnline || this.state.revoked) return;
+    const queue = this.state.playback?.queue;
+    if (index !== null && (this.state.pending || !queue?.canPlay || !queue.canPreview ||
+        queue.token !== queueToken || !Number.isInteger(index) || index < 0 || index >= queue.total)) return;
+    this.send({ type: 'mobile.queue.preview', queueToken, index,
+      issuedAt: Date.now() + (this.cloud ? this.cloudClockOffset : 0) });
+  }
+
   /** 按需读取一页。快速跳页时只接收最新一页的结果。 */
   getQueue(queueToken: string, queueOffset: number): void {
     const queue = this.state.playback?.queue;
