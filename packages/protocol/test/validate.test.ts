@@ -11,6 +11,7 @@ import {
   parseClientMessage,
   parseServerMessage,
   queueRequestError,
+  allowQueuePreview,
   validateCommand,
   validateCommandResult,
   validatePlaybackState,
@@ -53,18 +54,41 @@ describe('网易云播放队列', () => {
 
   it('快照只保留摘要，兼容无队列的旧桌面端，拒绝其他播放器及越界索引', () => {
     for (const value of [undefined, null, { ...queue, canPlay: false }, queue,
-      { ...queue, canInsert: true }, { ...queue, canInsert: false }]) {
+      { ...queue, canPreview: true }, { ...queue, canPreview: false }, { ...queue, canInsert: true }, { ...queue, canInsert: false }]) {
       const checked = validatePlaybackState({ ...validState, queue: value && { ...value, items: [item] } });
       assert.ok(checked.ok);
       assert.deepEqual(checked.value.queue, value);
     }
     for (const patch of [{ currentIndex: undefined }, { currentIndex: -1 }, { currentIndex: 31 },
       { currentIndex: 1.5 }, { total: 0 }, { total: 10_001 }, { canPlay: 'true' },
-      { canInsert: 1 }, { canInsert: 'true' }, { canInsert: null },
+      { canPreview: 1 }, { canPreview: null }, { canInsert: 1 }, { canInsert: 'true' }, { canInsert: null },
       ...badIds.map(currentId => ({ currentId })), ...badTokens.map(token => ({ token }))])
       assert.equal(validatePlaybackState({ ...validState, queue: { ...queue, ...patch } }).ok, false);
     for (const patch of [{ player: { id: 'another', name: '播放器' } }, { track: null }, { status: 'idle' }])
       assert.equal(validatePlaybackState({ ...validState, ...patch, queue }).ok, false);
+  });
+
+  it('预定位只接受版本和可见序号，可丢弃，不能夹带播放或插播', () => {
+    const hint = { type: 'mobile.queue.preview', queueToken: token, index: 30, issuedAt: 5000 } as const;
+    const relay = { type: 'queue.preview', queueToken: token, index: 30, deadline: 7500, epoch: 1 };
+    for (const index of [0, 30, 9999, null]) {
+      assert.deepEqual(parseClientMessage(JSON.stringify({ ...hint, index })), { ok: true, value: { ...hint, index } });
+      assert.deepEqual(parseServerMessage(JSON.stringify({ ...relay, index })), { ok: true, value: { ...relay, index } });
+    }
+    for (const bad of [{ queueItemId: '1' }, { command: insert }, { x: 12 }, { index: '1' },
+      { index: undefined }, { index: -1 }, { index: 0.5 }, { index: 10000 }, ...badTokens.map(queueToken => ({ queueToken }))]) {
+      assert.equal(parseClientMessage(JSON.stringify({ ...hint, ...bad })).ok, false);
+      assert.equal(parseServerMessage(JSON.stringify({ ...relay, ...bad })).ok, false);
+    }
+    assert.equal(parseClientMessage(JSON.stringify({ ...hint, issuedAt: -1 })).ok, false);
+    assert.equal(parseServerMessage(JSON.stringify({ ...relay, epoch: '1' })).ok, false);
+    const ready = { ...queue, canPreview: true };
+    assert.ok(allowQueuePreview(hint, ready, 5000));
+    for (const disabled of [queue, null, { ...ready, canPlay: false }, { ...ready, token: 'b'.repeat(32) }])
+      assert.equal(allowQueuePreview(hint, disabled, 5000), false);
+    assert.equal(allowQueuePreview(hint, ready, 5000, 4950), false);
+    assert.equal(allowQueuePreview(hint, ready, 8001), false);
+    assert.equal(allowQueuePreview({ ...hint, index: 31 }, ready, 5000), false);
   });
 
   it('两端保留版本及精确 ID，拒绝错配、混合参数和非法分页', () => {

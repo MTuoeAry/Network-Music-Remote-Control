@@ -334,6 +334,38 @@ const queueRequest = (args) => ({
   command: { commandId: randomUUID(), issuedAt: Date.now(), queueToken, ...args },
 });
 
+test('queue preview is ephemeral, authenticated, session scoped and cancelled on hide or revocation', async (t) => {
+  const h = await harness(t);
+  const pc = await h.socket(true);
+  const phone = await h.socket();
+  const other = await h.socket();
+  const queue = { ...queueState.queue, canPreview: true };
+  pc.send({ type: 'desktop.state', state: { ...queueState, queue } });
+  assert.deepEqual((await phone.take('state.update')).state.queue, queue);
+  const hint = { type: 'mobile.queue.preview', queueToken, issuedAt: Date.now(), index: 5 };
+  phone.send({ ...hint, issuedAt: 1 });
+  phone.send({ ...hint, index: 31 });
+  phone.send(hint);
+  const preview = await pc.take('queue.preview');
+  assert.equal(preview.index, 5);
+  assert.equal(preview.epoch, pc.hello.epoch);
+  assert.equal(preview.queueToken, queueToken);
+  assert.ok(preview.deadline >= hint.issuedAt);
+  other.send({ ...hint, index: null });
+  const play = queueRequest({ name: 'playQueueItem', queueItemId: '10' });
+  other.send(play);
+  assert.deepEqual((await pc.take('command.relay')).command, play.command);
+  assert.equal(pc.messages.some(m => m.type === 'queue.preview'), false);
+  assert.equal(phone.messages.some(m => m.type === 'command.dispatched'), false);
+  phone.send({ type: 'cloud.presence', visible: false });
+  assert.equal((await pc.take('queue.preview')).index, null);
+  phone.send({ ...hint, index: 1 });
+  other.send({ ...hint, index: 2 });
+  assert.equal((await pc.take('queue.preview')).index, 2);
+  pc.send({ type: 'desktop.revoke', bindingId: 'phone' });
+  assert.equal((await pc.take('queue.preview')).index, null);
+});
+
 test('large queue pages go only to the requesting binding and cannot be replayed', async (t) => {
   const h = await harness(t);
   const other = secret();

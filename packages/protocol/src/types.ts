@@ -79,7 +79,25 @@ export interface QueueState {
   canPlay: boolean;
   /** 允许显式插播，可能改变队列顺序或唤起播放器。旧客户端缺省禁用。 */
   canInsert?: boolean;
+  /** 允许浏览时临时展开并滚动原队列，不表示任何播放授权。 */
+  canPreview?: boolean;
   total: number;
+}
+
+/** 短时可见位置提示。null 释放当前连接的预定位，不排队、不重发。 */
+export interface MobileQueuePreview {
+  type: 'mobile.queue.preview';
+  queueToken: string;
+  index: number | null;
+  issuedAt: number;
+}
+
+export interface QueuePreviewRelay {
+  type: 'queue.preview';
+  queueToken: string;
+  index: number | null;
+  deadline: number;
+  epoch?: number;
 }
 
 export interface QueueItem {
@@ -317,6 +335,7 @@ export type ClientMessage =
   | MobileBind
   | MobileHello
   | MobileCommand
+  | MobileQueuePreview
   | MobileUnbind
   | MobileStateRequest
   | Pong;
@@ -453,6 +472,7 @@ export type ServerMessage =
   | StateUpdate
   | CommandDispatched
   | CommandRelay
+  | QueuePreviewRelay
   | StateRequest
   | CommandResultMessage
   | CommandTimingMessage

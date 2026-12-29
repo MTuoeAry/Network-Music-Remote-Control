@@ -3,6 +3,8 @@ import { Buffer } from 'node:buffer';
 import {
   parseClientMessage,
   queuePageMatchesState,
+  allowQueuePreview,
+  type MobileQueuePreview,
   queueRequestError,
   type PlaybackState,
   type Command,
@@ -54,6 +56,9 @@ interface Attachment {
   connectedAt: number;
   lastSeen: number;
   visible?: boolean;
+  previewId?: string;
+  previewAt?: number;
+  preview?: { owner: string; token: string };
   origin: string;
   state?: PlaybackState;
   subscribed?: boolean;
@@ -232,6 +237,7 @@ export class RelayHub extends DurableObject<Env> {
       if (value.type === 'cloud.presence' && a.role === 'mobile' && a.hello) {
         a.visible = value.visible !== false;
         if (a.visible) this.store.touch('bindings', a.bindingId!, Date.now());
+        else this.releasePreview(a);
         ws.serializeAttachment(a);
         this.presence(ws, a.deviceId);
         this.subscription(a.deviceId);
@@ -374,6 +380,9 @@ export class RelayHub extends DurableObject<Env> {
         }
       } else {
         switch (msg.type) {
+          case 'mobile.queue.preview':
+            this.queuePreview(ws, a, msg);
+            return;
           case 'mobile.command':
             this.store.touch('bindings', a.bindingId!, Date.now());
             this.command(ws, a, msg.command);
@@ -422,6 +431,33 @@ export class RelayHub extends DurableObject<Env> {
       desktop.serializeAttachment(attachment);
       this.send(desktop, { type: 'cloud.subscription', active });
     }
+  }
+  private releasePreview(a: Attachment, token?: string): void {
+    if (!a.previewId) return;
+    const desktop = this.desktop(a.deviceId);
+    if (!desktop) return;
+    const target = this.identity(desktop);
+    if (target.preview?.owner !== a.previewId || (token && token !== target.preview.token)) return;
+    const queueToken = target.preview.token;
+    delete target.preview;
+    desktop.serializeAttachment(target);
+    this.send(desktop, { type: 'queue.preview', queueToken, index: null, epoch: target.epoch, deadline: Date.now() + 3000 });
+  }
+  private queuePreview(ws: WebSocket, a: Attachment, hint: MobileQueuePreview): void {
+    if (hint.index === null) return this.releasePreview(a, hint.queueToken);
+    const desktop = this.desktop(a.deviceId);
+    if (!desktop || !a.visible) return;
+    const target = this.identity(desktop);
+    const now = Date.now();
+    if (!allowQueuePreview(hint, target.state?.queue, now, a.previewAt)) return;
+    a.previewId ??= generateId('preview');
+    a.previewAt = now;
+    ws.serializeAttachment(a);
+    target.preview = { owner: a.previewId, token: hint.queueToken };
+    desktop.serializeAttachment(target);
+    this.send(desktop, {
+      type: 'queue.preview', queueToken: hint.queueToken, index: hint.index, epoch: target.epoch, deadline: now + 3000,
+    });
   }
   private command(ws: WebSocket, a: Attachment, c: Command): void {
     const now = Date.now();
@@ -603,6 +639,7 @@ export class RelayHub extends DurableObject<Env> {
   }
   private terminate(id: string): void {
     for (const ws of this.ctx.getWebSockets('binding:' + id)) {
+      this.releasePreview(this.identity(ws));
       this.send(ws, { type: 'revoked', reason: '授权已撤销' });
       ws.close(4003, 'REVOKED');
     }
@@ -614,7 +651,10 @@ export class RelayHub extends DurableObject<Env> {
     } catch {}
     if (a.role === 'desktop' && !this.desktop(a.deviceId))
       this.broadcast(a.deviceId, { type: 'presence.update', deviceId: a.deviceId, online: false });
-    if (a.role === 'mobile') this.subscription(a.deviceId);
+    if (a.role === 'mobile') {
+      this.releasePreview(a);
+      this.subscription(a.deviceId);
+    }
   }
   webSocketError(ws: WebSocket): void {
     this.webSocketClose(ws, 1011);

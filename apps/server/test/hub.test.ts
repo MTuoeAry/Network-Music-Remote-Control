@@ -456,6 +456,29 @@ describe('指令转发与安全边界', () => {
     track: { title: item.title, artist: item.artist, album: item.album, coverId: null },
   });
 
+  it('预定位只转发有能力的实时队列，独立于点歌，按连接释放', async () => {
+    const { client: pc } = await connectDesktop(h);
+    const { client: phone } = await bindMobile(h, await requestPairing(h, pc));
+    const { client: other } = await bindMobile(h, await requestPairing(h, pc));
+    const hint = { type: 'mobile.queue.preview', queueToken: token, issuedAt: Date.now(), index: 10 };
+    pc.send({ type: 'desktop.state', state: { ...playing, queue: { ...queue, canPreview: true } } });
+    await phone.wait(m => m.type === 'state.update');
+    phone.send({ ...hint, index: 31 });
+    phone.send({ ...hint, issuedAt: 1 });
+    phone.send(hint);
+    const target = await pc.wait(m => m.type === 'queue.preview');
+    assert.ok(target.type === 'queue.preview' && target.index === 10 && target.queueToken === token);
+    assert.equal(pc.has(m => m.type === 'command.relay'), false);
+    other.send({ ...hint, index: null });
+    other.send(validCommand('confirmed', 'playQueueItem', { queueToken: token, queueItemId: '1' }));
+    await pc.wait(m => m.type === 'command.relay');
+    assert.equal(pc.messages.filter(m => m.type === 'queue.preview').length, 1);
+    assert.equal(phone.has(m => m.type === 'command.dispatched'), false);
+    phone.send({ type: 'mobile.unbind' });
+    await pc.wait(m => m.type === 'queue.preview' && m.index === null);
+    assert.equal(other.has(m => m.type === 'queue.preview'), false);
+  });
+
   it('队列页只交给发起绑定，拒绝冲突 ID、错页、伪造和重复回执', async () => {
     const { client: pc } = await connectDesktop(h);
     const { client: phone } = await bindMobile(h, await requestPairing(h, pc));

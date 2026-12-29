@@ -12,6 +12,7 @@ import {
   type QueueItem,
   type QueuePage,
   type QueueState,
+  type MobileQueuePreview,
   PROTOCOL_VERSION,
   type Capabilities,
   type ClientMessage,
@@ -127,12 +128,27 @@ function isQueueOffset(value: unknown): value is number {
 
 function validateQueueState(raw: unknown): ValidationResult<QueueState> {
   if (!isRecord(raw)) return fail('queue 必须为对象');
-  const { token, currentId, currentIndex, canPlay, canInsert, total } = raw;
+  const { token, currentId, currentIndex, canPlay, canInsert, canPreview, total } = raw;
   if (!isVersionToken(token) || !isQueueId(currentId) || !isQueueTotal(total) ||
       !isSafeInt(currentIndex) || currentIndex < 0 || currentIndex >= total ||
-      typeof canPlay !== 'boolean' || (canInsert !== undefined && typeof canInsert !== 'boolean'))
+      typeof canPlay !== 'boolean' || (canInsert !== undefined && typeof canInsert !== 'boolean') ||
+      (canPreview !== undefined && typeof canPreview !== 'boolean'))
     return fail('队列摘要非法');
-  return ok({ token, currentId, currentIndex, canPlay, total, ...(canInsert !== undefined ? { canInsert } : {}) });
+  return ok({ token, currentId, currentIndex, canPlay, total, ...(canInsert !== undefined ? { canInsert } : {}),
+    ...(canPreview !== undefined ? { canPreview } : {}) });
+}
+
+function isPreviewIndex(index: unknown): index is number | null {
+  return index === null || (isSafeInt(index) && index >= 0 && index < 10_000);
+}
+
+/** 仅限实时浏览，旧位置直接丢弃。释放由中继按连接归属单独处理。 */
+export function allowQueuePreview(
+  hint: MobileQueuePreview, queue: QueueState | null | undefined, now: number, last?: number,
+): boolean {
+  return !!queue?.canPlay && queue.canPreview === true && queue.token === hint.queueToken &&
+    hint.index !== null && hint.index < queue.total && Math.abs(now - hint.issuedAt) <= 3000 &&
+    (last === undefined || now - last >= 180);
 }
 
 function queueText(value: unknown): value is string {
@@ -544,6 +560,14 @@ export function parseClientMessage(text: string): ValidationResult<ClientMessage
       return ok({ type, protocolVersion: PROTOCOL_VERSION, bindingToken });
     }
 
+    case 'mobile.queue.preview': {
+      const { queueToken, index, issuedAt } = raw;
+      if (!isVersionToken(queueToken) || !isPreviewIndex(index) || !isSafeInt(issuedAt) || issuedAt <= 0 ||
+          Object.keys(raw).some(key => !['type', 'queueToken', 'index', 'issuedAt'].includes(key)))
+        return fail('队列预定位参数非法');
+      return ok({ type, queueToken, index, issuedAt });
+    }
+
     case 'mobile.command': {
       const commandResult = validateCommand(raw['command']);
       if (!commandResult.ok) return commandResult;
@@ -629,6 +653,15 @@ export function parseServerMessage(text: string): ValidationResult<ServerMessage
       const stateResult = validatePlaybackState(raw['state']);
       if (!stateResult.ok) return stateResult;
       return ok({ type, state: stateResult.value });
+    }
+
+    case 'queue.preview': {
+      const { queueToken, index, deadline, epoch } = raw;
+      if (!isVersionToken(queueToken) || !isPreviewIndex(index) || !isSafeInt(deadline) || deadline <= 0 ||
+          (epoch !== undefined && (!isSafeInt(epoch) || epoch < 1)) ||
+          Object.keys(raw).some(key => !['type', 'queueToken', 'index', 'deadline', 'epoch'].includes(key)))
+        return fail('队列预定位转发非法');
+      return ok({ type, queueToken, index, deadline, ...(epoch !== undefined ? { epoch } : {}) });
     }
 
     case 'command.relay': {

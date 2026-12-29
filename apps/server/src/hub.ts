@@ -18,6 +18,8 @@ import {
   WS_SUBPROTOCOL,
   parseClientMessage,
   queuePageMatchesState,
+  allowQueuePreview,
+  type MobileQueuePreview,
   queueRequestError,
   type BindingInfo,
   type ClientMessage,
@@ -62,6 +64,9 @@ interface CommandTrace {
 }
 
 interface Connection {
+  preview?: { owner: Connection; token: string };
+  previewAt?: number;
+  visible?: boolean;
   /** Only populated by the same-origin rollback bridge, never from a URL. */
   mobileCookieToken?: string;
   ws: WebSocket;
@@ -163,6 +168,7 @@ export class Hub {
       return;
     }
 
+    this.releasePreview(conn);
     const sessions = this.mobiles.get(identity.bindingId);
     sessions?.delete(conn);
     if (sessions?.size === 0) this.mobiles.delete(identity.bindingId);
@@ -174,12 +180,16 @@ export class Hub {
 
   private handleMessage(conn: Connection, text: string): void {
     if(conn.mobileCookieToken && conn.identity?.kind==='mobile') {
-      let compat: {type?:string};
+      let compat: { type?: string; visible?: boolean };
       try { compat=JSON.parse(text); } catch { compat={}; }
       if(compat && ['cloud.ping','cloud.presence'].includes(compat.type??'')) {
         if(!this.isBindingActive(conn.identity.bindingId)){this.sendError(conn,'BINDING_REVOKED','授权已被撤销',true);return;}
         if(compat.type==='cloud.ping')conn.ws.send('{"type":"cloud.pong"}');
-        else this.broadcastPresence(conn.identity.deviceId,this.desktops.has(conn.identity.deviceId));
+        else {
+          conn.visible = compat.visible !== false;
+          if (!conn.visible) this.releasePreview(conn);
+          this.broadcastPresence(conn.identity.deviceId,this.desktops.has(conn.identity.deviceId));
+        }
         return;
       }
     }
@@ -247,6 +257,9 @@ export class Hub {
         return;
       case 'desktop.cover':
         this.handleCoverUpload(conn, msg);
+        return;
+      case 'mobile.queue.preview':
+        this.handleQueuePreview(conn, msg);
         return;
       case 'mobile.command':
         this.handleMobileCommand(conn, msg.command);
@@ -561,6 +574,28 @@ export class Hub {
     });
   }
 
+  private releasePreview(conn: Connection, token?: string): void {
+    if (conn.identity?.kind !== 'mobile') return;
+    const desktop = this.desktops.get(conn.identity.deviceId);
+    if (desktop?.preview?.owner !== conn || (token && token !== desktop.preview.token)) return;
+    const queueToken = desktop.preview.token;
+    delete desktop.preview;
+    this.send(desktop, { type: 'queue.preview', queueToken, index: null, deadline: this.now() + 3000 });
+  }
+
+  private handleQueuePreview(conn: Connection, hint: MobileQueuePreview): void {
+    const identity = conn.identity;
+    if (identity?.kind !== 'mobile' || !this.isBindingActive(identity.bindingId)) return;
+    if (hint.index === null) return this.releasePreview(conn, hint.queueToken);
+    const desktop = this.desktops.get(identity.deviceId);
+    const now = this.now();
+    if (!desktop || conn.visible === false ||
+        !allowQueuePreview(hint, this.states.get(identity.deviceId)?.queue, now, conn.previewAt)) return;
+    conn.previewAt = now;
+    desktop.preview = { owner: conn, token: hint.queueToken };
+    this.send(desktop, { type: 'queue.preview', queueToken: hint.queueToken, index: hint.index, deadline: now + 3000 });
+  }
+
   private handleMobileCommand(conn: Connection, command: Command): void {
     const identity = conn.identity;
     if (identity?.kind !== 'mobile') {
@@ -744,6 +779,7 @@ export class Hub {
     const sessions = this.mobiles.get(bindingId);
     this.mobiles.delete(bindingId);
     for (const mobile of sessions ?? []) {
+      this.releasePreview(mobile);
       this.send(mobile, { type: 'revoked', reason });
       mobile.identity = null;
       mobile.ws.close(4003, 'revoked');
