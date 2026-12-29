@@ -30,6 +30,12 @@ if (args.Length == 2 && args[0] == "--binding-service")
     return;
 }
 
+if (args.Length == 2 && args[0] == "--queue-preview")
+{
+    await QueuePreviewService.RunAsync(args[1]);
+    return;
+}
+
 if (args.Length == 2 && args[0] == "--listening-service")
 {
     await ListeningServiceChecks.RunAsync(args[1]);
@@ -90,6 +96,7 @@ try
     ClientStatusPresentationChecks.Run();
     ListeningChecks.Run(directory);
     QueueChecks.Run();
+    await QueuePreviewChecks.RunAsync();
     using (var tracks = System.Text.Json.JsonDocument.Parse("""
         {"list":[{"track":{"name":"A","artists":[{"name":"B"}],"duration":113108}},
                  {"track":{"name":"C","artists":[{"name":"B"}],"duration":90000}},

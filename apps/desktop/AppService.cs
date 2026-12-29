@@ -299,6 +299,7 @@ public sealed class AppService : IAsyncDisposable
             {
                 token = list.Token, currentId = list.CurrentId, currentIndex = list.CurrentIndex,
                 canPlay = list.CanPlay, canInsert = list.CanInsert, total = list.Total,
+                canPreview = list.CanPlay && _player is IQueuePreviewPlayer,
             } : null,
             repeatMode = snapshot.RepeatMode,
             shuffleEnabled = snapshot.ShuffleEnabled,
@@ -495,6 +496,23 @@ public sealed class AppService : IAsyncDisposable
     }
 
     /// <summary>处理服务端消息。</summary>
+    internal static bool ReadPreview(JsonElement root, QueueDescriptor? queue, out string token, out int? index)
+    {
+        token = string.Empty;
+        index = null;
+        if (root.EnumerateObject().Any(p => p.Name is not ("type" or "queueToken" or "index" or "deadline" or "epoch")) ||
+            !root.TryGetProperty("queueToken", out var key) || key.ValueKind != JsonValueKind.String ||
+            key.GetString() is not { Length: 32 } version ||
+            !root.TryGetProperty("index", out var value)) return false;
+        token = version;
+        if (value.ValueKind == JsonValueKind.Null) return true;
+        if (queue is not { CanPlay: true } || version != queue.Token ||
+            value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out int position) ||
+            position < 0 || position >= queue.Total) return false;
+        index = position;
+        return true;
+    }
+
     private async Task OnRelayMessageAsync(string json)
     {
         try
@@ -505,6 +523,12 @@ public sealed class AppService : IAsyncDisposable
 
             switch (type)
             {
+                case MessageTypes.QueuePreview:
+                    if (_player is IQueuePreviewPlayer preview && _relay is { } relay &&
+                        ReadPreview(root, LatestSnapshot?.Queue, out var key, out var index))
+                        preview.PreviewQueue(key, index, relay.ConnectionToken);
+                    return;
+
                 case MessageTypes.CommandRelay:
                     await HandleCommandAsync(root);
                     return;

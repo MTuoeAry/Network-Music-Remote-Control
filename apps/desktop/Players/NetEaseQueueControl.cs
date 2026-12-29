@@ -44,36 +44,7 @@ internal static class NetEaseQueueControl
         {
             if (!current()) return false;
             WithPanel(songs, token, queue =>
-            {
-                var rows = queue.CheckActive(original);
-                var selected = queue.SelectSong(target, current, rows);
-                afterClick?.Invoke();
-                // 不重复点播。虚拟表格可能在第二次刷新时才显示新高亮。
-                // 缩短单次刷新后，给慢启动的曲目保留重读机会。总时长仍由调用方限制。
-                const int lastAttempt = 22;
-                for (int i = 0; i <= lastAttempt; i++)
-                {
-                    string? label = null;
-                    try
-                    {
-                        // 先读刚刚核实过的行。滚动或重绘后按完整可见段重新匹配。
-                        if (i < 2) label = selected.CurrentName;
-                        else label = queue.Rows().SingleOrDefault(r => r.Song == target).Row?.CurrentName;
-                    }
-                    catch (Exception ex) when (i < lastAttempt && ex is COMException or InvalidOperationException)
-                    {
-                        // CEF 刚重绘时，行可能已被回收或临时缺少时长。下次重新定位并完整核对。
-                        // Refresh 仍会检查原窗口、队列版本和取消状态，不会再次点击。
-                    }
-                    if (label != null && label.StartsWith("pause ", StringComparison.Ordinal) &&
-                        target.MatchesRow(label[6..]))
-                    {
-                        confirmed = label;
-                        break;
-                    }
-                    if (i < lastAttempt) queue.Refresh();
-                }
-            });
+                confirmed = SelectAndRead(queue, target, current, afterClick, queue.CheckActive(original)));
             if (confirmed == null || token.IsCancellationRequested) return false;
             activeRow = confirmed;
             return true;
@@ -85,6 +56,37 @@ internal static class NetEaseQueueControl
         {
             return false;
         }
+    }
+
+    internal static string? SelectAndRead(NetEaseQueuePanel queue, Song target, Func<bool> current,
+        Action? afterClick, (Element Row, Song Song)[]? rows = null)
+    {
+        var selected = queue.SelectSong(target, current, rows, afterClick);
+        // 不重复点播。虚拟表格可能在第二次刷新时才显示新高亮。
+        // 缩短单次刷新后，给慢启动的曲目保留重读机会。总时长仍由调用方限制。
+        const int lastAttempt = 22;
+        for (int i = 0; i <= lastAttempt; i++)
+        {
+            string? label = null;
+            try
+            {
+                // 先读刚刚核实过的行。滚动或重绘后按完整可见段重新匹配。
+                if (i < 2) label = selected.CurrentName;
+                else label = queue.Rows().SingleOrDefault(r => r.Song == target).Row?.CurrentName;
+            }
+            catch (Exception ex) when (i < lastAttempt && ex is COMException or InvalidOperationException)
+            {
+                // CEF 刚重绘时，行可能已被回收或临时缺少时长。下次重新定位并完整核对。
+                // Refresh 仍会检查原窗口、队列版本和取消状态，不会再次点击。
+            }
+            if (label != null && label.StartsWith("pause ", StringComparison.Ordinal) &&
+                target.MatchesRow(label[6..]))
+            {
+                return label;
+            }
+            if (i < lastAttempt) queue.Refresh();
+        }
+        return null;
     }
 
     internal static void WithPanel(Song[] songs, CancellationToken token, Action<NetEaseQueuePanel> action)
@@ -101,7 +103,7 @@ internal sealed class NetEaseQueuePanel
 {
     private readonly Song[] songs;
     private readonly NetEaseQueue.PanelGuard version;
-    private readonly CancellationToken cancellation;
+    private CancellationToken cancellation;
     private const int RoleGraphic = 40, RoleButtonDropDown = 57;
     private readonly nint initialFront = GetForegroundWindow();
     private bool cleanup;
@@ -213,6 +215,26 @@ internal sealed class NetEaseQueuePanel
             (!pausedOnly && label.StartsWith("pause ", StringComparison.Ordinal) && original.MatchesRow(label[6..])),
             "队列高亮与原曲不符");
         return rows;
+    }
+
+    // 预定位只能滚动。新位置或点歌到达后，在下一次滚动前让出面板。
+    internal void Preview(int index, Func<bool> superseded)
+    {
+        if ((uint)index >= songs.Length) return;
+        try { Locate(songs[index], null, out _, superseded); }
+        catch (OperationCanceledException) when (!cancellation.IsCancellationRequested && superseded()) { }
+    }
+
+    internal string? PlayPrepared(Song[] expected, Song target, Func<bool> current, CancellationToken token,
+        Action afterClick)
+    {
+        cancellation.ThrowIfCancellationRequested();
+        cancellation = token;
+        Guard();
+        // 重新读文件后 Artists 数组实例不同。只使用原面板对应的本地曲目，不复用缓存行或坐标。
+        if (!NetEaseQueue.Same(songs, expected) || songs[target.Order].Id != target.Id ||
+            initialFront != GetForegroundWindow() || !current()) return null;
+        return NetEaseQueueControl.SelectAndRead(this, songs[target.Order], current, afterClick);
     }
 
     private Element? Find(string name, int property = 30005) => root.FindFirstWithOptions(
@@ -385,7 +407,7 @@ internal sealed class NetEaseQueuePanel
         return Math.Clamp((int)Math.Round((index + .5) * pitch * viewport / height), 4, viewport - 4);
     }
 
-    private bool JumpToRegion(int index, (Element Row, Song Song)[] rows)
+    private bool JumpToRegion(int index, (Element Row, Song Song)[] rows, Func<bool>? superseded)
     {
         // 仅支持已核实过的列表结构。轨道与窗口边框相邻，必须用 MSAA 重新命中空白容器。
         var view = walker.GetLastChildElement(panel);
@@ -435,12 +457,14 @@ internal sealed class NetEaseQueuePanel
         // 继续操作同一条已验证的轨道。最终仍重新读取全部可见行，逐项匹配后才允许选择。
         for (int i = 0; ; i++)
         {
+            if (superseded?.Invoke() == true) throw new OperationCanceledException();
             Click((point.y << 16) | point.x, initialFront, thread, owner, ActionKind.Scroll);
             if (i >= 4 || offset != height - 4 || index * pitch.Value < table.bottom - table.top) break;
             int lastHeight = table.bottom - table.top;
             for (int poll = 0; poll < 6; poll++)
             {
                 Wait(35);
+                if (superseded?.Invoke() == true) break;
                 table = grid.CurrentBoundingRectangle;
                 if (table.bottom - table.top > lastHeight) break;
             }
@@ -457,7 +481,8 @@ internal sealed class NetEaseQueuePanel
     internal Element Locate(Song song) => Locate(song, null, out _);
 
     // 同屏时复用本轮已经逐行核对的顺序。滚动或遇到失效控件后重新定位。
-    private Element Locate(Song song, (Element Row, Song Song)[]? initial, out (Element Row, Song Song)[] rows)
+    private Element Locate(Song song, (Element Row, Song Song)[]? initial, out (Element Row, Song Song)[] rows,
+        Func<bool>? superseded = null)
     {
         int failures = 0;
         int lastJump = -1;
@@ -465,6 +490,7 @@ internal sealed class NetEaseQueuePanel
         {
             try
             {
+                if (superseded?.Invoke() == true) throw new OperationCanceledException();
                 rows = initial ?? Rows();
                 initial = null;
                 var match = rows.MinBy(x => Math.Abs(x.Song.Order - song.Order));
@@ -474,12 +500,13 @@ internal sealed class NetEaseQueuePanel
                     return match.Row;
                 // 每次跳转后都重新匹配整段。没有进展或无法验证轨道时，回到逐屏滚动。
                 if (Math.Abs(match.Song.Order - song.Order) > 8 && lastJump != match.Song.Order &&
-                    JumpToRegion(song.Order, rows))
+                    JumpToRegion(song.Order, rows, superseded))
                     lastJump = match.Song.Order;
                 else
                 {
                     // 末行可能只有几像素可见。CEF 认为行已在视口中，此时要求把封面滚入视口。
                     var cover = match.Song == song ? walker.GetFirstChildElement(match.Row) : null;
+                    if (superseded?.Invoke() == true) throw new OperationCanceledException();
                     Scroll(cover?.CurrentControlType == 50006 ? cover : match.Row);
                 }
                 step++;
@@ -503,7 +530,8 @@ internal sealed class NetEaseQueuePanel
         return (p.y << 16) | p.x;
     }
 
-    internal Element SelectSong(Song to, Func<bool> current, (Element Row, Song Song)[]? rows = null)
+    internal Element SelectSong(Song to, Func<bool> current, (Element Row, Song Song)[]? rows = null,
+        Action? afterClick = null)
     {
         var row = Locate(to, rows, out _);
         var cover = walker.GetFirstChildElement(row) ?? throw new InvalidOperationException("目标行缺少封面");
@@ -527,6 +555,7 @@ internal sealed class NetEaseQueuePanel
             Point(cover) == point && GetForegroundWindow() == front,
             "目标位置或前台已变化");
         Click(point, front, thread, owner, ActionKind.Song);
+        afterClick?.Invoke();
         Refresh();
         return row;
     }

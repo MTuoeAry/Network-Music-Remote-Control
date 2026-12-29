@@ -11,7 +11,7 @@ namespace Nmrc.Desktop.Players;
 // playingList 是候选快照，不能代替播放器当前状态。
 internal static class NetEaseQueue
 {
-    internal sealed record Song(string Id, int Order, string Title, string[] Artists, string Album, int DurationMs)
+    internal sealed record Song(string Id, int Order, string Title, string[] Artists, string Album, int DurationMs, long? RandomOrder = null)
     {
         internal bool Matches(string title, string artist) => title == Title &&
             (Artists.Contains(artist, StringComparer.Ordinal) ||
@@ -114,7 +114,8 @@ internal static class NetEaseQueue
                 duration is <= 0 or > 86400000 || artists.Length == 0)
                 throw new InvalidDataException("队列存在不支持的条目、重复标识或顺序冲突");
             songs[order] = new Song(id, order, Text(track, "name"), artists,
-                Album(track), duration);
+                Album(track), duration, entry.TryGetProperty("randomOrder", out var random) &&
+                    random.ValueKind != JsonValueKind.Null ? random.GetInt64() : null);
         }
         return songs;
     }
@@ -135,9 +136,12 @@ internal static class NetEaseQueue
         return start;
     }
 
-    internal static bool Same(Song[] a, Song[] b) => a.Length == b.Length && a.Zip(b).All(pair =>
-        pair.First with { Artists = pair.Second.Artists } == pair.Second &&
-        pair.First.Artists.SequenceEqual(pair.Second.Artists));
+    // 普通点歌同时保护显示顺序与随机顺序。仅显式插播的结果允许重新分配随机序号。
+    internal static bool Same(Song[] a, Song[] b, bool allowShuffleChange = false) =>
+        a.Length == b.Length && a.Zip(b).All(pair =>
+            (allowShuffleChange || pair.First.RandomOrder == pair.Second.RandomOrder) &&
+            pair.First with { Artists = pair.Second.Artists, RandomOrder = pair.Second.RandomOrder } == pair.Second &&
+            pair.First.Artists.SequenceEqual(pair.Second.Artists));
 
     internal static bool Confirmed(Song[] songs, string targetId, PlaybackSnapshot first,
         PlaybackSnapshot second, string activeRow)
@@ -158,6 +162,27 @@ internal static class NetEaseQueue
 
     internal sealed record Observation(string Title, string Artist, QueueDescriptor? Queue,
         NetEaseProgress.Sample Meter, bool Moving);
+
+    // 点击后即可记录真实进度起点。只有完整派发结果（面板路径含目标高亮）到达才能确认。
+    internal sealed class PlaybackCheck(Song[] songs, string targetId)
+    {
+        private Observation? _first;
+
+        internal bool Observe(Observation? sample, NetEaseDirect.Delivery? delivery)
+        {
+            if (sample == null || _first == null || _first.Queue?.Token != sample.Queue?.Token ||
+                _first.Meter.Token != sample.Meter.Token || sample.Meter.Position < _first.Meter.Position ||
+                sample.Meter.ReadAt - _first.Meter.ReadAt > 3500)
+                _first = sample;
+            else if (delivery != null)
+            {
+                if (Confirmed(songs, targetId, _first, sample, delivery)) return true;
+                if (sample.Moving && !_first.Moving && sample.Meter.Position > _first.Meter.Position)
+                    _first = sample;
+            }
+            return false;
+        }
+    }
 
     internal static bool Confirmed(Song[] songs, string targetId, Observation first,
         Observation second, NetEaseDirect.Delivery delivery)

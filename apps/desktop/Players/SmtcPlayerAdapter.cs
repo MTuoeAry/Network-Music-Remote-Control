@@ -28,7 +28,7 @@ namespace Nmrc.Desktop.Players;
 /// 按媒体会话的能力及已验证的独立读数动态上报。
 /// 不同播放器或版本能力不同，界面据此降级。
 /// </remarks>
-public sealed partial class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection, ISeekablePlayer, IQueuePlayer
+public sealed partial class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection, ISeekablePlayer, IQueuePlayer, IQueuePreviewPlayer
 {
     private const string AdapterId = "smtc";
     private const string AdapterName = "Windows 媒体会话";
@@ -63,6 +63,7 @@ public sealed partial class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
         lock (_sessionGate)
         {
             _pendingQueue?.Cancel();
+            _ = _preview.StopAsync();
             _preferredSourceId = string.IsNullOrWhiteSpace(sourceId) ? null : sourceId;
             Interlocked.Increment(ref _selectionRevision);
             _lastFingerprint = null;
@@ -129,7 +130,7 @@ public sealed partial class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
             _manager.SessionsChanged -= OnSessionsChanged;
         }
         lock (_sessionGate) DetachSession();
-        return Task.CompletedTask;
+        return _preview.StopAsync();
     }
 
     private void OnSessionsChanged(
@@ -170,6 +171,7 @@ public sealed partial class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
     {
         if (_session is null) return;
         _pendingQueue?.Cancel();
+        _ = _preview.StopAsync();
         _session.PlaybackInfoChanged -= OnPlaybackInfoChanged;
         _session.MediaPropertiesChanged -= OnMediaPropertiesChanged;
         _session.TimelinePropertiesChanged -= OnTimelinePropertiesChanged;
@@ -490,6 +492,8 @@ public sealed partial class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
                     ControlCommand.SetVolume or ControlCommand.SetPlayerVolume))
                     return (false, "正在切换队列歌曲，请稍后再试");
             }
+            if (command is ControlCommand.PlayPause or ControlCommand.Play or ControlCommand.Pause or
+                ControlCommand.Next or ControlCommand.Previous) _ = _preview.StopAsync();
             // Global media keys cannot honor a pinned app; route its playback controls to the exact session.
             if (!string.IsNullOrWhiteSpace(_preferredSourceId)
                 && command is ControlCommand.PlayPause or ControlCommand.Next or ControlCommand.Previous)
@@ -532,7 +536,17 @@ public sealed partial class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
                 case ControlCommand.SetRepeatList:
                 case ControlCommand.SetShuffleOn:
                 case ControlCommand.SetShuffleOff:
-                    return await SetPlayModeAsync(command, cancellationToken);
+                    lock (_sessionGate)
+                    {
+                        if (_pendingQueue != null) return (false, "正在切换队列歌曲，请稍后再试");
+                        _otherPanelCommands++;
+                    }
+                    try
+                    {
+                        await _preview.StopAsync();
+                        return await SetPlayModeAsync(command, cancellationToken);
+                    }
+                    finally { lock (_sessionGate) _otherPanelCommands--; }
                 default:
                     return (false, "不支持的指令");
             }
@@ -567,9 +581,14 @@ public sealed partial class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
 
     async Task<bool> ISeekablePlayer.SeekAsync(int position, string seekToken, CancellationToken token)
     {
+        lock (_sessionGate)
+        {
+            if (_pendingQueue != null) return false;
+            _otherPanelCommands++;
+        }
         try
         {
-            lock (_sessionGate) if (_pendingQueue != null) return false;
+            await _preview.StopAsync();
             var snapshot = await GetSnapshotAsync(token);
             if (snapshot?.SeekToken != seekToken || snapshot.Track is not { } track ||
                 snapshot.Duration is not double duration || position < 0 || position >= duration) return false;
@@ -594,6 +613,7 @@ public sealed partial class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
             return await _modes.SeekAsync(source, position, seekToken, SameSong, token);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { return false; }
+        finally { lock (_sessionGate) _otherPanelCommands--; }
     }
 
     private async Task<(bool Ok, string? Error)> SetPlayModeAsync(ControlCommand command, CancellationToken token)

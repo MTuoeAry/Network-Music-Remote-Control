@@ -111,7 +111,7 @@ internal sealed class NetEasePlayMode
     // 定位和点击阶段与 UIA 进度采样互斥。等待高亮时可读进度，仍禁止跳转和模式写入。
     internal async Task<NetEaseDirect.Delivery?> PlayQueueAsync(NetEaseQueueSession.View view, NetEaseQueue.Song target,
         bool insert, Windows.Media.Control.GlobalSystemMediaTransportControlsSession session,
-        Func<bool> current, CancellationToken token)
+        Func<bool> current, CancellationToken token, QueuePreview<NetEaseQueuePanel> preview, Action dispatched)
     {
         Task refresh;
         lock (_gate)
@@ -135,6 +135,7 @@ internal sealed class NetEasePlayMode
                     _readingQueue = true;
                     _queueReadUntil = Environment.TickCount64 + 5500;
                 }
+                dispatched();
             }
             Mode? mode = null;
             if (!insert && Math.Abs(target.Order - view.Current.Order) == 1)
@@ -144,9 +145,17 @@ internal sealed class NetEasePlayMode
             if (route == null) return null;
             // 在派发前选定唯一通道。送出后即使拒绝、超时或无法确认，也绝不再补一次点击。
             if (route == NetEaseDirect.Route.Panel)
+            {
+                var warm = await preview.UseAsync(view.Descriptor.Token, view.Current.Id,
+                    panel => panel.PlayPrepared(view.Songs, target, current, token, AfterDispatch)).ConfigureAwait(false);
+                if (warm.Attempted)
+                    return warm.Row == null || token.IsCancellationRequested ? null :
+                        new NetEaseDirect.Delivery(NetEaseDirect.Route.Panel, warm.Row);
                 return await Task.Run(() =>
                     NetEaseQueueControl.Play(view.Songs, view.Current, target, current, token, out var row, AfterDispatch)
                         ? new NetEaseDirect.Delivery(NetEaseDirect.Route.Panel, row) : null, token).ConfigureAwait(false);
+            }
+            await preview.StopAsync().ConfigureAwait(false);
             if (!await NetEaseDirect.SendAsync(route.Value, session, view.Songs, target, current, token)
                 .ConfigureAwait(false)) return null;
             AfterDispatch();

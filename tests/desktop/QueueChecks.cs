@@ -88,6 +88,20 @@ internal static class QueueChecks
         Check(!Matches("") && Matches(json + " ") && Matches(json));
         Check(!Matches(json.Replace("Remix", "remix")));
         Console.WriteLine("PASS: repeated panel checks detect equal-length mutations and accept equivalent rewrites");
+        var shuffled = json.Replace("\"displayOrder\":1", "\"displayOrder\":1,\"randomOrder\":0")
+            .Replace("\"displayOrder\":0", "\"displayOrder\":0,\"randomOrder\":1");
+        var changedShuffle = shuffled.Replace("\"randomOrder\":0", "\"randomOrder\":2")
+            .Replace("\"randomOrder\":1", "\"randomOrder\":0").Replace("\"randomOrder\":2", "\"randomOrder\":1");
+        var current = Parse(shuffled);
+        guard = new(current);
+        Check(Matches(shuffled) && !Matches(changedShuffle) && !Matches(json));
+        var shuffleSession = new NetEaseQueueSession(() => current, () => DateTime.MinValue, () => (true, false));
+        var version = shuffleSession.Read(1, "A", "B")!.Descriptor.Token;
+        current = Parse(changedShuffle);
+        Check(shuffleSession.Read(1, "A", "B", force: true)!.Descriptor.Token != version);
+        Check(!NetEaseQueue.Same(Parse(shuffled), current));
+        Check(NetEaseQueue.Same(Parse(shuffled), current, allowShuffleChange: true));
+        Console.WriteLine("PASS: random order alone invalidates the queue version and prepared panel");
         CheckSession(q);
         CheckLongQueue(q);
         CheckGeometry();
@@ -177,6 +191,15 @@ internal static class QueueChecks
         var next = meter.Observe(source, 1, duration, 5, 1000, 1100)!.Value;
         var second = first with { Meter = next, Moving = true };
         Check(NetEaseQueue.Confirmed(songs, "42", first, second, mode));
+        var proof = new NetEaseQueue.PlaybackCheck(songs, "42");
+        Check(!proof.Observe(first, null) && !proof.Observe(second, null) && proof.Observe(second, mode));
+        proof = new(songs, "42");
+        Check(!proof.Observe(first, null) && !proof.Observe(null, null) && !proof.Observe(second, mode));
+        proof = new(songs, "42");
+        Check(!proof.Observe(first, null) && !proof.Observe(second, mode with { ActiveRow = null }));
+        proof = new(songs, "42");
+        Check(!proof.Observe(first, null) && !proof.Observe(second with { Queue = queue with { Token = "new" } }, mode));
+        Console.WriteLine("PASS: overlap preserves early progress but never confirms without valid delivery and continuity");
         Check(NetEaseQueue.Confirmed(songs, "42", first, second, new NetEaseDirect.Delivery(Route.Next)));
         foreach (var invalid in new[] {
             second with { Moving = false }, second with { Meter = next with { ReadAt = 200 } },
@@ -205,7 +228,7 @@ internal static class QueueChecks
         var queue = new NetEaseQueueSession(() => source, () => DateTime.UnixEpoch, () => (true, true));
         var view = queue.Read(1, "A", "B")!;
         var descriptor = view.Descriptor;
-        Check(descriptor.CanInsert && queue.Matches(1, descriptor.Token, songs));
+        Check(descriptor.CanInsert && queue.MatchesInsertion(1, descriptor.Token, songs));
         foreach (var mode in new[] { Mode.Order, Mode.List })
         {
             Check(NetEaseDirect.Plan(view, songs[2], false, mode, true, false) == Route.Next);
@@ -232,9 +255,9 @@ internal static class QueueChecks
         var expected = NetEaseDirect.InsertAfter(view, songs[3]);
         source = [.. q, songs[3] with { Order = 2 }, songs[2] with { Order = 3 }];
         var token = queue.Read(1, "D", "B", force: true)!.Descriptor.Token;
-        Check(token != descriptor.Token && queue.Matches(1, token, expected) && !queue.Matches(1, token, songs));
-        Check(!queue.Matches(1, descriptor.Token, expected) && !queue.Matches(2, token, expected));
-        Check(!queue.Matches(1, token, [source[1] with { Order = 0 }, source[0] with { Order = 1 }, .. source[2..]]));
+        Check(token != descriptor.Token && queue.MatchesInsertion(1, token, expected) && !queue.MatchesInsertion(1, token, songs));
+        Check(!queue.MatchesInsertion(1, descriptor.Token, expected) && !queue.MatchesInsertion(2, token, expected));
+        Check(!queue.MatchesInsertion(1, token, [source[1] with { Order = 0 }, source[0] with { Order = 1 }, .. source[2..]]));
         Console.WriteLine("PASS: insert moves only the target and requires the exact order, session and queue version");
 
         a = a with { Queue = descriptor };

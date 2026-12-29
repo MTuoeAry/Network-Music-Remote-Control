@@ -87,6 +87,11 @@ internal sealed record QueueDescriptor(string Token, string CurrentId, int Curre
 internal sealed record QueueItem(string Id, string Title, string Artist, string Album, double Duration);
 internal sealed record QueuePage(string Token, int Offset, int Total, QueueItem[] Items);
 
+internal interface IQueuePreviewPlayer
+{
+    void PreviewQueue(string queueToken, int? index, CancellationToken connection);
+}
+
 internal interface IQueuePlayer
 {
     Task<QueuePage?> GetQueueAsync(string queueToken, int offset, CancellationToken token);

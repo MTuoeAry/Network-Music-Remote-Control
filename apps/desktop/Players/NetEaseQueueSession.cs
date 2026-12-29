@@ -59,9 +59,10 @@ internal sealed class NetEaseQueueSession
         lock (_gate) return revision == _revision && _token != null && token == _token;
     }
 
-    internal bool Matches(long revision, string token, Song[] expected)
+    internal bool MatchesInsertion(long revision, string token, Song[] expected)
     {
-        lock (_gate) return revision == _revision && token == _token && _songs != null && NetEaseQueue.Same(expected, _songs);
+        lock (_gate) return revision == _revision && token == _token && _songs != null &&
+            NetEaseQueue.Same(expected, _songs, allowShuffleChange: true);
     }
 
     // 仅在工作线程执行。每条指令重新读文件，即使时间戳粒度不足也不按旧序号执行。

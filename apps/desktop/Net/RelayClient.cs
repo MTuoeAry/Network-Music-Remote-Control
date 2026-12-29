@@ -16,6 +16,7 @@ public static class MessageTypes
     public const string HelloAck = "hello.ack";
     public const string PairOffer = "pair.offer";
     public const string StateUpdate = "state.update";
+    public const string QueuePreview = "queue.preview";
     public const string CommandRelay = "command.relay";
     public const string StateRequest = "state.request";
     public const string BindingsList = "bindings.list";
@@ -279,6 +280,16 @@ public sealed class RelayClient : IAsyncDisposable
             var p = pending.RootElement;
             PairConfirmationRequested?.Invoke(this, (p.GetProperty("requestId").GetString()!, p.GetProperty("clientName").GetString()!, p.GetProperty("verifyCode").GetString()!, p.GetProperty("expiresAt").GetInt64()));
             return;
+        }
+        if (type == MessageTypes.QueuePreview)
+        {
+            using var hint = JsonDocument.Parse(json);
+            var root = hint.RootElement;
+            long now = IsCloud ? _cloudServerTime + _cloudClock.ElapsedMilliseconds : DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            if (IsCloud && (!root.TryGetProperty("epoch", out var epoch) || epoch.ValueKind != JsonValueKind.Number ||
+                !epoch.TryGetInt64(out var id) || id != _cloudEpoch)) return;
+            if (!root.TryGetProperty("deadline", out var until) || until.ValueKind != JsonValueKind.Number ||
+                !until.TryGetInt64(out var deadline) || deadline < now || deadline > now + 5000) return;
         }
         if (type == MessageTypes.CommandRelay && IsCloud)
         {
