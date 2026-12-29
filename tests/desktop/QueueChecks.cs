@@ -64,6 +64,7 @@ internal static class QueueChecks
         Check(NetEaseQueue.FindRows(q, [remix, single, remix]) == null);
         Console.WriteLine("PASS: continuous queue rows with Hi-Res badges and unrelated duplicates require a unique match");
         CheckSession(q);
+        CheckQueueProgress(q);
         Console.WriteLine("PASS: queue display order, exact metadata, duplicate IDs, ambiguous artists and stale entries");
 
         var a = new PlaybackSnapshot { Player = new("cloudmusic.exe", "test"), Track = new() { Title = "A", Artist = "B" },
@@ -80,6 +81,40 @@ internal static class QueueChecks
         Console.WriteLine("PASS: playback requires matching session, queue ID, active row and two advancing samples");
         CheckDirect(q, a, b);
         CheckCommand();
+    }
+
+    private static void CheckQueueProgress(NetEaseQueue.Song[] songs)
+    {
+        var mode = new NetEaseDirect.Delivery(Route.Panel, "pause A B / C 03:12");
+        var queue = new QueueDescriptor("queue", "42", 1, true, songs.Length);
+        var meter = new NetEaseProgress();
+        var source = new NetEaseProgress.Source(1, "A", "B", true);
+        const double duration = 192.97;
+        Check(meter.Observe(source, 1, duration, 0, 1000, 100) == null);
+        var first = new NetEaseQueue.Observation("A", "B", queue, meter.Candidate!.Value, false);
+        Check(!NetEaseQueue.Confirmed(songs, "42", first, first, mode));
+        Check(meter.Observe(source, 1, duration, 0, 1000, 320) == null);
+        var next = meter.Observe(source, 1, duration, 5, 1000, 1100)!.Value;
+        var second = first with { Meter = next, Moving = true };
+        Check(NetEaseQueue.Confirmed(songs, "42", first, second, mode));
+        Check(NetEaseQueue.Confirmed(songs, "42", first, second, new NetEaseDirect.Delivery(Route.Next)));
+        foreach (var invalid in new[] {
+            second with { Moving = false }, second with { Meter = next with { ReadAt = 200 } },
+            second with { Meter = next with { ReadAt = 3700 } }, second with { Meter = next with { Position = 0.49 } },
+            second with { Meter = next with { Position = 35 } }, second with { Meter = next with { Token = "new" } },
+            second with { Queue = queue with { CurrentId = "51" } }, second with { Queue = queue with { Token = "new" } },
+            second with { Artist = "other" }, second with { Title = "A Remix" },
+        })
+            Check(!NetEaseQueue.Confirmed(songs, "42", first, invalid, mode));
+        Check(!NetEaseQueue.Confirmed(songs, "42", first, second, mode with { ActiveRow = "play A B / C 03:12" }));
+        Console.WriteLine("PASS: queue can reuse an observed starting frame only with matching, advancing playback");
+
+        Check(meter.Observe(source, 1, duration, 10, 1200, 1400) == null && meter.Candidate?.Token != next.Token);
+        var resized = meter.Candidate!.Value;
+        Check(meter.Observe(source, 1, duration, 11, 1200, 6000) == null && meter.Candidate?.Token != resized.Token);
+        var resumed = meter.Candidate!.Value;
+        Check(meter.Observe(source, 2, duration, 12, 1200, 6700) == null && meter.Candidate?.Token != resumed.Token);
+        Console.WriteLine("PASS: resize, missing samples and renderer changes invalidate the progress baseline");
     }
 
     private static void CheckDirect(NetEaseQueue.Song[] q, PlaybackSnapshot a, PlaybackSnapshot b)

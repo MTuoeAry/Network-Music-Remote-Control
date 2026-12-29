@@ -249,7 +249,9 @@ internal sealed class NetEaseQueuePanel
         var sibling = walker.GetNextSiblingElement(play) ?? throw new InvalidOperationException("播放栏结构变化");
         button = walker.GetNextSiblingElement(sibling) ?? throw new InvalidOperationException("缺少列表入口");
         Check(button.CurrentName == "playlist" && button.CurrentControlType == 50011, "列表入口不匹配");
-        if (WaitForHit(button, "playlist"))
+        // 已展开的面板会遮住入口，无需反复命中测试。刷新后仍要重新核对面板和曲目。
+        bool alreadyOpen = Find("播放列表") != null;
+        if (!alreadyOpen && WaitForHit(button, "playlist"))
         {
             var p = Legacy(button);
             var a = p.GetIAccessible() ?? throw new InvalidOperationException("列表入口不可访问");
@@ -261,7 +263,7 @@ internal sealed class NetEaseQueuePanel
             // 滑入期间等待首帧。标题和封面的实际命中仍需独立检查。
             Wait(195);
         }
-        else Check(Find("播放列表") != null, "列表入口被遮挡");
+        else Check(alreadyOpen || Find("播放列表") != null, "列表入口被遮挡");
         // 用户自己展开的列表保留，只有本次打开的面板需要收起。
         Refresh();
         var heading = Find("播放列表");

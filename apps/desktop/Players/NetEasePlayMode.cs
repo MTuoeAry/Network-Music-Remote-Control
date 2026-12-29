@@ -55,40 +55,49 @@ internal sealed class NetEasePlayMode
     private readonly NetEaseProgress _progress = new();
     private NetEaseProgress.Source? _source;
     private NetEaseProgress.Sample? _sample;
+    private NetEaseProgress.Sample? _queueCandidate;
     private long _progressAt;
     private long _queueReadUntil;
     private bool _readingQueue;
     private bool _canSeek;
 
     // UIA 可能阻塞。定期在 MTA 后台读取，不让每 300ms 的快照、切歌、音量等待它。
-    internal (Mode? Mode, NetEaseProgress.Sample? Progress, bool CanSeek) Snapshot(long generation, NetEaseProgress.Source? source)
+    internal (Mode? Mode, NetEaseProgress.Sample? Progress, bool CanSeek, NetEaseProgress.Sample? QueueCandidate)
+        Snapshot(long generation, NetEaseProgress.Source? source)
     {
         lock (_gate)
         {
             long age = Environment.TickCount64 - _sampled;
             // 切换模式也会刷新 _sampled，不能因此推迟进度采样。
             long progressAge = Environment.TickCount64 - _progressAt;
-            int interval = Environment.TickCount64 < _queueReadUntil ? 105 : source?.Playing == true ? 800 : 1500;
+            bool observeStart = Environment.TickCount64 < _queueReadUntil;
+            int interval = observeStart ? 105 : source?.Playing == true ? 800 : 1500;
             if ((!_changing || _readingQueue) && _refresh.IsCompleted && (_generation != generation || _source != source ||
                 progressAge >= interval))
             {
                 _refresh = Task.Run(() =>
                 {
                     var reading = Read();
-                    var sample = reading != null && source is { } track && _toolbar is { } bar
-                        ? _progress.Read(track, bar.Window, bar.Walker, bar.Raw, bar.Play) : null;
+                    NetEaseProgress.Sample? sample = null, candidate = null;
+                    if (reading != null && source is { } track && _toolbar is { } bar)
+                    {
+                        sample = _progress.Read(track, bar.Window, bar.Walker, bar.Raw, bar.Play, observeStart);
+                        candidate = _progress.Candidate;
+                    }
                     lock (_gate)
                     {
                         Store(generation, reading);
                         _source = source;
                         _sample = sample;
+                        _queueCandidate = candidate;
                         _canSeek = _toolbar?.SeekTarget != null;
                         _progressAt = _sampled;
                     }
                 });
             }
             if (generation != _generation || age >= 4000) return default;
-            return (_last?.Value, source == _source && progressAge < 3500 ? _sample : null, _canSeek);
+            bool fresh = source == _source && progressAge < 3500;
+            return (_last?.Value, fresh ? _sample : null, _canSeek, fresh ? _queueCandidate : null);
         }
     }
 
@@ -120,6 +129,7 @@ internal sealed class NetEasePlayMode
                 lock (_gate)
                 {
                     _sample = null;
+                    _queueCandidate = null;
                     _source = null;
                     _progressAt = 0;
                     _readingQueue = true;

@@ -104,20 +104,38 @@ internal static class NetEaseQueue
     internal static bool Confirmed(Song[] songs, string targetId, PlaybackSnapshot first,
         PlaybackSnapshot second, NetEaseDirect.Delivery delivery)
     {
+        static Observation? Read(PlaybackSnapshot snap) =>
+            snap.Status == "playing" && snap.Track is { } track && snap.Duration is double duration &&
+            snap.Position is double position && !string.IsNullOrEmpty(snap.SeekToken)
+                ? new(track.Title, track.Artist, snap.Queue, new(position, duration, snap.SeekToken), true)
+                : null;
+        return first.Player != null && first.Player == second.Player &&
+            Read(first) is { } a && Read(second) is { } b && Confirmed(songs, targetId, a, b, delivery);
+    }
+
+    internal sealed record Observation(string Title, string Artist, QueueDescriptor? Queue,
+        NetEaseProgress.Sample Meter, bool Moving);
+
+    internal static bool Confirmed(Song[] songs, string targetId, Observation first,
+        Observation second, NetEaseDirect.Delivery delivery)
+    {
         bool panel = delivery.Via == NetEaseDirect.Route.Panel;
-        if (!panel && (first.Queue == null || second.Queue == null || first.Queue.Token != second.Queue.Token ||
-            first.Queue.CurrentId != targetId || second.Queue.CurrentId != targetId ||
-            songs.Count(s => s.Title == first.Track?.Title) != 1)) return false;
-        bool Matches(PlaybackSnapshot sample) => sample.Status == "playing" &&
-            sample.Track is { } track && Resolve(songs, track.Title, track.Artist) is { } song &&
-            song.Id == targetId && sample.Duration == song.DurationMs / 1000d &&
-            sample.Position is >= 0 && sample.Position < sample.Duration &&
+        if ((!panel || first.Queue != null || second.Queue != null) &&
+            (first.Queue == null || second.Queue == null || first.Queue.Token != second.Queue.Token ||
+             first.Queue.CurrentId != targetId || second.Queue.CurrentId != targetId)) return false;
+        if (!panel && songs.Count(s => s.Title == first.Title) != 1) return false;
+        bool Matches(Observation sample) => Resolve(songs, sample.Title, sample.Artist) is { } song &&
+            song.Id == targetId && sample.Meter.Duration == song.DurationMs / 1000d &&
+            sample.Meter.Position >= 0 && sample.Meter.Position < sample.Meter.Duration &&
             (!panel || (delivery.ActiveRow is { } row && row.StartsWith("pause ", StringComparison.Ordinal) &&
                 song.MatchesRow(row[6..])));
 
-        return first.Player != null && first.Player == second.Player &&
-            !string.IsNullOrEmpty(first.SeekToken) && first.SeekToken == second.SeekToken &&
-            Matches(first) && Matches(second) && second.Position - first.Position >= 0.5;
+        if (!second.Moving || first.Meter.Token != second.Meter.Token) return false;
+        double advance = second.Meter.Position - first.Meter.Position;
+        // 第一帧可能仍在重绘。仅接受同一播放栏的连续、合理推进，拒绝旧画面的大幅跳变。
+        long gap = second.Meter.ReadAt - first.Meter.ReadAt;
+        if (!first.Moving && (gap is < 250 or > 3500 || advance > 1 + gap / 500d)) return false;
+        return advance >= 0.5 && Matches(first) && Matches(second);
     }
 
     internal static Song? Resolve(IEnumerable<Song> songs, string title, string artist)

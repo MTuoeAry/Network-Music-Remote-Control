@@ -88,6 +88,22 @@ public sealed partial class SmtcPlayerAdapter
         }
     }
 
+    // 点歌期间只核对当前会话、队列和播放栏。封面解码、音量和其他能力由正常状态推送处理。
+    private async Task<(QueueDescriptor? Queue, NetEaseQueue.Observation? Reading)> ObserveQueueAsync(
+        Session session, long revision, string targetId, CancellationToken token)
+    {
+        var media = await session.TryGetMediaPropertiesAsync().AsTask(token).ConfigureAwait(false);
+        var info = session.GetPlaybackInfo();
+        if (media == null || info.PlaybackStatus is not (Status.Playing or Status.Paused)) return default;
+        var queue = _queue.Read(revision, media.Title, media.Artist)?.Descriptor;
+        if (queue?.CurrentId != targetId || info.PlaybackStatus != Status.Playing || !UseNetEaseModes(session, info))
+            return (queue, null);
+        var source = new NetEaseProgress.Source(revision, media.Title, media.Artist, true);
+        var observed = _modes.Snapshot(revision, source);
+        if (!observed.CanSeek || observed.QueueCandidate is not { } meter) return (queue, null);
+        return (queue, new NetEaseQueue.Observation(media.Title, media.Artist, queue, meter, observed.Progress == meter));
+    }
+
     private async Task<bool> PlayQueueAsync(string queueToken, string itemId, bool insert, CancellationToken token)
     {
         var context = await ReadQueueAsync(queueToken, token);
@@ -109,11 +125,11 @@ public sealed partial class SmtcPlayerAdapter
         var expected = insert ? NetEaseDirect.InsertAfter(view, target) : view.Songs;
         string confirmedToken = queueToken;
         long fastUntil = Environment.TickCount64 + 4200;
-        PlaybackSnapshot? first = null;
+        NetEaseQueue.Observation? first = null;
         while (SameSession(session, revision, token))
         {
-            var sample = await GetSnapshotAsync(token).WaitAsync(token);
-            if (sample?.Queue is { } queue)
+            var (descriptor, sample) = await ObserveQueueAsync(session, revision, target.Id, token);
+            if (descriptor is { } queue)
             {
                 if (queue.CurrentId != view.Current.Id && queue.CurrentId != target.Id) return false;
                 if (queue.Token != confirmedToken)
@@ -126,10 +142,10 @@ public sealed partial class SmtcPlayerAdapter
                 }
             }
             if (!insert && !_queue.IsCurrent(revision, queueToken)) return false;
-            if (sample?.Queue?.Token != confirmedToken || sample.Queue.CurrentId != target.Id ||
-                sample.Status != "playing" || sample.SeekToken == null || sample.Position == null)
+            if (sample == null || descriptor?.Token != confirmedToken)
                 first = null;
-            else if (first == null || first.SeekToken != sample.SeekToken)
+            else if (first == null || first.Meter.Token != sample.Meter.Token ||
+                sample.Meter.Position < first.Meter.Position || sample.Meter.ReadAt - first.Meter.ReadAt > 3500)
                 first = sample;
             else if (NetEaseQueue.Confirmed(view.Songs, target.Id, first, sample, delivery))
             {
@@ -138,6 +154,8 @@ public sealed partial class SmtcPlayerAdapter
                     SameQueue(session, revision, confirmedToken, token) &&
                     NetEaseQueue.Same(confirmedToken == queueToken ? view.Songs : expected, final.View.Songs);
             }
+            else if (sample.Moving && !first.Moving && sample.Meter.Position > first.Meter.Position)
+                first = sample;
             await Task.Delay(Environment.TickCount64 < fastUntil ? 75 : 350, token);
         }
         return false;

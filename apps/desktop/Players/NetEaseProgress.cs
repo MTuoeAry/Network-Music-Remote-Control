@@ -9,7 +9,9 @@ namespace Nmrc.Desktop.Players;
 internal sealed class NetEaseProgress
 {
     internal readonly record struct Source(long Generation, string Title, string Artist, bool Playing);
-    internal readonly record struct Sample(double Position, double Duration, string Token);
+    internal readonly record struct Sample(double Position, double Duration, string Token, long ReadAt = 0);
+    // 仅供同一次点歌的两次读数比较。首次读数不能单独作为播放中或可跳转的证据。
+    internal Sample? Candidate { get; private set; }
     private string _token = "";
 
     private readonly string _path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -64,10 +66,11 @@ internal sealed class NetEaseProgress
     }
 
     internal Sample? Read(Source source, nint window, IUIAutomationTreeWalker control,
-        IUIAutomationTreeWalker raw, IUIAutomationElement play)
+        IUIAutomationTreeWalker raw, IUIAutomationElement play, bool observeStart = false)
     {
         try
         {
+            Candidate = null;
             var line = FindLine(source, control, raw, play);
             if (line == null) return null;
             // 3.1.45 的前两层为命中区域和底轨，第三层为已播长度。后续小标记不代表进度。
@@ -81,10 +84,23 @@ internal sealed class NetEaseProgress
             if (fill == null) return null;
             var background = rail.CurrentBoundingRectangle;
             var played = fill.CurrentBoundingRectangle;
+            // 网易云 3.1.46 在起点返回空的 UIA 矩形。只接受同一控件由 MSAA 实测的
+            // 零宽、与底轨严格对齐的矩形。缺失或隐藏的控件不能推断为零秒。
+            if (observeStart && played.left == 0 && played.top == 0 && played.right == 0 && played.bottom == 0)
+            {
+                var legacy = fill.GetCurrentPattern(10018) as IUIAutomationLegacyIAccessiblePattern;
+                if (legacy?.GetIAccessible() is not { } accessible) return null;
+                accessible.accLocation(out int x, out int y, out int w, out int h, legacy.CurrentChildId);
+                if (w != 0 || h <= 0) return null;
+                played.left = played.right = x;
+                played.top = y;
+                played.bottom = y + h;
+            }
             if (width < 200 || bounds.bottom <= bounds.top || background.left != bounds.left ||
                 background.right != bounds.right || background.top != bounds.top || played.left != bounds.left ||
                 played.top != bounds.top || played.bottom != bounds.bottom || played.right > bounds.right ||
-                played.right <= bounds.left || ReadDuration(source) is not double duration) return null;
+                played.right < bounds.left || (!observeStart && played.right == bounds.left) ||
+                ReadDuration(source) is not double duration) return null;
 
             return Observe(source, window, duration, played.right - bounds.left, width, Environment.TickCount64);
         }
@@ -116,9 +132,10 @@ internal sealed class NetEaseProgress
         _previousAt = now;
         _previous = (source, window, duration, filled, width);
         // 新歌、新播放器或不同长度均使在途拖动失效。暂停与换封面不换标识。
-        if (old is not { } prior || prior.Window != window || prior.Duration != duration ||
+        if (old is not { } prior || prior.Window != window || prior.Duration != duration || prior.Width != width || gap > 3500 ||
             (prior.Source with { Playing = source.Playing }) != source)
             _token = Guid.NewGuid().ToString("N");
+        Candidate = new Sample(Math.Round(duration * filled / width, 2), duration, _token, now);
         if (gap > 3500 || old is not { } last || last.Source != source || last.Window != window ||
             last.Duration != duration || last.Width != width)
         {
@@ -131,6 +148,6 @@ internal sealed class NetEaseProgress
             _moving = true;
         }
         if (source.Playing && (!_moving || now - _lastMovement >= 3000)) return null;
-        return new Sample(Math.Round(duration * filled / width, 2), duration, _token);
+        return filled == 0 ? null : Candidate;
     }
 }
