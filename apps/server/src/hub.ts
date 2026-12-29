@@ -614,7 +614,7 @@ export class Hub {
     this.send(conn, { type: 'command.dispatched', commandId: command.commandId });
 
     // 点歌需要等待播放器切换和真实播放确认。
-    const ttl = command.name === 'playQueueItem' ? 25_000 : 15_000;
+    const ttl = command.name === 'playQueueItem' || command.name === 'insertQueueItem' ? 25_000 : 15_000;
     const timer = setTimeout(() => this.commandTraces.delete(dedupeKey), ttl);
     timer.unref?.();
     this.commandTraces.set(dedupeKey, {

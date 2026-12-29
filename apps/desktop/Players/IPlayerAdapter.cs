@@ -83,13 +83,14 @@ public sealed record PlaybackSnapshot
     public long Seq { get; init; }
 }
 
-internal sealed record QueueDescriptor(string Token, string CurrentId, int CurrentIndex, bool CanPlay, int Total);
+internal sealed record QueueDescriptor(string Token, string CurrentId, int CurrentIndex, bool CanPlay, int Total, bool CanInsert = false);
 internal sealed record QueueItem(string Id, string Title, string Artist, string Album, double Duration);
 internal sealed record QueuePage(string Token, int Offset, int Total, QueueItem[] Items);
 
 internal interface IQueuePlayer
 {
     Task<QueuePage?> GetQueueAsync(string queueToken, int offset, CancellationToken token);
+    Task<bool> InsertQueueItemAsync(string queueToken, string itemId, CancellationToken token);
     Task<bool> PlayQueueItemAsync(string queueToken, string itemId, CancellationToken token);
 }
 

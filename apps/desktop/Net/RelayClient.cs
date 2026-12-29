@@ -366,7 +366,7 @@ public sealed class RelayClient : IAsyncDisposable
         {
             using var relay = JsonDocument.Parse(json);
             var command = relay.RootElement.GetProperty("command");
-            if (command.GetProperty("name").GetString() == "playQueueItem")
+            if (command.GetProperty("name").GetString() is "playQueueItem" or "insertQueueItem")
             {
                 if (_playQueueTask is { IsCompleted: false })
                     await ReportCommandResultAsync(command.GetProperty("commandId").GetString()!, false,

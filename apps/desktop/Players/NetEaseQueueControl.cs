@@ -16,16 +16,17 @@ internal static class NetEaseQueueControl
 {
     private static int _busy;
 
-    internal static bool CanPlay()
+    // 最小化时渲染器可与主窗分离。FindRenderer 已核对唯一主窗与唯一渲染器同进程。
+    internal static int? AvailablePid()
     {
         try
         {
             return NetEasePlayMode.FindRenderer() is { } renderer &&
                 NetEaseSeek.Locate(renderer.Pid) is { } window &&
-                NetEaseQueuePanel.Available(window);
+                NetEaseQueuePanel.Available(window) ? renderer.Pid : null;
         }
         catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception
-            or ArgumentException or UnauthorizedAccessException) { return false; }
+            or ArgumentException or UnauthorizedAccessException) { return null; }
     }
 
     internal static bool Play(Song[] songs, Song original, Song target, Func<bool> current, CancellationToken token) =>

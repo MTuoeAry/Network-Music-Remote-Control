@@ -514,6 +514,40 @@ describe('指令转发与安全边界', () => {
     assert.deepEqual(reply, { type: 'command.result', result });
   });
 
+  it('插播只对支持的队列转发一次，接受队列变更后的真实回执', async () => {
+    const { client: pc } = await connectDesktop(h);
+    const { client: phone } = await bindMobile(h, await requestPairing(h, pc));
+    const insert = (id: string, queueItemId = '1', queueToken = token) =>
+      validCommand(id, 'insertQueueItem', { queueToken, queueItemId });
+    pc.send({ type: 'desktop.state', state: playing });
+    await phone.wait(m => m.type === 'state.update');
+    phone.send(insert('legacy'));
+    await phone.wait(m => m.type === 'command.result' && m.result.commandId === 'legacy' && !m.result.ok);
+    const enabled = { ...queue, canInsert: true };
+    pc.send({ type: 'desktop.state', state: { ...playing, seq: 2, queue: enabled } });
+    const update = await phone.wait(m => m.type === 'state.update' && m.state.seq === 2);
+    assert.equal(update.type, 'state.update');
+    assert.deepEqual(update.state.queue, enabled);
+    for (const request of [insert('same', queue.currentId), insert('old', '1', 'b'.repeat(32))]) {
+      phone.send(request);
+      await phone.wait(m => m.type === 'command.result' && m.result.commandId === request.command.commandId && !m.result.ok);
+    }
+    const request = insert('insert');
+    phone.send(request);
+    const relay = await pc.wait(m => m.type === 'command.relay');
+    assert.equal(relay.type, 'command.relay');
+    assert.deepEqual(relay.command, request.command);
+    phone.send(request);
+    await phone.wait(m => m.type === 'error' && m.code === 'INVALID_COMMAND');
+    pc.send({ type: 'desktop.state', state: { ...playing, seq: 3,
+      queue: { ...enabled, currentId: '1', token: 'b'.repeat(32) } } });
+    const result = { commandId: 'insert', ok: true, executedAt: Date.now() };
+    pc.send({ type: 'desktop.command.result', result });
+    const reply = await phone.wait(m => m.type === 'command.result' && m.result.commandId === 'insert');
+    assert.deepEqual(reply, { type: 'command.result', result });
+    assert.equal(pc.messages.filter(m => m.type === 'command.relay').length, 1);
+  });
+
   it('透传可跳转曲目标识和目标秒数，拒绝缺失标识的跳转', async () => {
     const { client: desktop } = await connectDesktop(h);
     const mobile = await bindMobile(h, await requestPairing(h, desktop));

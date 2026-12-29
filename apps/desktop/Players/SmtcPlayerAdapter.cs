@@ -705,6 +705,7 @@ public sealed partial class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
             snapshot.Queue?.Token ?? string.Empty,
             snapshot.Queue?.CurrentId ?? string.Empty,
             snapshot.Queue?.CanPlay.ToString() ?? string.Empty,
+            snapshot.Queue?.CanInsert.ToString() ?? string.Empty,
             snapshot.SeekToken ?? string.Empty,
             snapshot.Duration?.ToString("F2") ?? string.Empty,
             snapshot.Position?.ToString("F1") ?? string.Empty);

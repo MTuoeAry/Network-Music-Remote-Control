@@ -23,12 +23,15 @@ public sealed partial class SmtcPlayerAdapter
         catch (Exception ex) when (ex is not OutOfMemoryException) { return false; }
     }
 
-    private bool SameQueue(Session session, long revision, string queueToken, CancellationToken token)
+    private bool SameQueue(Session session, long revision, string queueToken, CancellationToken token) =>
+        SameSession(session, revision, token) && _queue.IsCurrent(revision, queueToken);
+
+    private bool SameSession(Session session, long revision, CancellationToken token)
     {
         if (token.IsCancellationRequested || _disposed || _pollCts?.IsCancellationRequested != false) return false;
         AttachCurrentSession();
         return ReferenceEquals(session, _session) && revision == Interlocked.Read(ref _selectionRevision) &&
-            IsQueueSource(session) && _queue.IsCurrent(revision, queueToken);
+            IsQueueSource(session);
     }
 
     private sealed record QueueContext(Session Session, long Revision, Status Status, NetEaseQueueSession.View View);
@@ -58,7 +61,13 @@ public sealed partial class SmtcPlayerAdapter
         catch (Exception ex) when (ex is not OutOfMemoryException) { return null; }
     }
 
-    async Task<bool> IQueuePlayer.PlayQueueItemAsync(string queueToken, string itemId, CancellationToken token)
+    Task<bool> IQueuePlayer.PlayQueueItemAsync(string queueToken, string itemId, CancellationToken token) =>
+        RunQueueCommandAsync(queueToken, itemId, false, token);
+
+    Task<bool> IQueuePlayer.InsertQueueItemAsync(string queueToken, string itemId, CancellationToken token) =>
+        RunQueueCommandAsync(queueToken, itemId, true, token);
+
+    private async Task<bool> RunQueueCommandAsync(string queueToken, string itemId, bool insert, CancellationToken token)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromSeconds(22));
@@ -69,7 +78,7 @@ public sealed partial class SmtcPlayerAdapter
         }
         try
         {
-            return await Task.Run(() => PlayQueueAsync(queueToken, itemId, deadline.Token), deadline.Token)
+            return await Task.Run(() => PlayQueueAsync(queueToken, itemId, insert, deadline.Token), deadline.Token)
                 .ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException) { return false; }
@@ -79,7 +88,7 @@ public sealed partial class SmtcPlayerAdapter
         }
     }
 
-    private async Task<bool> PlayQueueAsync(string queueToken, string itemId, CancellationToken token)
+    private async Task<bool> PlayQueueAsync(string queueToken, string itemId, bool insert, CancellationToken token)
     {
         var context = await ReadQueueAsync(queueToken, token);
         if (context == null || context.View.Target(queueToken, itemId) is not { } target) return false;
@@ -94,26 +103,40 @@ public sealed partial class SmtcPlayerAdapter
             return media != null && NetEaseQueue.Resolve(view.Songs, media.Title, media.Artist) == view.Current &&
                 session.GetPlaybackInfo().PlaybackStatus == status && SameQueue(session, revision, queueToken, dispatch.Token);
         }
-        var row = await _modes.PlayQueueAsync(view, target, Current, dispatch.Token);
-        if (row == null) return false;
+        var delivery = await _modes.PlayQueueAsync(view, target, insert, session, Current, dispatch.Token);
+        if (delivery == null) return false;
 
+        var expected = insert ? NetEaseDirect.InsertAfter(view, target) : view.Songs;
+        string confirmedToken = queueToken;
         long fastUntil = Environment.TickCount64 + 4200;
         PlaybackSnapshot? first = null;
-        while (SameQueue(session, revision, queueToken, token))
+        while (SameSession(session, revision, token))
         {
             var sample = await GetSnapshotAsync(token).WaitAsync(token);
-            if (sample?.Queue is { } queue && (queue.Token != queueToken ||
-                (queue.CurrentId != view.Current.Id && queue.CurrentId != target.Id))) return false;
-            if (sample?.Queue?.Token != queueToken || sample.Queue.CurrentId != target.Id ||
+            if (sample?.Queue is { } queue)
+            {
+                if (queue.CurrentId != view.Current.Id && queue.CurrentId != target.Id) return false;
+                if (queue.Token != confirmedToken)
+                {
+                    // 插播只允许一次版本迁移，且必须精确匹配“把目标移到原曲之后”。
+                    if (!insert || confirmedToken != queueToken || !_queue.Matches(revision, queue.Token, expected))
+                        return false;
+                    confirmedToken = queue.Token;
+                    first = null;
+                }
+            }
+            if (!insert && !_queue.IsCurrent(revision, queueToken)) return false;
+            if (sample?.Queue?.Token != confirmedToken || sample.Queue.CurrentId != target.Id ||
                 sample.Status != "playing" || sample.SeekToken == null || sample.Position == null)
                 first = null;
             else if (first == null || first.SeekToken != sample.SeekToken)
                 first = sample;
-            else if (NetEaseQueue.Confirmed(view.Songs, target.Id, first, sample, row))
+            else if (NetEaseQueue.Confirmed(view.Songs, target.Id, first, sample, delivery))
             {
-                var final = await ReadQueueAsync(queueToken, token);
+                var final = await ReadQueueAsync(confirmedToken, token);
                 return final != null && final.Status == Status.Playing && final.View.Current.Id == target.Id &&
-                    SameQueue(session, revision, queueToken, token);
+                    SameQueue(session, revision, confirmedToken, token) &&
+                    NetEaseQueue.Same(confirmedToken == queueToken ? view.Songs : expected, final.View.Songs);
             }
             await Task.Delay(Environment.TickCount64 < fastUntil ? 75 : 350, token);
         }

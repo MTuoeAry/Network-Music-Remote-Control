@@ -43,6 +43,9 @@ export interface PendingCommand {
   seekConfirmed?: boolean;
   queueToken?: string;
   queueTotal?: number;
+  /** 插播可把目标移到原曲后面。仅接受一次对应的队列换版。 */
+  queueOriginId?: string;
+  queueNextToken?: string;
   queueItemId?: string;
   queueConfirmed?: boolean;
   baselineTrack?: PlaybackState['track'];
@@ -56,6 +59,10 @@ export interface PendingCommand {
 const COMMAND_CONFIRM_TIMEOUT_MS = 1500;
 const QUEUE_LOAD_TIMEOUT_MS = 8_000;
 const QUEUE_PLAY_TIMEOUT_MS = 25_000;
+
+function isQueuePlayback(name?: CommandName): boolean {
+  return name === 'playQueueItem' || name === 'insertQueueItem';
+}
 
 /** 重连退避上限。 */
 const MAX_RECONNECT_DELAY_MS = 10_000;
@@ -158,11 +165,22 @@ export class RemoteClient {
     // 切歌时媒体会话可能暂时没有队列摘要。此时停止分页，但仍等原指令的回执和真实播放状态。
     // 对比发出指令时的版本，即使中间缺了一帧也能识别真正换了队列或播放器。
     const next = patch.playback;
-    const invalidated = pending?.name === 'playQueueItem' && (
-      (next?.player != null && next.player.id !== 'cloudmusic') ||
-      (next?.queue != null && (next.queue.token !== pending.queueToken || next.queue.total !== pending.queueTotal))
-    );
-    if (invalidated || (disconnected && (pending?.name === 'seek' || pending?.name === 'playQueueItem'))) {
+    let invalidated = false;
+    if (pending && isQueuePlayback(pending.name) && next) {
+      const list = next.queue;
+      invalidated = next.player != null && next.player.id !== 'cloudmusic';
+      if (list && !invalidated) {
+        if (list.total !== pending.queueTotal) invalidated = true;
+        else if (pending.name === 'playQueueItem') invalidated = list.token !== pending.queueToken;
+        else if (list.currentId !== pending.queueOriginId && list.currentId !== pending.queueItemId) invalidated = true;
+        else if (pending.queueNextToken) invalidated = list.token !== pending.queueNextToken;
+        else if (list.token !== pending.queueToken) {
+          // 桌面会另行核对完整顺序。插播时可能先收到新版队列，稍后才读到目标歌曲。
+          patch.pending = { ...pending, queueNextToken: list.token };
+        }
+      }
+    }
+    if (invalidated || (disconnected && (pending?.name === 'seek' || isQueuePlayback(pending?.name)))) {
       if (this.pendingTimer !== null) window.clearTimeout(this.pendingTimer);
       this.pendingTimer = null;
       patch.pending = null;
@@ -412,7 +430,7 @@ export class RemoteClient {
       case 'state.update': {
         const pending = this.state.pending;
         this.update({ playback: msg.state, link: 'online' });
-        if (pending?.name === 'playQueueItem' && !this.state.pending) {
+        if (isQueuePlayback(pending?.name) && !this.state.pending) {
           this.setError('播放队列已变化，点歌结果未确认');
         }
         this.clearPendingIfConfirmed();
@@ -449,7 +467,7 @@ export class RemoteClient {
           this.setError(result.error ?? '操作失败');
           return;
         }
-        if (pending.name === 'seek' || pending.name === 'playQueueItem') {
+        if (pending.name === 'seek' || isQueuePlayback(pending.name)) {
           const confirmed = pending.name === 'seek' ? { seekConfirmed: true } : { queueConfirmed: true };
           this.update({ pending: { ...pending, ...confirmed } });
           this.clearPendingIfConfirmed();
@@ -488,7 +506,7 @@ export class RemoteClient {
           this.update({ queueLoading: false, queueError: msg.message });
           return;
         }
-        if (!this.queueRequest && this.state.pending?.name === 'playQueueItem') this.clearPending();
+        if (!this.queueRequest && isQueuePlayback(this.state.pending?.name)) this.clearPending();
         this.setError(msg.message);
         return;
     }
@@ -531,6 +549,10 @@ export class RemoteClient {
     this.sendCommand('playQueueItem', { queueToken, queueItemId });
   }
 
+  insertQueueItem(queueToken: string, queueItemId: string): void {
+    this.sendCommand('insertQueueItem', { queueToken, queueItemId });
+  }
+
   /**
    * 下发控制指令。
    * 界面进入等待态，不修改任何播放数据；收到真实状态后才更新。
@@ -548,11 +570,11 @@ export class RemoteClient {
       if (params?.queueToken && params.queueOffset !== undefined) this.getQueue(params.queueToken, params.queueOffset);
       return;
     }
-    if (this.state.pending?.name === 'playQueueItem') {
+    if (isQueuePlayback(this.state.pending?.name)) {
       this.setError('正在确认点歌，请稍候');
       return;
     }
-    if (name === 'playQueueItem') {
+    if (isQueuePlayback(name)) {
       const queue = this.state.playback?.queue;
       if (!this.state.deviceOnline || !queue || queue.token !== params?.queueToken ||
           typeof params.queueItemId !== 'string' || !/^[1-9][0-9]{0,18}$/.test(params.queueItemId)) {
@@ -562,6 +584,10 @@ export class RemoteClient {
       if (queue.currentId === params.queueItemId) return;
       if (!queue.canPlay) {
         this.setError('当前队列仅可查看，暂时无法点歌');
+        return;
+      }
+      if (name === 'insertQueueItem' && queue.canInsert !== true) {
+        this.setError('当前电脑暂不支持插播');
         return;
       }
       if (this.state.pending) {
@@ -590,7 +616,7 @@ export class RemoteClient {
       name,
       issuedAt: Date.now() + (this.cloud ? this.cloudClockOffset : 0),
     };
-    if (name === 'playQueueItem') {
+    if (isQueuePlayback(name)) {
       command.queueToken = params!.queueToken;
       command.queueItemId = params!.queueItemId;
     }
@@ -618,9 +644,10 @@ export class RemoteClient {
         startedAt: Date.now(),
         baselineSeq: this.state.playback?.seq,
         ...(name === 'seek' ? { position: command.position, seekToken: command.seekToken } : {}),
-        ...(name === 'playQueueItem' ? {
+        ...(isQueuePlayback(name) ? {
           queueToken: command.queueToken,
           queueTotal: this.state.playback?.queue?.total,
+          ...(name === 'insertQueueItem' ? { queueOriginId: this.state.playback?.queue?.currentId } : {}),
           queueItemId: command.queueItemId,
         } : {}),
         baselineTrack: this.state.playback?.track,
@@ -634,12 +661,12 @@ export class RemoteClient {
     });
 
     // 超时未确认则恢复按钮，提示未确认
-    const timeout = name === 'playQueueItem' ? QUEUE_PLAY_TIMEOUT_MS :
+    const timeout = isQueuePlayback(name) ? QUEUE_PLAY_TIMEOUT_MS :
       this.cloud || name === 'seek' || name === 'setRepeatMode' || name === 'setShuffle' ? 5000 : COMMAND_CONFIRM_TIMEOUT_MS;
     this.pendingTimer = window.setTimeout(() => {
       if (this.state.pending?.commandId === command.commandId) {
         this.clearPending();
-        this.setError(name === 'playQueueItem' ? '电脑尚未确认点歌，请查看当前播放状态' :
+        this.setError(isQueuePlayback(name) ? '电脑尚未确认点歌，请查看当前播放状态' :
           this.cloud ? '执行结果尚未确认，请查看当前状态' : '操作未确认，请重试');
       }
     }, timeout);
@@ -652,9 +679,11 @@ export class RemoteClient {
     // A background snapshot is not confirmation that this timer command was accepted.
     if (['setSleepTimer', 'extendSleepTimer', 'cancelSleepTimer'].includes(pending.name)) return;
     if (pending.baselineSeq !== undefined && playback && playback.seq <= pending.baselineSeq) return;
-    // 点歌需要同一队列内目标 ID 的播放读回和成功回执，两者顺序不限。
-    if (pending.name === 'playQueueItem' && (!pending.queueConfirmed || playback?.status !== 'playing' ||
-        !playback.queue || playback.queue.token !== pending.queueToken || playback.queue.currentId !== pending.queueItemId)) return;
+    // 只有插播可能换版。点歌与插播都需要真实目标播放快照和本次成功回执，两者顺序不限。
+    if (isQueuePlayback(pending.name) && (!pending.queueConfirmed || playback?.status !== 'playing' ||
+        playback.player?.id !== 'cloudmusic' || !playback.queue ||
+        playback.queue.token !== (pending.queueNextToken ?? pending.queueToken) ||
+        playback.queue.currentId !== pending.queueItemId)) return;
     if (pending.name === 'seek') {
       // 结果和状态可能乱序到达。只有同一首歌的桌面读回和执行成功均到达才确认。
       if (playback?.seekToken && playback.seekToken !== pending.seekToken) {

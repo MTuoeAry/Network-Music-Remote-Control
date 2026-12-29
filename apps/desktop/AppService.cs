@@ -298,7 +298,7 @@ public sealed class AppService : IAsyncDisposable
             queue = snapshot.Queue is { } list ? new
             {
                 token = list.Token, currentId = list.CurrentId, currentIndex = list.CurrentIndex,
-                canPlay = list.CanPlay, total = list.Total,
+                canPlay = list.CanPlay, canInsert = list.CanInsert, total = list.Total,
             } : null,
             repeatMode = snapshot.RepeatMode,
             shuffleEnabled = snapshot.ShuffleEnabled,
@@ -562,7 +562,7 @@ public sealed class AppService : IAsyncDisposable
             ? minEl.GetInt32()
             : null;
 
-        if (name is "getQueue" or "playQueueItem")
+        if (name is "getQueue" or "playQueueItem" or "insertQueueItem")
         {
             await HandleQueueAsync(commandEl, commandId, name);
             return;
@@ -753,7 +753,8 @@ public sealed class AppService : IAsyncDisposable
     {
         var relay = _relay;
         if (relay is null) return;
-        bool play = name == "playQueueItem";
+        bool insert = name == "insertQueueItem";
+        bool play = insert || name == "playQueueItem";
         string field = play ? "queueItemId" : "queueOffset";
         if (_player is not IQueuePlayer player || LatestSnapshot?.Queue is not { } list ||
             command.EnumerateObject().Any(p => p.Name is not ("name" or "commandId" or "issuedAt" or "queueToken") && p.Name != field) ||
@@ -789,11 +790,15 @@ public sealed class AppService : IAsyncDisposable
                     confirmed = true;
                 }
             }
+            else if (insert && !list.CanInsert)
+                error = "当前网易云版本暂不支持插播";
             else if (play && !list.CanPlay)
                 error = "网易云暂时无法点歌，请检查播放窗口或弹窗";
             else if (play && arg.ValueKind == JsonValueKind.String && arg.GetString() is { Length: > 0 and <= 19 } id &&
                 id[0] != '0' && id.All(char.IsAsciiDigit) && id != list.CurrentId)
-                confirmed = await player.PlayQueueItemAsync(list.Token, id, deadline.Token).WaitAsync(deadline.Token);
+                confirmed = await (insert
+                    ? player.InsertQueueItemAsync(list.Token, id, deadline.Token)
+                    : player.PlayQueueItemAsync(list.Token, id, deadline.Token)).WaitAsync(deadline.Token);
         }
         catch (OperationCanceledException) { }
         catch (Exception ex) { Log($"Queue: {name} failed ({ex.GetType().Name})"); }

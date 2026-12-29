@@ -423,6 +423,37 @@ test('queue validation blocks stale and read-only commands and rejects pages on 
   assert.equal(pc.messages.some(m => m.type === 'command.relay'), false);
 });
 
+test('insertQueueItem requires explicit support and a distinct target, never replays after reordering', async (t) => {
+  const h = await harness(t);
+  const pc = await h.socket(true);
+  const phone = await h.socket();
+  const insert = (queueItemId = '2') => queueRequest({ name: 'insertQueueItem', queueItemId });
+  for (const [i, patch] of [{}, { canInsert: false }, { canPlay: false, canInsert: true }].entries()) {
+    pc.send({ type: 'desktop.state', state: { ...queueState, seq: i + 1, queue: { ...queueState.queue, ...patch } } });
+    await phone.take('state.update');
+    phone.send(insert());
+    assert.equal((await phone.take('command.result')).result.ok, false);
+  }
+  const queue = { ...queueState.queue, canInsert: true };
+  pc.send({ type: 'desktop.state', state: { ...queueState, seq: 4, queue } });
+  assert.deepEqual((await phone.take('state.update')).state.queue, queue);
+  phone.send(insert(queue.currentId));
+  assert.equal((await phone.take('command.result')).result.ok, false);
+  const request = insert();
+  phone.send(request);
+  const relay = await pc.take('command.relay');
+  assert.deepEqual(relay.command, request.command);
+  assert.equal(relay.deadline - relay.serverTime, 5000);
+  pc.send({ type: 'desktop.state', state: { ...queueState, seq: 5,
+    queue: { ...queue, currentId: '2', token: 'b'.repeat(32) } } });
+  const result = { commandId: request.command.commandId, ok: true, executedAt: Date.now() };
+  pc.send({ type: 'desktop.command.result', result });
+  assert.deepEqual((await phone.take('command.result')).result, result);
+  phone.send(request);
+  assert.deepEqual((await phone.take('command.result')).result, result);
+  assert.equal(pc.messages.some(m => m.type === 'command.relay'), false);
+});
+
 test('seek targets and track tokens survive the relay and are part of the command receipt', async (t) => {
   const h = await harness(t);
   const pc = await h.socket(true),

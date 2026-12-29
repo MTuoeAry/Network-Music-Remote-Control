@@ -100,7 +100,8 @@ internal sealed class NetEasePlayMode
     }
 
     // 定位和点击阶段与 UIA 进度采样互斥。等待高亮时可读进度，仍禁止跳转和模式写入。
-    internal async Task<string?> PlayQueueAsync(NetEaseQueueSession.View view, NetEaseQueue.Song target,
+    internal async Task<NetEaseDirect.Delivery?> PlayQueueAsync(NetEaseQueueSession.View view, NetEaseQueue.Song target,
+        bool insert, Windows.Media.Control.GlobalSystemMediaTransportControlsSession session,
         Func<bool> current, CancellationToken token)
     {
         Task refresh;
@@ -113,9 +114,9 @@ internal sealed class NetEasePlayMode
         try
         {
             await refresh.WaitAsync(token).ConfigureAwait(false);
-            void AfterClick()
+            void AfterDispatch()
             {
-                // 已完成投递，此后 UIA 仅读取高亮并关闭列表。并行预热真实进度读数。
+                // 直达和面板路径都必须丢弃旧歌进度，重新采集播放器实际读数。
                 lock (_gate)
                 {
                     _sample = null;
@@ -125,9 +126,21 @@ internal sealed class NetEasePlayMode
                     _queueReadUntil = Environment.TickCount64 + 5500;
                 }
             }
-            return await Task.Run(() =>
-                NetEaseQueueControl.Play(view.Songs, view.Current, target, current, token, out var row, AfterClick)
-                    ? row : null, token).ConfigureAwait(false);
+            Mode? mode = null;
+            if (!insert && Math.Abs(target.Order - view.Current.Order) == 1)
+                mode = await Task.Run(() => Read()?.Value, token).ConfigureAwait(false);
+            var controls = session.GetPlaybackInfo().Controls;
+            var route = NetEaseDirect.Plan(view, target, insert, mode, controls.IsNextEnabled, controls.IsPreviousEnabled);
+            if (route == null) return null;
+            // 在派发前选定唯一通道。送出后即使拒绝、超时或无法确认，也绝不再补一次点击。
+            if (route == NetEaseDirect.Route.Panel)
+                return await Task.Run(() =>
+                    NetEaseQueueControl.Play(view.Songs, view.Current, target, current, token, out var row, AfterDispatch)
+                        ? new NetEaseDirect.Delivery(NetEaseDirect.Route.Panel, row) : null, token).ConfigureAwait(false);
+            if (!await NetEaseDirect.SendAsync(route.Value, session, view.Songs, target, current, token)
+                .ConfigureAwait(false)) return null;
+            AfterDispatch();
+            return new NetEaseDirect.Delivery(route.Value);
         }
         finally
         {

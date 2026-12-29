@@ -127,11 +127,12 @@ function isQueueOffset(value: unknown): value is number {
 
 function validateQueueState(raw: unknown): ValidationResult<QueueState> {
   if (!isRecord(raw)) return fail('queue 必须为对象');
-  const { token, currentId, currentIndex, canPlay, total } = raw;
+  const { token, currentId, currentIndex, canPlay, canInsert, total } = raw;
   if (!isVersionToken(token) || !isQueueId(currentId) || !isQueueTotal(total) ||
       !isSafeInt(currentIndex) || currentIndex < 0 || currentIndex >= total ||
-      typeof canPlay !== 'boolean') return fail('队列摘要非法');
-  return ok({ token, currentId, currentIndex, canPlay, total });
+      typeof canPlay !== 'boolean' || (canInsert !== undefined && typeof canInsert !== 'boolean'))
+    return fail('队列摘要非法');
+  return ok({ token, currentId, currentIndex, canPlay, total, ...(canInsert !== undefined ? { canInsert } : {}) });
 }
 
 function queueText(value: unknown): value is string {
@@ -162,13 +163,17 @@ function validateQueuePage(raw: unknown): ValidationResult<QueuePage> {
 export function queueRequestError(
   command: Command, queue: QueueState | null | undefined, now: number,
 ): CommandResult | undefined {
-  if (command.name !== 'getQueue' && command.name !== 'playQueueItem') return;
+  if (command.name !== 'getQueue' && command.name !== 'playQueueItem' && command.name !== 'insertQueueItem') return;
   let error: string;
   if (!queue || command.queueToken !== queue.token ||
       (command.name === 'getQueue' && (command.queueOffset ?? Infinity) >= queue.total))
     error = '播放队列已变化，请刷新后重试';
-  else if (command.name === 'playQueueItem' && !queue.canPlay)
+  else if (command.name !== 'getQueue' && !queue.canPlay)
     error = '当前播放队列仅可查看';
+  else if (command.name === 'insertQueueItem' && queue.canInsert !== true)
+    error = '当前播放器不支持插播';
+  else if (command.name === 'insertQueueItem' && command.queueItemId === queue.currentId)
+    error = '不能插播当前曲目';
   else return;
   return { commandId: command.commandId, ok: false, error, executedAt: now };
 }
@@ -196,7 +201,7 @@ export function validateCommand(raw: unknown): ValidationResult<Command> {
   }
 
   const { queueToken, queueOffset, queueItemId } = raw;
-  if (name === 'getQueue' || name === 'playQueueItem') {
+  if (name === 'getQueue' || name === 'playQueueItem' || name === 'insertQueueItem') {
     if (!isVersionToken(queueToken)) return fail('queueToken 非法');
     if (Object.keys(raw).some(key => !['name', 'commandId', 'issuedAt', 'queueToken',
         name === 'getQueue' ? 'queueOffset' : 'queueItemId'].includes(key)))

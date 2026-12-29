@@ -1,15 +1,17 @@
 using System.Text.Json;
 using Nmrc.Desktop.Players;
+using Mode = Nmrc.Desktop.Players.NetEasePlayMode.Mode;
+using Route = Nmrc.Desktop.Players.NetEaseDirect.Route;
 
 internal static class QueueChecks
 {
+    private static void Check(bool condition)
+    {
+        if (!condition) throw new Exception("Unexpected queue validation result");
+    }
+
     public static void Run()
     {
-        static void Check(bool condition)
-        {
-            if (!condition) throw new Exception("Unexpected queue validation result");
-        }
-
         Check(NetEaseQueuePanel.AcceptFocus(10, 1, 10, 1, true, true, false));
         Check(NetEaseQueuePanel.AcceptFocus(20, 2, 10, 1, true, true, false));
         Check(!NetEaseQueuePanel.AcceptFocus(11, 1, 10, 1, true, true, false));
@@ -76,6 +78,89 @@ internal static class QueueChecks
             b with { Track = new() { Title = "A Remix", Artist = "B" } } })
             Check(!NetEaseQueue.Confirmed(q, "42", a, changed, row));
         Console.WriteLine("PASS: playback requires matching session, queue ID, active row and two advancing samples");
+        CheckDirect(q, a, b);
+        CheckCommand();
+    }
+
+    private static void CheckDirect(NetEaseQueue.Song[] q, PlaybackSnapshot a, PlaybackSnapshot b)
+    {
+        NetEaseQueue.Song[] songs = [.. q, q[0] with { Id = "52", Order = 2, Title = "C" },
+            q[0] with { Id = "53", Order = 3, Title = "D" }];
+        var source = songs;
+        var queue = new NetEaseQueueSession(() => source, () => DateTime.UnixEpoch, () => (true, true));
+        var view = queue.Read(1, "A", "B")!;
+        var descriptor = view.Descriptor;
+        Check(descriptor.CanInsert && queue.Matches(1, descriptor.Token, songs));
+        foreach (var mode in new[] { Mode.Order, Mode.List })
+        {
+            Check(NetEaseDirect.Plan(view, songs[2], false, mode, true, false) == Route.Next);
+            Check(NetEaseDirect.Plan(view, songs[0], false, mode, false, true) == Route.Previous);
+            Check(NetEaseDirect.Plan(view, songs[2], false, mode, false, true) == Route.Panel);
+            Check(NetEaseDirect.Plan(view, songs[0], false, mode, true, false) == Route.Panel);
+            Check(NetEaseDirect.Plan(view, songs[3], false, mode, true, true) == Route.Panel);
+        }
+        foreach (var mode in new Mode?[] { Mode.Single, Mode.Shuffle, null })
+            Check(NetEaseDirect.Plan(view, songs[2], false, mode, true, true) == Route.Panel);
+        Check(NetEaseDirect.Plan(view, songs[3], true, null, false, false) == Route.Insert);
+        Check(NetEaseDirect.Plan(view, songs[1], true, null, false, false) == null);
+        Check(NetEaseDirect.Plan(view, songs[2] with { Id = "999" }, false, Mode.List, true, true) == null);
+        var plain = view with { Descriptor = descriptor with { CanInsert = false } };
+        Check(NetEaseDirect.Plan(plain, songs[2], true, Mode.List, true, true) == null);
+        var duplicate = view with { Songs = [.. q, songs[2], songs[3] with { Title = "C", Artists = ["Z"] }] };
+        Check(NetEaseDirect.Plan(duplicate, songs[2], false, Mode.Order, true, true) == Route.Panel);
+        Check(NetEaseDirect.Plan(duplicate, songs[2], true, Mode.Order, true, true) == null);
+        Console.WriteLine("PASS: only unambiguous, supported adjacent skips bypass the panel without explicit insertion");
+
+        Check(NetEaseQueue.Same(NetEaseDirect.InsertAfter(view, songs[2]), songs));
+        Check(NetEaseQueue.Same(NetEaseDirect.InsertAfter(view, songs[0]),
+            [songs[1] with { Order = 0 }, songs[0] with { Order = 1 }, songs[2], songs[3]]));
+        var expected = NetEaseDirect.InsertAfter(view, songs[3]);
+        source = [.. q, songs[3] with { Order = 2 }, songs[2] with { Order = 3 }];
+        var token = queue.Read(1, "D", "B", force: true)!.Descriptor.Token;
+        Check(token != descriptor.Token && queue.Matches(1, token, expected) && !queue.Matches(1, token, songs));
+        Check(!queue.Matches(1, descriptor.Token, expected) && !queue.Matches(2, token, expected));
+        Check(!queue.Matches(1, token, [source[1] with { Order = 0 }, source[0] with { Order = 1 }, .. source[2..]]));
+        Console.WriteLine("PASS: insert moves only the target and requires the exact order, session and queue version");
+
+        a = a with { Queue = descriptor };
+        b = b with { Queue = descriptor };
+        Check(!NetEaseQueue.Confirmed(songs, "42", a, b, new NetEaseDirect.Delivery(Route.Panel)));
+        foreach (var route in new[] { Route.Next, Route.Previous, Route.Insert })
+        {
+            var delivery = new NetEaseDirect.Delivery(route);
+            Check(NetEaseQueue.Confirmed(songs, "42", a, b, delivery));
+            Check(!NetEaseQueue.Confirmed(songs, "42", a with { Queue = null }, b, delivery));
+            foreach (var changed in new[] { a, b with { Queue = null }, b with { Position = 1.59 },
+                b with { Queue = descriptor with { CurrentId = "51", CurrentIndex = 0 } },
+                b with { Queue = descriptor with { Token = token } }, b with { SeekToken = "other" } })
+                Check(!NetEaseQueue.Confirmed(songs, "42", a, changed, delivery));
+        }
+        Console.WriteLine("PASS: direct playback requires matching queue evidence and two advancing samples");
+    }
+
+    private static void CheckCommand()
+    {
+        const string path = @"C:\Program Files\NetEase\cloudmusic.exe";
+        static string Command(string exe) => $"\"{exe}\" --webcmd=\"%1\"";
+        Check(NetEaseDirect.Registered(path, Command(path)));
+        Check(!NetEaseDirect.Registered(path, null) && !NetEaseDirect.Registered(path, Command(path) + " --extra"));
+        Check(!NetEaseDirect.Registered(path, Command(@"D:\cloudmusic.exe")));
+        foreach (var bad in new[] { "cloudmusic.exe", @"\\host\share\cloudmusic.exe", @"C:\other.exe" })
+            Check(!NetEaseDirect.Registered(bad, Command(bad)));
+
+        const string prefix = "--webcmd=orpheus://";
+        var argument = NetEaseDirect.Argument("42");
+        Check(argument.StartsWith(prefix, StringComparison.Ordinal));
+        using var doc = JsonDocument.Parse(Convert.FromBase64String(argument[prefix.Length..]));
+        var data = doc.RootElement;
+        Check(data.EnumerateObject().Count() == 3 && data.GetProperty("type").GetString() == "song" &&
+            data.GetProperty("id").GetString() == "42" && data.GetProperty("cmd").GetString() == "play");
+        foreach (var bad in new[] { "", "0", "-1", "042", "+42", " 42", "42\n", "42\" --extra", "9223372036854775808" })
+        {
+            try { NetEaseDirect.Argument(bad); throw new Exception("Invalid direct-play ID accepted"); }
+            catch (ArgumentException) { }
+        }
+        Console.WriteLine("PASS: direct command requires a matching executable, fixed payload and canonical song ID");
     }
 
     private static void CheckSession(NetEaseQueue.Song[] seed)
@@ -94,7 +179,7 @@ internal static class QueueChecks
             reads++;
             if (broken) throw new IOException("unreadable test queue");
             return source.Select(s => s with { Artists = s.Artists.ToArray() }).ToArray();
-        }, () => modified, () => background);
+        }, () => modified, () => (background, false));
 
         var view = queue.Read(1, "A Remix", "B")!;
         var token = view.Descriptor.Token;

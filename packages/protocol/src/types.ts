@@ -77,6 +77,8 @@ export interface QueueState {
   currentId: string;
   currentIndex: number;
   canPlay: boolean;
+  /** 允许显式插播，可能改变队列顺序或唤起播放器。旧客户端缺省禁用。 */
+  canInsert?: boolean;
   total: number;
 }
 
@@ -145,6 +147,7 @@ export type CommandName =
   | 'seek'
   | 'getQueue'
   | 'playQueueItem'
+  | 'insertQueueItem'
   | 'setVolume'
   | 'setPlayerVolume'
   | 'toggleMute'
@@ -162,7 +165,7 @@ export interface Command {
   /** seek 的目标秒数（0–86400 的整数）和拖动开始时的曲目标识。 */
   position?: number;
   seekToken?: string;
-  /** getQueue 与 playQueueItem 都绑定队列版本，分别只接受偏移量、曲目 ID。 */
+  /** 队列指令均绑定队列版本，getQueue 只接受偏移量，点歌和插播只接受曲目 ID。 */
   queueToken?: string;
   queueOffset?: number;
   queueItemId?: string;
@@ -545,6 +548,7 @@ export const COMMAND_NAMES: readonly CommandName[] = Object.freeze([
   'seek',
   'getQueue',
   'playQueueItem',
+  'insertQueueItem',
   'setVolume',
   'setPlayerVolume',
   'toggleMute',

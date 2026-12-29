@@ -76,6 +76,7 @@ function statusInfo(state: RemoteState): { text: string; key: string } {
 export interface RenderHandlers {
   onGetQueue: (token: string, offset: number) => void;
   onPlayQueueItem: (token: string, id: string) => void;
+  onInsertQueueItem: (token: string, id: string) => void;
   onCommand: (
     name: 'play' | 'pause' | 'playPause' | 'next' | 'previous' | 'toggleMute' | 'setSleepTimer' | 'extendSleepTimer' | 'cancelSleepTimer' | 'setRepeatMode' | 'setShuffle' | 'seek',
     params?: { minutes?: number; repeatMode?: RepeatMode; shuffleEnabled?: boolean; position?: number; seekToken?: string },

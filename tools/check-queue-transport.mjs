@@ -285,3 +285,106 @@ for (const [reason, interrupt] of [
     client.destroy();
   });
 }
+
+it('只有电脑显式开放插播时才发送，插播和普通点歌互斥且不会提前改动播放状态', () => {
+  const { client, sent, state, snapshot, reply } = fixture();
+  client.insertQueueItem(token, '3');
+  snapshot(2, 1, 'playing', { canInsert: false });
+  client.insertQueueItem(token, '3');
+  snapshot(3, 1, 'playing', { canPlay: false, canInsert: true });
+  client.insertQueueItem(token, '3');
+  snapshot(4, 1, 'playing', { canInsert: true });
+  client.insertQueueItem(otherToken, '3');
+  for (const id of ['0', '1', '01', '2a', '1'.repeat(20), 2]) client.insertQueueItem(token, id);
+  assert.equal(sent.length, 0);
+  client.insertQueueItem(token, '3');
+  assert.equal(state().playback.queue.currentId, '1');
+  assert.equal(state().pending.name, 'insertQueueItem');
+  client.playQueueItem(token, '4');
+  client.insertQueueItem(token, '4');
+  client.sendCommand('next');
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].name, 'insertQueueItem');
+  assert.equal(sent[0].queueToken, token);
+  assert.equal(sent[0].queueItemId, '3');
+  reply(sent[0], { ok: false, error: '插播未确认' });
+  assert.equal(state().pending, null);
+  assert.equal(state().error, '插播未确认');
+  client.playQueueItem(token, '2');
+  client.insertQueueItem(token, '3');
+  assert.equal(sent.length, 2);
+  assert.equal(state().pending.name, 'playQueueItem');
+  client.destroy();
+});
+
+it('插播成功回执先到，允许原曲过渡和短暂无摘要，仅新版队列的目标播放中可确认', () => {
+  const { client, sent, state, snapshot, reply } = fixture();
+  snapshot(2, 1, 'playing', { canInsert: true });
+  client.getQueue(token, 0);
+  reply(sent[0], { queue: page(0) });
+  client.insertQueueItem(token, '3');
+  reply(sent[1]);
+  assert.equal(state().pending.queueConfirmed, true);
+  snapshot(3, 1, 'playing', { token: otherToken });
+  assert.equal(state().pending.queueNextToken, otherToken);
+  assert.equal(state().queuePage, null);
+  client.getQueue(otherToken, 0);
+  const reordered = { ...page(0), token: otherToken };
+  [reordered.items[1], reordered.items[2]] = [reordered.items[2], reordered.items[1]];
+  reply(sent[2], { queue: reordered });
+  assert.deepEqual(state().queuePage, reordered);
+  snapshot(4, null, 'idle', null, 1, null);
+  snapshot(5, 3, 'playing', null);
+  snapshot(6, 3, 'paused', { token: otherToken, currentIndex: 1 });
+  assert.equal(state().pending.queueConfirmed, true);
+  snapshot(7, 3, 'playing', { token: otherToken, currentIndex: 1 });
+  assert.equal(state().pending, null);
+  assert.equal(state().error, null);
+  client.destroy();
+});
+
+for (const nextToken of [token, otherToken]) {
+  it('插播状态先到仍等待本次成功回执，队列' + (nextToken === token ? '未换版' : '已换版'), () => {
+    const { client, sent, state, snapshot, reply, fire } = fixture();
+    snapshot(2, 1, 'playing', { canInsert: true });
+    client.insertQueueItem(token, '2');
+    fire(25_000);
+    assert.equal(state().pending, null);
+    assert.match(state().error, /未确认/);
+    client.insertQueueItem(token, '2');
+    snapshot(3, 2, 'playing', { token: nextToken });
+    reply(sent[0]);
+    assert.equal(state().pending.commandId, sent[1].commandId);
+    reply(sent[1]);
+    assert.equal(state().pending, null);
+    assert.equal(state().error, null);
+    client.destroy();
+  });
+}
+
+for (const [reason, interrupt] of [
+  ['再次换版', f => f.snapshot(4, 3, 'playing', { token: '3'.repeat(32) })],
+  ['队列回退', f => f.snapshot(4, 3)],
+  ['总数变化', f => f.snapshot(4, 3, 'playing', { token: otherToken, total: total + 1 })],
+  ['其他歌曲', f => f.snapshot(4, 4, 'playing', { token: otherToken })],
+  ['切换播放器', f => f.snapshot(4, 3, 'playing', null, 1, 'other')],
+  ['桌面重连', f => f.snapshot(1, 1, 'playing', {}, 2)],
+  ['连接中断', f => f.socket.close()],
+  ['授权撤销', f => f.receive({ type: 'revoked', reason: '已撤销' })],
+]) {
+  it('插播期间' + reason + '使原指令失效，忽略迟到的回执', () => {
+    const f = fixture();
+    const { client, sent, state, snapshot, reply, timers } = f;
+    snapshot(2, 1, 'playing', { canInsert: true });
+    client.insertQueueItem(token, '3');
+    snapshot(3, 1, 'paused', { token: otherToken });
+    assert.equal(state().pending.queueItemId, '3');
+    interrupt(f);
+    const before = state();
+    assert.equal(before.pending, null);
+    assert.ok(![...timers.values()].includes(25_000));
+    reply(sent[0], { ok: false, error: '迟到的结果' });
+    assert.equal(state(), before);
+    client.destroy();
+  });
+}

@@ -130,6 +130,7 @@ function render(): void {
         onCommand: (name, params) => client.sendCommand(name, params),
         onGetQueue: (token, offset) => client.getQueue(token, offset),
         onPlayQueueItem: (token, id) => client.playQueueItem(token, id),
+        onInsertQueueItem: (token, id) => client.insertQueueItem(token, id),
         onVolume: (name, volume) => client.sendCommand(name, { volume }),
         onUnbind: () => client.unbind(),
         serverBase,

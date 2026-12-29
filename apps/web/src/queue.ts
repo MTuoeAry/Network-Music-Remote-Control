@@ -6,9 +6,11 @@ import { h } from './ui';
 interface QueueHandlers {
   onGetQueue: (token: string, offset: number) => void;
   onPlayQueueItem: (token: string, id: string) => void;
+  onInsertQueueItem: (token: string, id: string) => void;
 }
 
 const playlist = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 5h18M3 12h10M3 19h8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><path d="M16 11.5a.7.7 0 0 1 1.1-.6l5 3.6a.7.7 0 0 1 0 1.1l-5 3.6a.7.7 0 0 1-1.1-.6z" fill="currentColor"/></svg>';
+const insertIcon = '<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M3 5h17M3 11h9M3 17h6m8-5v9m-4.5-4.5h9" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>';
 const target = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/></svg>';
 const pageOf = (index: number) => index - index % QUEUE_PAGE_SIZE;
 const icon = (html: string) => h('span', { class: 'ui-icon', html });
@@ -18,17 +20,25 @@ export function createQueue(handlers: QueueHandlers, clock: (seconds: number) =>
   const opener = h('button', { type: 'button', class: 'queue-open', 'aria-label': '打开播放队列',
     'aria-haspopup': 'dialog', 'aria-controls': 'queue' }, icon(playlist), label);
   const count = h('span', { class: 'queue-count', role: 'status' });
+  const insertLabel = h('span', {}, '插播');
+  const insert = h('button', { type: 'button', class: 'queue-insert', hidden: '',
+    'aria-label': '插播一首（实验功能）', 'aria-expanded': 'false', 'aria-controls': 'queue-insert-help' },
+    h('span', {}, icon(insertIcon), insertLabel));
+  const insertHelp = h('div', { id: 'queue-insert-help', class: 'queue-insert-help', role: 'status', hidden: '' },
+    h('strong', {}, '选一首歌立即插播', h('small', {}, '实验功能')),
+    h('span', {}, '会唤起电脑上的网易云，把歌曲移到当前曲后，'),
+    h('span', {}, '可能重排随机顺序。'));
   const locate = h('button', { type: 'button', 'aria-label': '定位当前歌曲' }, icon(target));
   const close = h('button', { type: 'button', 'aria-label': '关闭播放队列' }, icon(ICON_CLOSE));
   const heading = h('header', { class: 'queue-head' },
-    h('h2', { id: 'queue-title' }, '播放队列'), count, locate, close);
+    h('h2', { id: 'queue-title' }, '播放队列'), count, insert, locate, close);
   const notice = h('div', { class: 'queue-notice', role: 'status' });
   const before = h('button', { class: 'queue-more', type: 'button' });
   const after = h('button', { class: 'queue-more', type: 'button' });
   const rows = h('ol', { class: 'queue-rows' });
   const scroll = h('div', { class: 'queue-scroll' }, before, rows, after);
   const dialog = h('dialog', { class: 'queue-sheet', id: 'queue', 'aria-labelledby': 'queue-title' },
-    heading, notice, scroll);
+    heading, insertHelp, notice, scroll);
 
   let state: RemoteState;
   let queue: QueueState | null = null;
@@ -38,6 +48,15 @@ export function createQueue(handlers: QueueHandlers, clock: (seconds: number) =>
   let lastKey = '';
   let frame = 0;
 
+  // 只对下次点选生效。插播入口始终由当前电脑的能力决定，不在手机保存偏好。
+  function setInsert(active: boolean) {
+    insertHelp.hidden = !active;
+    insertLabel.textContent = active ? '取消' : '插播';
+    insert.setAttribute('aria-label', active ? '取消插播' : '插播一首（实验功能）');
+    insert.setAttribute('aria-expanded', String(active));
+    dialog.classList.toggle('is-inserting', active);
+  }
+
   function clear() {
     cancelAnimationFrame(frame);
     rows.replaceChildren();
@@ -46,6 +65,8 @@ export function createQueue(handlers: QueueHandlers, clock: (seconds: number) =>
   }
 
   function dismiss() {
+    setInsert(false);
+    insert.hidden = true;
     window.removeEventListener('resize', center);
     if (dialog.open) dialog.close();
     clear();
@@ -57,11 +78,15 @@ export function createQueue(handlers: QueueHandlers, clock: (seconds: number) =>
     const info = h('span', { class: 'queue-info' },
       h('strong', {}, song.title), h('span', {}, song.artist, ' · ', song.album));
     const item = h('button', { type: 'button', class: 'queue-row', 'data-id': song.id },
-      number, bars, info, h('span', { class: 'queue-duration' }, clock(song.duration)));
+      number, bars, info, h('span', { class: 'queue-duration' }, clock(song.duration)),
+      h('span', { class: 'queue-insert-action' }, '插播'));
     item.addEventListener('click', () => {
       if (!dialog.open || !item.isConnected || !queue?.canPlay || state.pending ||
-          queue.token !== token || song.id === queue.currentId) return;
-      handlers.onPlayQueueItem(token, song.id);
+          state.playback?.queue?.token !== token || queue.token !== token || song.id === queue.currentId) return;
+      if (!insertHelp.hidden) {
+        setInsert(false);
+        if (queue.canInsert === true) handlers.onInsertQueueItem(token, song.id);
+      } else handlers.onPlayQueueItem(token, song.id);
     });
     return h('li', {}, item);
   }
@@ -121,7 +146,7 @@ export function createQueue(handlers: QueueHandlers, clock: (seconds: number) =>
 
   function nearEdge() {
     if (!dialog.open || !queue || !rows.childElementCount || state.queueLoading || state.queueError ||
-        state.pending?.name === 'playQueueItem') return;
+        state.pending?.queueItemId) return;
     if (start > 0 && scroll.scrollTop < 120) request(start - QUEUE_PAGE_SIZE);
     else if (end < queue.total && scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight < 120) request(end);
   }
@@ -138,6 +163,8 @@ export function createQueue(handlers: QueueHandlers, clock: (seconds: number) =>
     lastKey = key;
     dialog.classList.toggle('is-playing', playing);
     locate.disabled = !currentId;
+    insert.hidden = !currentId || !queue.canPlay || queue.canInsert !== true || !!state.pending;
+    if (insert.hidden && !insertHelp.hidden) setInsert(false);
     for (const item of rows.querySelectorAll<HTMLButtonElement>('.queue-row')) {
       const active = item.dataset.id === currentId;
       item.setAttribute('aria-current', String(active));
@@ -146,7 +173,8 @@ export function createQueue(handlers: QueueHandlers, clock: (seconds: number) =>
     }
     const error = state.queueError || state.error;
     count.textContent = !pendingId ? label.textContent :
-      playing && currentId === pendingId ? '正在核对进度…' : '正在切歌…';
+      playing && currentId === pendingId ? '正在核对进度…' :
+      state.pending?.name === 'insertQueueItem' ? '正在插播…' : '正在切歌…';
     const hint = error || (!pendingId && !queue.canPlay ? '当前队列仅可查看，暂时无法点歌' : '');
     notice.textContent = hint;
     notice.hidden = !hint;
@@ -174,6 +202,10 @@ export function createQueue(handlers: QueueHandlers, clock: (seconds: number) =>
     dialog.showModal();
     window.addEventListener('resize', center);
     showCurrent();
+  };
+  insert.onclick = () => {
+    if (dialog.open && !insert.hidden && !state.pending && queue?.canPlay && queue.canInsert === true)
+      setInsert(insertHelp.hidden);
   };
   locate.onclick = showCurrent;
   close.onclick = dismiss;
@@ -205,7 +237,8 @@ export function createQueue(handlers: QueueHandlers, clock: (seconds: number) =>
       const online = state.deviceOnline && !state.revoked && state.link === 'online';
       // 切歌间隙保留已打开的列表和滚动位置。缺少实时摘要时不高亮、不允许操作。
       if (online && dialog.open && previous && !state.playback?.queue &&
-          state.pending?.name === 'playQueueItem' && state.pending.queueToken === previous.token) {
+          state.pending?.queueItemId && (state.pending.queueToken === previous.token ||
+            state.pending.queueNextToken === previous.token)) {
         refresh();
         return false;
       }
@@ -214,9 +247,12 @@ export function createQueue(handlers: QueueHandlers, clock: (seconds: number) =>
         if (previous) dismiss();
         return false;
       }
+      if (!insertHelp.hidden && (queue.token !== previous?.token || queue.currentId !== previous.currentId ||
+          queue.total !== previous.total)) setInsert(false);
       if (queue.total !== previous?.total) label.textContent = count.textContent = queue.total + ' 首';
       if (dialog.open && (resumeLoad || queue.token !== previous?.token || queue.total !== previous.total)) {
         clear();
+        insert.hidden = true;
         queueMicrotask(showCurrent);
       } else refresh();
       return true;

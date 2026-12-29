@@ -86,6 +86,67 @@ html:has(.queue-sheet[open]) { overflow: hidden; }
 .queue-count { margin: 3px auto 0 10px; font-size: 13px; color: var(--text-secondary); }
 .queue-head button { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; }
 .queue-head button:active { background: var(--surface-hi); }
+.queue-head .queue-insert {
+  width: auto;
+  min-width: 60px;
+  margin-right: 3px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 550;
+}
+.queue-head .queue-insert:active { background: transparent; }
+.queue-insert > span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-radius: 99px;
+  background: var(--surface-hi);
+}
+.queue-insert .ui-icon svg { width: 16px; height: 16px; }
+.queue-insert[aria-expanded="true"] > span { background: var(--accent-soft); color: var(--accent); }
+.queue-insert[aria-expanded="true"] .ui-icon { display: none; }
+.queue-insert-help {
+  flex-shrink: 0;
+  padding: 12px 22px;
+  color: var(--text-secondary);
+  background: var(--surface-hi);
+  font-size: 13px;
+  line-height: 1.55;
+}
+.queue-insert-help > span { display: inline-block; }
+.queue-insert-help strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 3px;
+}
+.queue-insert-help small {
+  color: var(--accent);
+  background: var(--accent-soft);
+  padding: 1px 6px;
+  border-radius: 5px;
+  font-weight: 500;
+  font-size: 11px;
+}
+.queue-insert-action { display: none; }
+.is-inserting .queue-row[aria-disabled="false"] .queue-insert-action {
+  display: inline;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 550;
+}
+.is-inserting .queue-row[aria-disabled="false"] .queue-duration { display: none; }
+@media (max-width: 359px) {
+  .queue-head { padding-inline: 15px 6px; }
+  .queue-head h2 { font-size: 19px; }
+  .queue-count { margin-left: 6px; }
+  .queue-insert-help { padding-inline: 15px; }
+}
 .queue-notice:not([hidden]) {
   display: flex;
   align-items: center;

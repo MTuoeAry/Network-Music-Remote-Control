@@ -98,12 +98,22 @@ internal static class NetEaseQueue
 
     internal static bool Confirmed(Song[] songs, string targetId, PlaybackSnapshot first,
         PlaybackSnapshot second, string activeRow)
+        => Confirmed(songs, targetId, first, second,
+            new NetEaseDirect.Delivery(NetEaseDirect.Route.Panel, activeRow));
+
+    internal static bool Confirmed(Song[] songs, string targetId, PlaybackSnapshot first,
+        PlaybackSnapshot second, NetEaseDirect.Delivery delivery)
     {
+        bool panel = delivery.Via == NetEaseDirect.Route.Panel;
+        if (!panel && (first.Queue == null || second.Queue == null || first.Queue.Token != second.Queue.Token ||
+            first.Queue.CurrentId != targetId || second.Queue.CurrentId != targetId ||
+            songs.Count(s => s.Title == first.Track?.Title) != 1)) return false;
         bool Matches(PlaybackSnapshot sample) => sample.Status == "playing" &&
             sample.Track is { } track && Resolve(songs, track.Title, track.Artist) is { } song &&
             song.Id == targetId && sample.Duration == song.DurationMs / 1000d &&
             sample.Position is >= 0 && sample.Position < sample.Duration &&
-            activeRow.StartsWith("pause ", StringComparison.Ordinal) && song.MatchesRow(activeRow[6..]);
+            (!panel || (delivery.ActiveRow is { } row && row.StartsWith("pause ", StringComparison.Ordinal) &&
+                song.MatchesRow(row[6..])));
 
         return first.Player != null && first.Player == second.Player &&
             !string.IsNullOrEmpty(first.SeekToken) && first.SeekToken == second.SeekToken &&

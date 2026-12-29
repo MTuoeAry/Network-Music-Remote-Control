@@ -10,6 +10,7 @@ import { PROTOCOL_VERSION } from '../src/types.js';
 import {
   parseClientMessage,
   parseServerMessage,
+  queueRequestError,
   validateCommand,
   validateCommandResult,
   validatePlaybackState,
@@ -43,6 +44,7 @@ describe('网易云播放队列', () => {
   const queue = { token, currentId: '9007199254740993123', currentIndex: 30, total: 31, canPlay: true };
   const get = { commandId: 'read', name: 'getQueue', issuedAt: 1, queueToken: token, queueOffset: 30 };
   const play = { commandId: 'play', name: 'playQueueItem', issuedAt: 1, queueToken: token, queueItemId: queue.currentId };
+  const insert = { ...play, commandId: 'insert', name: 'insertQueueItem' } as const;
   const item = { id: queue.currentId, title: '曲目', artist: '歌手', album: '专辑', duration: 128.125 };
   const page = { token, offset: 30, total: 31, items: [item] };
   const result = { commandId: get.commandId, ok: true, executedAt: 2, queue: page };
@@ -50,13 +52,15 @@ describe('网易云播放队列', () => {
   const badTokens = [undefined, null, token.toUpperCase(), token.slice(1), 'x'.repeat(32)];
 
   it('快照只保留摘要，兼容无队列的旧桌面端，拒绝其他播放器及越界索引', () => {
-    for (const value of [undefined, null, { ...queue, canPlay: false }, queue]) {
+    for (const value of [undefined, null, { ...queue, canPlay: false }, queue,
+      { ...queue, canInsert: true }, { ...queue, canInsert: false }]) {
       const checked = validatePlaybackState({ ...validState, queue: value && { ...value, items: [item] } });
       assert.ok(checked.ok);
       assert.deepEqual(checked.value.queue, value);
     }
     for (const patch of [{ currentIndex: undefined }, { currentIndex: -1 }, { currentIndex: 31 },
       { currentIndex: 1.5 }, { total: 0 }, { total: 10_001 }, { canPlay: 'true' },
+      { canInsert: 1 }, { canInsert: 'true' }, { canInsert: null },
       ...badIds.map(currentId => ({ currentId })), ...badTokens.map(token => ({ token }))])
       assert.equal(validatePlaybackState({ ...validState, queue: { ...queue, ...patch } }).ok, false);
     for (const patch of [{ player: { id: 'another', name: '播放器' } }, { track: null }, { status: 'idle' }])
@@ -64,7 +68,7 @@ describe('网易云播放队列', () => {
   });
 
   it('两端保留版本及精确 ID，拒绝错配、混合参数和非法分页', () => {
-    for (const command of [get, { ...get, queueOffset: 0 }, { ...get, queueOffset: 9990 }, play]) {
+    for (const command of [get, { ...get, queueOffset: 0 }, { ...get, queueOffset: 9990 }, play, insert]) {
       const mobile = { type: 'mobile.command', command };
       const relay = { type: 'command.relay', command };
       assert.deepEqual(parseClientMessage(JSON.stringify(mobile)), { ok: true, value: mobile });
@@ -75,10 +79,25 @@ describe('网易云播放队列', () => {
     }
     for (const queueOffset of [undefined, null, -30, 1, 3.5, '30', 10020])
       assert.equal(validateCommand({ ...get, queueOffset }).ok, false);
-    for (const queueItemId of badIds)
-      assert.equal(validateCommand({ ...play, queueItemId }).ok, false);
+    for (const command of [play, insert]) {
+      for (const queueItemId of badIds)
+        assert.equal(validateCommand({ ...command, queueItemId }).ok, false);
+      assert.equal(validateCommand({ ...command, queueOffset: 0 }).ok, false);
+    }
     assert.equal(validateCommand({ ...get, queueItemId: '1' }).ok, false);
-    assert.equal(validateCommand({ ...play, queueOffset: 0 }).ok, false);
+  });
+
+  it('插播需独立能力、可点歌、同一版本和不同目标，不影响旧端普通点歌', () => {
+    const command = { ...insert, queueItemId: '1' };
+    const enabled = { ...queue, canInsert: true };
+    assert.equal(queueRequestError(command, enabled, 2), undefined);
+    assert.equal(queueRequestError({ ...command, name: 'playQueueItem' }, queue, 2), undefined);
+    for (const unavailable of [undefined, queue, { ...queue, canInsert: false },
+      { ...enabled, canPlay: false }, { ...enabled, currentId: '1' }, { ...enabled, token: 'b'.repeat(32) }]) {
+      const refused = queueRequestError(command, unavailable, 2);
+      assert.equal(refused?.commandId, command.commandId);
+      assert.equal(refused?.ok, false);
+    }
   });
 
   it('仅成功回执可带完整页，拒绝坏数据及重复 ID', () => {
