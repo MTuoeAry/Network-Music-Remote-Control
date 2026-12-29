@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Interop.UIAutomationClient;
 using Nmrc.Desktop.Players;
 using Mode = Nmrc.Desktop.Players.NetEasePlayMode.Mode;
 using Route = Nmrc.Desktop.Players.NetEaseDirect.Route;
@@ -47,6 +48,10 @@ internal static class QueueChecks
         }
         Check(NetEaseQueue.Resolve(q, "A", "B") == q[1] && NetEaseQueue.Resolve(q, "A", "B/C") == q[1]);
         Check(NetEaseQueue.Resolve(Parse(json.Replace("A Remix", "A")), "A", "B") == null);
+        Check(q[1].MatchesRow("A correct Tag: VIP jymaster MV tagsmall B / C 03:12"));
+        Check(q[1].MatchesRow("A fromCloudDisk sq B / C 03:12"));
+        Check(q[1].MatchesRow("A explicit Tag: VIP jymaster B / C 03:12"));
+        Check(!q[1].MatchesRow("A explicit remix B / C 03:12"));
         Check(q[1].MatchesRow("A（副标题） Tag: VIP jymaster B / C 03:12"));
         Check(!q[1].MatchesRow("A Remix jymaster B / C 03:12") && !q[1].MatchesRow("A B / C 03:13"));
         const string remix = "A Remix fromCloudDisk hires B 03:12";
@@ -63,7 +68,29 @@ internal static class QueueChecks
         Check(NetEaseQueue.FindRows(repeated, []) == null);
         Check(NetEaseQueue.FindRows(q, [remix, single, remix]) == null);
         Console.WriteLine("PASS: continuous queue rows with Hi-Res badges and unrelated duplicates require a unique match");
+        foreach (var name in new[] { "\"\"", "null", "\"   \"" })
+        {
+            var unknown = Parse(json.Replace("\"name\":\"X\"", "\"name\":" + name));
+            Check(unknown.Length == 2 && unknown[1].Album == "" && unknown[1].Id == "42");
+            var session = new NetEaseQueueSession(() => unknown, () => DateTime.MinValue, () => (true, false));
+            var loaded = session.Read(1, "A Remix", "B")!;
+            Check(loaded.Page(loaded.Descriptor.Token, 0)!.Items[1].Album == "未知专辑");
+        }
+        Console.WriteLine("PASS: missing album text preserves the queue and uses an explicit display placeholder");
+        var guard = new NetEaseQueue.PanelGuard(q);
+        bool Matches(string value)
+        {
+            using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(value));
+            return guard.Matches(stream);
+        }
+        Check(Matches(json) && Matches(json));
+        Check(!Matches(json.Replace("192970", "192971")) && Matches(json));
+        Check(!Matches("") && Matches(json + " ") && Matches(json));
+        Check(!Matches(json.Replace("Remix", "remix")));
+        Console.WriteLine("PASS: repeated panel checks detect equal-length mutations and accept equivalent rewrites");
         CheckSession(q);
+        CheckLongQueue(q);
+        CheckGeometry();
         CheckQueueProgress(q);
         Console.WriteLine("PASS: queue display order, exact metadata, duplicate IDs, ambiguous artists and stale entries");
 
@@ -81,6 +108,59 @@ internal static class QueueChecks
         Console.WriteLine("PASS: playback requires matching session, queue ID, active row and two advancing samples");
         CheckDirect(q, a, b);
         CheckCommand();
+    }
+
+    private static void CheckLongQueue(NetEaseQueue.Song[] seed)
+    {
+        var songs = Enumerable.Range(0, 417).Select(n => seed[0] with
+        {
+            Order = n, Title = "Track " + n, Id = (1000 + n).ToString()
+        }).ToArray();
+        var queue = new NetEaseQueueSession(() => songs, () => DateTime.MinValue, () => (true, false));
+        var view = queue.Read(1, songs[0].Title, "B")!;
+        string token = view.Descriptor.Token;
+        var pages = Enumerable.Range(0, 14).Select(i => view.Page(token, i * 30)!).ToArray();
+        Check(pages.Last().Items.Length == 27);
+        Check(pages.SelectMany(page => page.Items.Select(t => t.Id)).SequenceEqual(songs.Select(s => s.Id)));
+        var target = view.Target(token, pages.Last().Items.Last().Id);
+        Check(target == songs[416] && NetEaseDirect.Plan(view, target!, false, Mode.Order, true, true) == Route.Panel);
+        string[] labels = songs.Skip(407).Select(song => song.Title + " correct B 03:12").ToArray();
+        Check(NetEaseQueue.FindRows(songs, labels) == 407);
+        labels[2] = labels[3];
+        Check(NetEaseQueue.FindRows(songs, labels) == null);
+        Check(NetEaseQueuePanel.ScrollOffset(0, 80, 33373, 633) == 4);
+        Check(NetEaseQueuePanel.ScrollOffset(416, 80, 16586, 633) == 629);
+        Check(NetEaseQueuePanel.ScrollOffset(210, 80, 33373, 633) == 319);
+        Check(NetEaseQueuePanel.ScrollOffset(416, 80, 33373, 633) == 629);
+        Check(NetEaseQueuePanel.ScrollOffset(416, 0, 33373, 633) == null);
+        Check(NetEaseQueuePanel.ScrollOffset(416, 80, 633, 633) == null);
+        Check(NetEaseQueuePanel.ScrollOffset(-1, 80, 33373, 633) == null);
+        Console.WriteLine("PASS: 417-song queue, partial pages, long-distance scrolling and stale row protection");
+    }
+
+    private static void CheckGeometry()
+    {
+        static tagRECT Box(int width, int height) => new() { right = width, bottom = height };
+        var renderer = Box(1322, 940);
+        var surface = Box(1057, 752);
+        Check(NetEaseSeek.FitsSurface(renderer, surface, 120));
+        Check(NetEaseSeek.FitsSurface(renderer, Box(1321, 940), 120));
+        Check(NetEaseSeek.FitsSurface(renderer, Box(1321, 940), 96));
+        Check(!NetEaseSeek.FitsSurface(renderer, surface, 96));
+        Check(!NetEaseSeek.FitsSurface(renderer, surface, 144));
+        Check(!NetEaseSeek.FitsSurface(renderer, Box(1057, 940), 120));
+        Check(!NetEaseSeek.FitsSurface(renderer, Box(1057, 742), 120));
+        Check(!NetEaseSeek.FitsSurface(renderer, default, 120));
+        Console.WriteLine("PASS: exact and 125% rendering surfaces require both axes and the measured scale");
+
+        var line = Box(1322, 4);
+        var hit = new tagRECT { top = -13, bottom = 17, right = 1322 };
+        Check(NetEaseProgress.Aligned(line, hit, Box(504, 4), Box(279, 4)));
+        Check(NetEaseProgress.Aligned(line, hit, line, Box(279, 4)));
+        Check(!NetEaseProgress.Aligned(line, hit, Box(1400, 4), Box(279, 4)));
+        Check(!NetEaseProgress.Aligned(line, hit, Box(504, 4), Box(279, 5)));
+        Check(!NetEaseProgress.Aligned(line, Box(1300, 4), line, Box(279, 4)));
+        Console.WriteLine("PASS: partial buffering does not change progress width or allow mismatched bars");
     }
 
     private static void CheckQueueProgress(NetEaseQueue.Song[] songs)

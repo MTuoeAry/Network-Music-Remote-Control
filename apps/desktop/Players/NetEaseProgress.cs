@@ -65,6 +65,15 @@ internal sealed class NetEaseProgress
         return line?.CurrentName == "播放进度调节" ? line : null;
     }
 
+    // 第二层是缓冲进度，未缓存完时它可能只覆盖一部分。总长度使用播放栏与命中区域交叉核对。
+    internal static bool Aligned(tagRECT line, tagRECT hit, tagRECT buffer, tagRECT played) =>
+        line.right - line.left >= 200 && line.bottom > line.top &&
+        hit.left == line.left && hit.right == line.right && hit.top <= line.top && hit.bottom >= line.bottom &&
+        buffer.left == line.left && buffer.right > line.left && buffer.right <= line.right &&
+        buffer.top == line.top && buffer.bottom == line.bottom &&
+        played.left == line.left && played.top == line.top && played.bottom == line.bottom &&
+        played.right >= line.left && played.right <= line.right;
+
     internal Sample? Read(Source source, nint window, IUIAutomationTreeWalker control,
         IUIAutomationTreeWalker raw, IUIAutomationElement play, bool observeStart = false)
     {
@@ -73,7 +82,7 @@ internal sealed class NetEaseProgress
             Candidate = null;
             var line = FindLine(source, control, raw, play);
             if (line == null) return null;
-            // 3.1.45 的前两层为命中区域和底轨，第三层为已播长度。后续小标记不代表进度。
+            // 前两层为命中区域和缓冲长度，第三层为已播长度。后续小标记不代表进度。
             var bounds = line.CurrentBoundingRectangle;
             int width = bounds.right - bounds.left;
             var hit = raw.GetFirstChildElement(line);
@@ -96,10 +105,8 @@ internal sealed class NetEaseProgress
                 played.top = y;
                 played.bottom = y + h;
             }
-            if (width < 200 || bounds.bottom <= bounds.top || background.left != bounds.left ||
-                background.right != bounds.right || background.top != bounds.top || played.left != bounds.left ||
-                played.top != bounds.top || played.bottom != bounds.bottom || played.right > bounds.right ||
-                played.right < bounds.left || (!observeStart && played.right == bounds.left) ||
+            if (!Aligned(bounds, hit.CurrentBoundingRectangle, background, played) ||
+                (!observeStart && played.right == bounds.left) ||
                 ReadDuration(source) is not double duration) return null;
 
             return Observe(source, window, duration, played.right - bounds.left, width, Environment.TickCount64);

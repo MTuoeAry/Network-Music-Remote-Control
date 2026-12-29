@@ -27,7 +27,7 @@ internal static class NetEaseQueue
                 return false;
             // 只允许实测的别名和徽标。不能把“歌名 Remix”当成“歌名”。
             return Regex.IsMatch(label[Title.Length..^suffix.Length],
-                @"\A(?:（[^\r\n]*）)?(?: (?:fromCloudDisk|clouddiskAndDownload|Tag: VIP|hires|jymaster|MV|tagsmall|sky))*\z",
+                @"\A(?:（[^\r\n]*）)?(?: (?:fromCloudDisk|clouddiskAndDownload|Tag: VIP|hires|jymaster|MV|tagsmall|sky|explicit|correct|sq))*\z",
                 RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
         }
     }
@@ -35,12 +35,46 @@ internal static class NetEaseQueue
     internal static readonly string FilePath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "Netease", "CloudMusic", "webdata", "file", "playingList");
 
+    private static FileStream Open() => new(FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+
     internal static Song[] Read()
     {
-        using var file = new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        using var file = Open();
         if (file.Length is 0 or > 8 * 1024 * 1024) throw new InvalidDataException("播放队列文件大小异常");
         using var doc = JsonDocument.Parse(file);
         return Parse(doc.RootElement);
+    }
+
+    // 仅在一次面板操作内复用。每次都重新打开并逐字节检查，文件时间戳不作为授权依据。
+    internal sealed class PanelGuard(Song[] expected)
+    {
+        private byte[]? _verified;
+        private byte[]? _scratch;
+
+        internal bool Matches()
+        {
+            using var file = Open();
+            return Matches(file);
+        }
+
+        internal bool Matches(Stream file)
+        {
+            long length = file.Length;
+            if (length is 0 or > 8 * 1024 * 1024) return false;
+            if (_scratch?.Length != length) _scratch = new byte[length];
+            for (int n = 0; n < length;)
+            {
+                int read = file.Read(_scratch, n, _scratch.Length - n);
+                if (read == 0) return false;
+                n += read;
+            }
+            if (file.Length != length) return false;
+            if (_verified != null && _verified.AsSpan().SequenceEqual(_scratch)) return true;
+            using var doc = JsonDocument.Parse(_scratch);
+            if (!Same(expected, Parse(doc.RootElement))) return false;
+            (_verified, _scratch) = (_scratch, _verified);
+            return true;
+        }
     }
 
     internal static Song[] Parse(JsonElement root)
@@ -50,6 +84,15 @@ internal static class NetEaseQueue
             var s = obj.GetProperty(name).GetString();
             if (string.IsNullOrWhiteSpace(s) || s.Length > 1024) throw new InvalidDataException("无效的曲目信息");
             return s;
+        }
+
+        // 网易云的部分曲目没有专辑名。专辑只用于展示，不参与目标曲识别。
+        static string Album(JsonElement track)
+        {
+            if (!track.TryGetProperty("album", out var album) || album.ValueKind == JsonValueKind.Null ||
+                !album.TryGetProperty("name", out var name)) return "";
+            var value = name.GetString();
+            return string.IsNullOrWhiteSpace(value) ? "" : Text(album, "name");
         }
 
         var list = root.GetProperty("list");
@@ -71,7 +114,7 @@ internal static class NetEaseQueue
                 duration is <= 0 or > 86400000 || artists.Length == 0)
                 throw new InvalidDataException("队列存在不支持的条目、重复标识或顺序冲突");
             songs[order] = new Song(id, order, Text(track, "name"), artists,
-                Text(track.GetProperty("album"), "name"), duration);
+                Album(track), duration);
         }
         return songs;
     }

@@ -16,7 +16,8 @@ internal sealed class NetEaseQueueSession
             if (token != Descriptor.Token || offset < 0 || offset >= Songs.Length || offset % PageSize != 0)
                 return null;
             var items = Songs.Skip(offset).Take(PageSize).Select(s =>
-                new QueueItem(s.Id, s.Title, string.Join(" / ", s.Artists), s.Album, s.DurationMs / 1000d)).ToArray();
+                new QueueItem(s.Id, s.Title, string.Join(" / ", s.Artists),
+                    s.Album.Length == 0 ? "未知专辑" : s.Album, s.DurationMs / 1000d)).ToArray();
             return new QueuePage(token, offset, Songs.Length, items);
         }
 

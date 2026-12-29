@@ -100,6 +100,7 @@ internal static class NetEaseQueueControl
 internal sealed class NetEaseQueuePanel
 {
     private readonly Song[] songs;
+    private readonly NetEaseQueue.PanelGuard version;
     private readonly CancellationToken cancellation;
     private const int RoleGraphic = 40, RoleButtonDropDown = 57;
     private readonly nint initialFront = GetForegroundWindow();
@@ -134,6 +135,7 @@ internal sealed class NetEaseQueuePanel
     internal NetEaseQueuePanel(Song[] songs, CancellationToken token)
     {
         this.songs = songs;
+        version = new(songs);
         cancellation = token;
         var found = NetEasePlayMode.FindRenderer() ?? throw new InvalidOperationException("找不到唯一渲染窗口");
         renderer = found.Window;
@@ -156,7 +158,7 @@ internal sealed class NetEaseQueuePanel
         Check(SameWindow(), "窗口已变化");
         if (cleanup) return;
         cancellation.ThrowIfCancellationRequested();
-        Check(NetEaseQueue.Same(songs, NetEaseQueue.Read()), "队列已变化");
+        Check(version.Matches(), "队列已变化");
     }
 
     internal void Run(Action<NetEaseQueuePanel> action)
@@ -171,8 +173,7 @@ internal sealed class NetEaseQueuePanel
             if (minimized && box.right == 0 && box.bottom == 0)
             {
                 if (!window.Surface(out var surface) || !GetClientRect(renderer, out var size) ||
-                    size.right is < 300 or > 30000 || size.bottom is < 150 or > 30000 ||
-                    Math.Abs(size.right - surface.right) > 3 || Math.Abs(size.bottom - surface.bottom) > 3 ||
+                    !window.FitsRenderer(renderer, size, surface) ||
                     NetEaseSeek.Locate(window.Pid) != window || !IsIconic(window.Host))
                     throw new InvalidOperationException("绘图尺寸不一致");
                 cancellation.ThrowIfCancellationRequested();
@@ -231,6 +232,15 @@ internal sealed class NetEaseQueuePanel
     private static IAccessible Accessible(Element node) =>
         Legacy(node).GetIAccessible() ?? throw new InvalidOperationException("控件不可访问");
 
+    // 3.1.46 将队列作为文档最后一个对话框。只读该分支，避免每次遍历整个歌单。
+    private Element? QueueHeading()
+    {
+        var overlay = walker.GetLastChildElement(root);
+        if (overlay?.CurrentControlType != 50025) return null;
+        var title = walker.GetFirstChildElement(overlay);
+        return title?.CurrentName == "播放列表" ? title : null;
+    }
+
     private void OpenQueue()
     {
         for (int i = 0; ; i++)
@@ -249,9 +259,7 @@ internal sealed class NetEaseQueuePanel
         var sibling = walker.GetNextSiblingElement(play) ?? throw new InvalidOperationException("播放栏结构变化");
         button = walker.GetNextSiblingElement(sibling) ?? throw new InvalidOperationException("缺少列表入口");
         Check(button.CurrentName == "playlist" && button.CurrentControlType == 50011, "列表入口不匹配");
-        // 已展开的面板会遮住入口，无需反复命中测试。刷新后仍要重新核对面板和曲目。
-        bool alreadyOpen = Find("播放列表") != null;
-        if (!alreadyOpen && WaitForHit(button, "playlist"))
+        if (QueueHeading() == null && WaitForHit(button, "playlist"))
         {
             var p = Legacy(button);
             var a = p.GetIAccessible() ?? throw new InvalidOperationException("列表入口不可访问");
@@ -261,18 +269,19 @@ internal sealed class NetEaseQueuePanel
             panelOpened = true;
             a.accDoDefaultAction(p.CurrentChildId);
             // 滑入期间等待首帧。标题和封面的实际命中仍需独立检查。
-            Wait(195);
+            Wait(110);
         }
-        else Check(alreadyOpen || Find("播放列表") != null, "列表入口被遮挡");
+        else Check(QueueHeading() != null || Find("播放列表") != null, "列表入口被遮挡");
         // 用户自己展开的列表保留，只有本次打开的面板需要收起。
         Refresh();
-        var heading = Find("播放列表");
+        var heading = QueueHeading();
         for (int retry = 0; heading == null && retry < 3; retry++)
         {
             Wait(90);
             Prime(root);
-            heading = Find("播放列表");
+            heading = QueueHeading();
         }
+        heading ??= Find("播放列表");
         panel = walker.GetParentElement(heading ?? throw new InvalidOperationException("未打开播放列表"))
             ?? throw new InvalidOperationException("未定位播放列表面板");
         Check(Children(panel).ElementAt(1).CurrentName == songs.Length.ToString(), "列表数量不一致");
@@ -343,7 +352,7 @@ internal sealed class NetEaseQueuePanel
     internal (Element Row, Song Song)[] Rows()
     {
         Guard();
-        var table = walker.GetFirstChildElement(Children(panel).Last())
+        var table = walker.GetFirstChildElement(walker.GetLastChildElement(panel))
             ?? throw new InvalidOperationException("队列表格不可用");
         Check(table.CurrentControlType == 50036 && table.CurrentName == "grid", "队列结构变化");
         var rows = Children(table).ToArray();
@@ -368,13 +377,91 @@ internal sealed class NetEaseQueuePanel
         Refresh();
     }
 
+    // 3.1.46 的虚拟列表按需扩展。滚动条只用于粗定位，决不从比例直接决定点哪首歌。
+    internal static int? ScrollOffset(int index, int pitch, int height, int viewport)
+    {
+        if (index is < 0 or >= 10000 || pitch is < 24 or > 240 ||
+            viewport is < 120 or > 30000 || height <= viewport) return null;
+        return Math.Clamp((int)Math.Round((index + .5) * pitch * viewport / height), 4, viewport - 4);
+    }
+
+    private bool JumpToRegion(int index, (Element Row, Song Song)[] rows)
+    {
+        // 仅支持已核实过的列表结构。轨道与窗口边框相邻，必须用 MSAA 重新命中空白容器。
+        var view = walker.GetLastChildElement(panel);
+        if (view?.CurrentControlType != 50026 || walker.GetFirstChildElement(view) is not { } grid ||
+            grid.CurrentName != "grid" || grid.CurrentControlType != 50036) return false;
+        // 滚动会改变内层内容的纵坐标，用静止的外层视口确定轨道上下界。
+        var frame = ui.RawViewWalker.GetParentElement(view);
+        if (frame?.CurrentControlType != 50026) return false;
+        var viewport = frame.CurrentBoundingRectangle;
+        Accessible(view).accLocation(out int left, out _, out int width, out int height, 0);
+        var area = panel.CurrentBoundingRectangle;
+        if (viewport.left != left || viewport.right != area.right || viewport.bottom - viewport.top != height)
+            return false;
+        var bounds = new tagRECT { left = left, top = viewport.top, right = left + width, bottom = viewport.bottom };
+        int gap = area.right - bounds.right;
+        if (gap is < 10 or > 32 || bounds.left != area.left || bounds.top <= area.top ||
+            bounds.bottom > area.bottom || bounds.right <= bounds.left) return false;
+        int? previous = null, pitch = null;
+        foreach (var row in rows)
+        {
+            var r = row.Row.CurrentBoundingRectangle;
+            if (r.top < bounds.top || r.bottom > bounds.bottom || r.bottom <= r.top) { previous = null; continue; }
+            if (previous is int top) { pitch = r.top - top; break; }
+            previous = r.top;
+        }
+        var table = grid.CurrentBoundingRectangle;
+        if (pitch == null || ScrollOffset(index, pitch.Value, table.bottom - table.top,
+            bounds.bottom - bounds.top) is not int offset) return false;
+
+        int x = bounds.right + (int)Math.Round(gap * .35), y = bounds.top + offset;
+        var document = Accessible(root);
+        bool OnTrack()
+        {
+            if (document.accHitTest(x, y) is not IAccessible target ||
+                target.get_accRole(0) is not 20 || !string.IsNullOrEmpty(target.get_accName(0))) return false;
+            target.accLocation(out int l, out int t, out int width, out int height, 0);
+            return l == bounds.left && t == bounds.top && l + width == area.right && t + height == bounds.bottom;
+        }
+        if (!OnTrack()) { Wait(60); if (!OnTrack()) return false; }
+        var point = new tagPOINT { x = x, y = y };
+        if (!ScreenToClient(window.Widget, ref point) || !GetClientRect(window.Widget, out var box) ||
+            point.x <= 0 || point.x >= box.right || point.y <= 0 || point.y >= box.bottom) return false;
+        uint thread = GetWindowThreadProcessId(initialFront, out int owner);
+        if (thread == 0 || !OnTrack()) return false;
+
+        // 末页可能分批加载。表格高度确实增长且目标还在已加载区域之外时，
+        // 继续操作同一条已验证的轨道。最终仍重新读取全部可见行，逐项匹配后才允许选择。
+        for (int i = 0; ; i++)
+        {
+            Click((point.y << 16) | point.x, initialFront, thread, owner, ActionKind.Scroll);
+            if (i >= 4 || offset != height - 4 || index * pitch.Value < table.bottom - table.top) break;
+            int lastHeight = table.bottom - table.top;
+            for (int poll = 0; poll < 6; poll++)
+            {
+                Wait(35);
+                table = grid.CurrentBoundingRectangle;
+                if (table.bottom - table.top > lastHeight) break;
+            }
+            if (table.bottom - table.top <= lastHeight || table.bottom - table.top > (index + .5) * pitch.Value ||
+                !OnTrack()) break;
+            var updated = new tagPOINT { x = x, y = y };
+            if (!ScreenToClient(window.Widget, ref updated) || updated.x != point.x || updated.y != point.y) break;
+        }
+        Wait(140);
+        Refresh();
+        return true;
+    }
+
     internal Element Locate(Song song) => Locate(song, null, out _);
 
     // 同屏时复用本轮已经逐行核对的顺序。滚动或遇到失效控件后重新定位。
     private Element Locate(Song song, (Element Row, Song Song)[]? initial, out (Element Row, Song Song)[] rows)
     {
         int failures = 0;
-        for (int step = 0; step < 12;)
+        int lastJump = -1;
+        for (int step = 0; step < 20;)
         {
             try
             {
@@ -385,7 +472,16 @@ internal sealed class NetEaseQueuePanel
                 var area = panel.CurrentBoundingRectangle;
                 if (match.Song == song && b.top >= area.top + 72 && b.bottom <= area.bottom && b.bottom > b.top)
                     return match.Row;
-                Scroll(match.Row);
+                // 每次跳转后都重新匹配整段。没有进展或无法验证轨道时，回到逐屏滚动。
+                if (Math.Abs(match.Song.Order - song.Order) > 8 && lastJump != match.Song.Order &&
+                    JumpToRegion(song.Order, rows))
+                    lastJump = match.Song.Order;
+                else
+                {
+                    // 末行可能只有几像素可见。CEF 认为行已在视口中，此时要求把封面滚入视口。
+                    var cover = match.Song == song ? walker.GetFirstChildElement(match.Row) : null;
+                    Scroll(cover?.CurrentControlType == 50006 ? cover : match.Row);
+                }
                 step++;
                 failures = 0;
             }
@@ -430,7 +526,7 @@ internal sealed class NetEaseQueuePanel
         Check(front == initialFront && current() && to.MatchesRow(row.CurrentName) &&
             Point(cover) == point && GetForegroundWindow() == front,
             "目标位置或前台已变化");
-        Click(point, front, thread, owner, true);
+        Click(point, front, thread, owner, ActionKind.Song);
         Refresh();
         return row;
     }
@@ -469,7 +565,7 @@ internal sealed class NetEaseQueuePanel
         var front = GetForegroundWindow();
         uint thread = GetWindowThreadProcessId(front, out int owner);
         Check(thread != 0 && Available(window), "前台或控件不可用");
-        Click(Point(button), front, thread, owner, false);
+        Click(Point(button), front, thread, owner, ActionKind.Close);
         Refresh();
         Wait(150);
         for (int retry = 0; retry < 5; retry++)
@@ -480,10 +576,15 @@ internal sealed class NetEaseQueuePanel
         Check(Find("播放列表") == null, "队列未关闭");
     }
 
-    private void Click(int point, nint front, uint thread, int owner, bool twice)
+    private enum ActionKind { Song, Scroll, Close }
+
+    private void Click(int point, nint front, uint thread, int owner, ActionKind action)
     {
         Guard();
-        Check(twice != cleanup, "非法点播状态");
+        Check((action == ActionKind.Close) == cleanup, "非法点播状态");
+        bool twice = action == ActionKind.Song;
+        // 仅滚动条的单次消息带 Shift 修饰，系统键盘状态保持原样。
+        int modifier = action == ActionKind.Scroll ? 4 : 0;
         bool guarded = front != window.Host;
         Check(GetForegroundWindow() == front && Available(window) &&
             GetWindowThreadProcessId(front, out int pidAtPress) == thread && pidAtPress == owner, "前台或目标已变化");
@@ -494,16 +595,16 @@ internal sealed class NetEaseQueuePanel
             // 前台连续投递同一组按下和释放，避免两次按下之间被渲染阻塞拆成单击。
             foreach (uint msg in twice ? new uint[] { 0x201, 0x203 } : new uint[] { 0x201 })
             {
-                if (twice) cancellation.ThrowIfCancellationRequested();
+                if (!cleanup) cancellation.ThrowIfCancellationRequested();
                 Check(SameWindow() && IsWindowEnabled(window.Widget) != guarded && GetForegroundWindow() == front &&
-                    PostMessageW(window.Widget, msg, 1, point), "派发失败");
+                    PostMessageW(window.Widget, msg, 1 | modifier, point), "派发失败");
                 try
                 {
                     if (guarded) window.WaitForPress(renderer, front, thread, owner);
                 }
                 finally
                 {
-                    Check(window.Attached(renderer) && PostMessageW(window.Widget, 0x202, 0, point), "释放按键失败");
+                    Check(window.Attached(renderer) && PostMessageW(window.Widget, 0x202, modifier, point), "释放按键失败");
                 }
                 if (guarded) Thread.Sleep(36);
             }

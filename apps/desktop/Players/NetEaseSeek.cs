@@ -71,6 +71,25 @@ internal sealed record NetEaseSeek(int Pid, nint Host, nint Browser, nint Widget
         return surface != 0 && !ambiguous && GetClientRect(surface, out size);
     }
 
+    // 窗口隐藏/最小化时，CEF 可能保留按显示缩放换算前的绘图表面，而渲染器仍是物理像素。
+    // 仅在宽高同时符合该窗口实际 DPI、独立绘图表面也一致时接受，不能据此缩放点击坐标。
+    internal static bool FitsSurface(tagRECT renderer, tagRECT surface, int dpi)
+    {
+        if (renderer.right is < 300 or > 30000 || renderer.bottom is < 150 or > 30000 ||
+            surface.right is < 300 or > 30000 || surface.bottom is < 150 or > 30000) return false;
+        bool Fits(double factor) => Math.Abs(renderer.right - surface.right * factor) <= 3 &&
+            Math.Abs(renderer.bottom - surface.bottom * factor) <= 3;
+        return Fits(1) || (dpi is > 96 and <= 384 && Fits(dpi / 96d));
+    }
+
+    internal bool FitsRenderer(nint renderer, tagRECT size, tagRECT box)
+    {
+        if (FitsSurface(size, box, 96)) return true;
+        int dpi = GetDpiForWindow(Widget);
+        return GetDpiForWindow(renderer) == dpi && FitsSurface(size, box, dpi) &&
+            Surface(out var surface) && surface.right == box.right && surface.bottom == box.bottom;
+    }
+
     private static IAccessible? Accessible(IUIAutomationElement node) =>
         (node.GetCurrentPattern(Legacy) as IUIAutomationLegacyIAccessiblePattern)?.GetIAccessible();
 
@@ -106,13 +125,12 @@ internal sealed record NetEaseSeek(int Pid, nint Host, nint Browser, nint Widget
                 if (!IsIconic(Host) || !Matches(Widget, Pid, "Chrome_WidgetWin_0") ||
                     GetParent(Widget) != Browser || GetParent(Browser) != Host || !current()) return false;
                 // 渲染器宽度可能因缩放向上取整，用该控件仍保留的绘图表面尺寸避免反复增宽。
-                if (!Surface(out var surface) || Math.Abs(surface.right - size.right) > 3 ||
-                    Math.Abs(surface.bottom - size.bottom) > 3) return false;
+                if (!Surface(out var surface) || !FitsRenderer(renderer, size, surface)) return false;
                 sized = SetWindowPos(Widget, 0, 0, 0, surface.right, surface.bottom, RetainPlacement);
                 if (!sized || token.WaitHandle.WaitOne(150) || !IsIconic(Host)) return false;
             }
             if (!Attached(renderer) || !GetClientRect(Widget, out box) ||
-                Math.Abs(size.right - box.right) > 3 || Math.Abs(size.bottom - box.bottom) > 3 ||
+                !FitsRenderer(renderer, size, box) ||
                 findLine() is not { } node || Accessible(node) is not { } line ||
                 Accessible(root) is not { } document) return false;
             line.accLocation(out int left, out int top, out int width, out int height, 0);
@@ -129,7 +147,9 @@ internal sealed record NetEaseSeek(int Pid, nint Host, nint Browser, nint Widget
             var point = new tagPOINT { x = x, y = y };
             if (!ScreenToClient(Widget, ref point) || point.x < 1 || point.x >= box.right - 1 ||
                 point.y < box.bottom / 2 || point.y >= box.bottom || Math.Abs(point.x - (x - left)) > 3 ||
-                (sized && !IsIconic(Host))) return false;
+                (sized && !IsIconic(Host)) || !GetClientRect(Widget, out var latest) ||
+                latest.right != box.right || latest.bottom != box.bottom ||
+                !GetClientRect(renderer, out var live) || !FitsRenderer(renderer, live, latest)) return false;
 
             // CEF 单击时可能采用当前系统指针位置。显式完成短拖动，全程不移动系统光标。
             int end = (point.y << 16) | point.x;
@@ -235,6 +255,7 @@ internal sealed record NetEaseSeek(int Pid, nint Host, nint Browser, nint Widget
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(nint window, out int pid);
     [DllImport("user32.dll")] private static extern nint GetParent(nint h);
     [DllImport("user32.dll")] private static extern bool IsIconic(nint h);
+    [DllImport("user32.dll")] private static extern int GetDpiForWindow(nint h);
     [DllImport("user32.dll")] private static extern bool GetClientRect(nint h, out tagRECT rect);
     [DllImport("user32.dll")] private static extern bool ScreenToClient(nint h, ref tagPOINT point);
     [DllImport("user32.dll")] private static extern bool PostMessageW(nint h, uint message, nint wp, nint lp);

@@ -17,7 +17,7 @@ const bindingToken = 'queue-render-browser-test-token';
 const deviceToken = 'queue-render-desktop-test-token';
 server.store.createDevice('dev_queue', '我的电脑', deviceToken, Date.now());
 server.store.createBinding('bnd_queue', 'dev_queue', bindingToken, '测试浏览器', Date.now());
-const items = Array.from({ length: 128 }, (_, index) => ({
+const items = Array.from({ length: 417 }, (_, index) => ({
   id: String(1000 + index), title: '曲目 ' + (index + 1), artist: '演奏者', album: '专辑', duration: 151 + index,
 }));
 items[45].title = '曲目测试 <img src=x onerror=alert(1)>'.repeat(5);
@@ -278,6 +278,36 @@ try {
   await show('.queue-insert-help');
   assert.equal(commands.length, 14);
   console.log('PASS: optional insert, single-use, cancel, queue refresh, stale rows, real-state confirmation and failure');
+  // 从第 2 页一直翻到不足一页的末尾，验证虚拟列表回收后仍按真实 ID 点歌。
+  await page.tap('.queue-insert');
+  let requests = commands.length;
+  for (let offset = 60; offset < items.length; offset += 30) {
+    await page.$eval('.queue-scroll', el => el.scrollTop = el.scrollHeight);
+    await replyPage(++requests, offset);
+    await show(row(offset));
+    assert(await page.$$eval('.queue-row', x => x.length <= 90));
+  }
+  const last = items.length - 1;
+  await page.$eval(row(last), el => el.scrollIntoView({ block: 'center' }));
+  await page.tap(row(last));
+  await waitForCommand(++requests);
+  const tail = commands.at(-1);
+  assert.equal(tail.name, 'playQueueItem');
+  assert.equal(tail.queueItemId, items[last].id);
+  assert.equal(tail.queueToken, state.queue.token);
+  respond(tail, {});
+  report({ queue: withInsert(last, 4), track: track(last) });
+  await show(row(last) + '[aria-current="true"]:not(.is-waiting)');
+  for (let offset = 300; offset >= 0; offset -= 30) {
+    await page.$eval('.queue-scroll', el => el.scrollTop = 0);
+    await replyPage(++requests, offset);
+    await show(row(offset));
+    assert(await page.$$eval('.queue-row', x => x.length <= 90));
+  }
+  await page.tap('[aria-label="定位当前歌曲"]');
+  await replyPage(++requests, 390);
+  await show(row(last) + '[aria-current="true"]');
+  console.log('PASS: 417 songs, end-to-end paging, last item selection, reverse paging and relocation');
   desktop.close();
   await waitFor(page, () => !document.querySelector('.queue-open') && !document.querySelector('.queue-sheet').open);
   assert.equal(await page.$$eval('.queue-row', list => list.length), 0);
