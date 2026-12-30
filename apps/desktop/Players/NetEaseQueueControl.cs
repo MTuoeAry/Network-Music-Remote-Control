@@ -224,12 +224,12 @@ internal sealed class NetEaseQueuePanel
         return rows;
     }
 
-    // 预定位只能滚动。新位置或点歌到达后，在下一次滚动前让出面板。
-    internal void Preview(int index, Func<bool> superseded)
+    // 预定位只能滚动。同向翻页可以接着加载，点歌到达后让出面板。
+    internal void Preview(QueueScroll scroll)
     {
-        if ((uint)index >= songs.Length) return;
-        try { Locate(songs[index], null, out _, superseded); }
-        catch (OperationCanceledException) when (!cancellation.IsCancellationRequested && superseded()) { }
+        if ((uint)scroll.Start.Index >= songs.Length) return;
+        try { Locate(songs[scroll.Start.Index], null, out _, scroll); }
+        catch (OperationCanceledException) when (!cancellation.IsCancellationRequested && scroll.Superseded()) { }
     }
 
     internal string? PlayPrepared(Song[] expected, Song target, Func<bool> current, CancellationToken token,
@@ -414,7 +414,21 @@ internal sealed class NetEaseQueuePanel
         return Math.Clamp((int)Math.Round((index + .5) * pitch * viewport / height), 4, viewport - 4);
     }
 
-    private bool JumpToRegion(int index, (Element Row, Song Song)[] rows, Func<bool>? superseded)
+    internal static int ScrollTarget(int index, int through, int pitch, int height)
+    {
+        // 只在下一段尚未加载时触发提前加载，表格已足够长就按手机实际位置对齐。
+        return through > index && through * pitch >= height ? through : index;
+    }
+
+    // 最后一行可能只加载了上边缘。高度增长后，允许再对齐一次真正的列表底部。
+    internal static bool NeedsExpansion(int index, int count, int pitch, int height) =>
+        (index == count - 1 ? count : index) * pitch >= height;
+
+    // 已经滚到手机所在的一屏时先重新匹配，避免继续滚出一百多行后又要回头。
+    internal static bool NearLanding(int index, int pitch, int previousHeight, int viewport) =>
+        Math.Abs(index * pitch - previousHeight) <= viewport;
+
+    private bool JumpToRegion(int index, (Element Row, Song Song)[] rows, QueueScroll? preview)
     {
         // 仅支持已核实过的列表结构。轨道与窗口边框相邻，必须用 MSAA 重新命中空白容器。
         var view = walker.GetLastChildElement(panel);
@@ -441,7 +455,14 @@ internal sealed class NetEaseQueuePanel
             previous = r.top;
         }
         var table = grid.CurrentBoundingRectangle;
-        if (pitch == null || ScrollOffset(index, pitch.Value, table.bottom - table.top,
+        if (pitch == null) return false;
+        int requested = index;
+        // 预读可能已把电脑滚到手机前面。只要手机仍在连续向下翻，就允许接着加载。
+        bool forward = preview is { } move && (move.Start.Advancing || index > rows[^1].Song.Order);
+        int? Limit() => forward ? preview?.ForwardLimit(songs.Length, Environment.TickCount64) : null;
+        if (Limit() is int through)
+            index = ScrollTarget(index, through, pitch.Value, table.bottom - table.top);
+        if (ScrollOffset(index, pitch.Value, table.bottom - table.top,
             bounds.bottom - bounds.top) is not int offset) return false;
 
         int x = bounds.right + (int)Math.Round(gap * .35), y = bounds.top + offset;
@@ -453,30 +474,54 @@ internal sealed class NetEaseQueuePanel
             target.accLocation(out int l, out int t, out int width, out int height, 0);
             return l == bounds.left && t == bounds.top && l + width == area.right && t + height == bounds.bottom;
         }
-        if (!OnTrack()) { Wait(60); if (!OnTrack()) return false; }
+        // 首次打开列表时轨道可能仍在移动。只在滚动预览时多给一次实测命中的机会。
+        for (int retry = 0; !OnTrack(); retry++)
+        {
+            if (retry >= (forward ? 2 : 1)) return false;
+            if (preview?.Superseded() == true && Limit() == null) return false;
+            Wait(60);
+        }
         var point = new tagPOINT { x = x, y = y };
         if (!ScreenToClient(window.Widget, ref point) || !GetClientRect(window.Widget, out var box) ||
             point.x <= 0 || point.x >= box.right || point.y <= 0 || point.y >= box.bottom) return false;
         uint thread = GetWindowThreadProcessId(initialFront, out int owner);
         if (thread == 0 || !OnTrack()) return false;
 
-        // 末页可能分批加载。表格高度确实增长且目标还在已加载区域之外时，
-        // 继续操作同一条已验证的轨道。最终仍重新读取全部可见行，逐项匹配后才允许选择。
+        // 连续翻页只允许共用滚动条底部。反向、暂停或已有足够内容就停止预读。
+        // 连续两次操作间必须看到表格增长和命中校验，选歌时仍需整段重新匹配。
+        bool CanContinue()
+        {
+            if (offset == height - 4 && Limit() is int limit &&
+                (limit == songs.Length - 1 || limit * pitch.Value >= table.bottom - table.top))
+            {
+                index = limit;
+                return true;
+            }
+            return index == requested && preview?.Superseded() != true;
+        }
         for (int i = 0; ; i++)
         {
-            if (superseded?.Invoke() == true) throw new OperationCanceledException();
+            if (!CanContinue())
+            {
+                if (i == 0) return false;
+                break;
+            }
             Click((point.y << 16) | point.x, initialFront, thread, owner, ActionKind.Scroll);
-            if (i >= 4 || offset != height - 4 || index * pitch.Value < table.bottom - table.top) break;
+            if (i >= 4 || offset != height - 4 ||
+                !NeedsExpansion(index, songs.Length, pitch.Value, table.bottom - table.top)) break;
             int lastHeight = table.bottom - table.top;
-            for (int poll = 0; poll < 6; poll++)
+            for (int poll = 0; poll < 10; poll++)
             {
                 Wait(35);
-                if (superseded?.Invoke() == true) break;
+                if (!CanContinue()) break;
                 table = grid.CurrentBoundingRectangle;
                 if (table.bottom - table.top > lastHeight) break;
             }
-            if (table.bottom - table.top <= lastHeight || table.bottom - table.top > (index + .5) * pitch.Value ||
-                !OnTrack()) break;
+            if (table.bottom - table.top <= lastHeight ||
+                !NeedsExpansion(index, songs.Length, pitch.Value, table.bottom - table.top)) break;
+            if (preview?.Latest() is { } latest && latest.Index != songs.Length - 1 &&
+                NearLanding(latest.Index, pitch.Value, lastHeight, height)) break;
+            if (!OnTrack()) break;
             var updated = new tagPOINT { x = x, y = y };
             if (!ScreenToClient(window.Widget, ref updated) || updated.x != point.x || updated.y != point.y) break;
         }
@@ -491,47 +536,66 @@ internal sealed class NetEaseQueuePanel
         viewport.left >= panel.left && viewport.right <= panel.right && viewport.right > viewport.left &&
         row.top >= viewport.top && row.bottom <= viewport.bottom && row.bottom > row.top;
 
-    private bool RowVisible(tagRECT area, tagRECT row)
+    // CEF 会把露出一点的行也当成已滚入视口。借相邻行多滚一行，随后仍重新按目标整段核对。
+    internal static int ScrollAnchor(int index, int first, int last, tagRECT viewport, tagRECT row)
+    {
+        if (row.bottom > row.top)
+        {
+            if (row.bottom > viewport.bottom && index < last) return index + 1;
+            if (row.top < viewport.top && index > first) return index - 1;
+        }
+        return index;
+    }
+
+    private tagRECT Viewport()
     {
         var view = walker.GetLastChildElement(panel);
-        if (view?.CurrentControlType != 50026) return false;
+        if (view?.CurrentControlType != 50026) return default;
         var frame = ui.RawViewWalker.GetParentElement(view);
-        return frame?.CurrentControlType == 50026 && FullyVisible(area, frame.CurrentBoundingRectangle, row);
+        return frame?.CurrentControlType == 50026 ? frame.CurrentBoundingRectangle : default;
     }
 
     internal Element Locate(Song song) => Locate(song, null, out _);
 
     // 同屏时复用本轮已经逐行核对的顺序。滚动或遇到失效控件后重新定位。
     private Element Locate(Song song, (Element Row, Song Song)[]? initial, out (Element Row, Song Song)[] rows,
-        Func<bool>? superseded = null)
+        QueueScroll? preview = null)
     {
         int failures = 0;
         int lastJump = -1;
+        bool triedCover = false;
         for (int step = 0; step < 20;)
         {
             try
             {
-                if (superseded?.Invoke() == true) throw new OperationCanceledException();
+                if (preview?.Superseded() == true) throw new OperationCanceledException();
                 rows = initial ?? Rows();
                 initial = null;
                 var match = rows.MinBy(x => Math.Abs(x.Song.Order - song.Order));
                 var b = match.Row.CurrentBoundingRectangle;
                 var area = panel.CurrentBoundingRectangle;
-                if (match.Song == song && RowVisible(area, b))
+                var viewport = match.Song == song ? Viewport() : default;
+                if (match.Song == song && FullyVisible(area, viewport, b))
                     return match.Row;
                 // 每次跳转后都重新匹配整段。没有进展或无法验证轨道时，回到逐屏滚动。
-                // 最后一行有时已在 UIA 中却仍被底部裁掉，ScrollIntoView 会一直原地不动。
-                // 表格加载到末尾后再按实际高度对齐一次，仍须完整露出并重新核对封面。
-                if ((Math.Abs(match.Song.Order - song.Order) > 8 || song.Order == songs.Length - 1) &&
+                // 末行已经存在时先让封面滚入视口。若依然裁切，再按实际列表高度对齐一次。
+                bool alignEnd = song.Order == songs.Length - 1 && (match.Song != song || triedCover);
+                if ((Math.Abs(match.Song.Order - song.Order) > 8 || alignEnd) &&
                     lastJump != match.Song.Order &&
-                    JumpToRegion(song.Order, rows, superseded))
+                    JumpToRegion(song.Order, rows, preview))
                     lastJump = match.Song.Order;
                 else
                 {
-                    // 末行可能只有几像素可见。CEF 认为行已在视口中，此时要求把封面滚入视口。
-                    var cover = match.Song == song ? walker.GetFirstChildElement(match.Row) : null;
-                    if (superseded?.Invoke() == true) throw new OperationCanceledException();
-                    Scroll(cover?.CurrentControlType == 50006 ? cover : match.Row);
+                    var anchor = match;
+                    if (match.Song == song && viewport.bottom > viewport.top)
+                    {
+                        int first = rows[0].Song.Order;
+                        anchor = rows[ScrollAnchor(song.Order, first, rows[^1].Song.Order, viewport, b) - first];
+                    }
+                    if (anchor.Song == song) triedCover = true;
+                    var cover = anchor.Song == song ? walker.GetFirstChildElement(match.Row) : null;
+                    if (preview?.Superseded() == true) throw new OperationCanceledException();
+                    Scroll(cover?.CurrentControlType == 50006 ? cover : anchor.Row);
                 }
                 step++;
                 failures = 0;
@@ -619,9 +683,10 @@ internal sealed class NetEaseQueuePanel
         uint thread = GetWindowThreadProcessId(front, out int owner);
         Check(thread != 0 && Available(window), "前台或控件不可用");
         Click(Point(button), front, thread, owner, ActionKind.Close);
+        // 遮罩点击后，实际命中播放列表按钮即可确认已关闭。慢动画仍有原有的重试时间。
+        if (Hit(button, "playlist")) return;
         Refresh();
-        Wait(150);
-        for (int retry = 0; retry < 5; retry++)
+        for (int retry = 0; retry < 8; retry++)
         {
             if (Hit(button, "playlist")) return;
             Wait(65);

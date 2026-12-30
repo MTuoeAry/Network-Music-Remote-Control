@@ -32,7 +32,7 @@ internal sealed class QueuePreviewService : IPlayerAdapter, IQueuePlayer, IQueue
             var view = View;
             if (view.Descriptor.Token != key) throw new InvalidOperationException();
             Console.WriteLine("OPEN");
-            serve(this, view.Current.Id, (i, _) => Console.WriteLine("POSITION " + i));
+            serve(this, view.Current.Id, scroll => Console.WriteLine("POSITION " + scroll.Start.Index));
             Console.WriteLine("CLOSED");
             return Task.CompletedTask;
         });

@@ -35,10 +35,10 @@ public sealed partial class SmtcPlayerAdapter
                 {
                     panel.CheckActive(view.Current);
                     bool first = true;
-                    serve(panel, view.Current.Id, (position, superseded) =>
+                    serve(panel, view.Current.Id, scroll =>
                     {
                         if (!SameQueue(session, revision, queueToken, token)) throw new OperationCanceledException();
-                        if (!first || position != view.Current.Order) panel.Preview(position, superseded);
+                        if (!first || scroll.Start.Index != view.Current.Order) panel.Preview(scroll);
                         first = false;
                     });
                 });

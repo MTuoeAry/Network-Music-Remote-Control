@@ -4,11 +4,38 @@ using System.Threading.Tasks;
 
 namespace Nmrc.Desktop.Players;
 
+// 以手机提示的到达间隔判断连续翻页，面板还在打开或重绘时也能保留最近一次移动。
+internal readonly record struct QueuePosition(int Index, long At, bool Advancing = false)
+{
+    internal QueuePosition Move(int index, long now)
+    {
+        int delta = index - Index;
+        return new(index, now, now - At is >= 0 and <= 700 && delta >= NetEaseQueueSession.PageSize);
+    }
+
+    // 连续翻页每次约移动一至两页。最多准备三次提示的距离，停下或倒退就按实际位置定位。
+    internal int LoadThrough(int count, long now) =>
+        Advancing && now - At is >= 0 and <= 700 ? Math.Min(count - 1, Index + 6 * NetEaseQueueSession.PageSize) : Index;
+}
+
+internal readonly record struct QueueScroll(QueuePosition Start, Func<QueuePosition?> Latest)
+{
+    internal bool Superseded() => Latest() != Start;
+
+    // 连续滚到当前加载区底部时，同向的新提示可以共用已经核对的滚动条。
+    internal int? ForwardLimit(int count, long now)
+    {
+        if (Latest() is not { } latest || latest.Index < Start.Index) return null;
+        int limit = latest.LoadThrough(count, now);
+        return latest == Start || limit > latest.Index ? limit : null;
+    }
+}
+
 // 一个播放器只保留最后一个可见位置。面板的打开、滚动、点歌与清理始终在同一 MTA 线程。
 // 提示只提供序号。只有真实点歌才能提交 Play 委托，且一旦进入委托，失败也不能补点。
 internal sealed class QueuePreview<TPanel>(int idleMs = 9000)
 {
-    internal delegate void ServePanel(TPanel panel, string original, Action<int, Func<bool>> scroll);
+    internal delegate void ServePanel(TPanel panel, string original, Action<QueueScroll> scroll);
     internal delegate Task OpenPanel(CancellationToken token, ServePanel serve);
 
     private sealed class Visit(string key, int index, CancellationToken connection)
@@ -18,7 +45,8 @@ internal sealed class QueuePreview<TPanel>(int idleMs = 9000)
         internal readonly CancellationTokenSource Lifetime = CancellationTokenSource.CreateLinkedTokenSource(connection);
         internal readonly AutoResetEvent Wake = new(false);
         internal Task Done = Task.CompletedTask;
-        internal int? Next = index;
+        internal QueuePosition Position = new(index, Environment.TickCount64);
+        internal bool Pending = true;
         internal TaskCompletionSource? Paused;
         internal string? Original;
         internal Func<TPanel, string?>? Play;
@@ -37,7 +65,8 @@ internal sealed class QueuePreview<TPanel>(int idleMs = 9000)
             if (connection.IsCancellationRequested || _visit?.Play != null || _visit?.Paused != null) return;
             if (_visit is { } old && old.Key == key && old.Connection == connection && !old.Lifetime.IsCancellationRequested)
             {
-                old.Next = index;
+                old.Position = old.Position.Move(index, Environment.TickCount64);
+                old.Pending = true;
                 old.Lifetime.CancelAfter(idleMs);
                 old.Wake.Set();
                 return;
@@ -69,25 +98,26 @@ internal sealed class QueuePreview<TPanel>(int idleMs = 9000)
         }
     }
 
-    private void Serve(Visit visit, TPanel panel, string original, Action<int, Func<bool>> scroll)
+    private void Serve(Visit visit, TPanel panel, string original, Action<QueueScroll> scroll)
     {
         var token = visit.Lifetime.Token;
         WaitHandle[] signals = [visit.Wake, token.WaitHandle];
-        bool Superseded()
+        QueuePosition? Latest()
         {
-            lock (_gate) return visit.Next != null || visit.Paused != null || visit.Play != null || token.IsCancellationRequested;
+            lock (_gate) return visit.Paused != null || visit.Play != null || token.IsCancellationRequested
+                ? null : visit.Position;
         }
         while (!token.IsCancellationRequested)
         {
-            int? index;
+            QueuePosition? position;
             Func<TPanel, string?>? play;
             lock (_gate)
             {
                 visit.Paused?.TrySetResult();
                 play = visit.Play;
                 if (play != null && original != visit.Original) return;
-                index = visit.Next;
-                visit.Next = null;
+                position = visit.Pending ? visit.Position : null;
+                visit.Pending = false;
             }
             if (play != null)
             {
@@ -96,7 +126,7 @@ internal sealed class QueuePreview<TPanel>(int idleMs = 9000)
                 visit.ActiveRow = play(panel);
                 return;
             }
-            if (index.HasValue) scroll(index.Value, Superseded);
+            if (position.HasValue) scroll(new(position.Value, Latest));
             else WaitHandle.WaitAny(signals);
         }
     }
@@ -108,7 +138,7 @@ internal sealed class QueuePreview<TPanel>(int idleMs = 9000)
         {
             if (_visit == null) return Task.CompletedTask;
             if (_visit.Key != key || _visit.Lifetime.IsCancellationRequested) return StopLocked();
-            _visit.Next = null;
+            _visit.Pending = false;
             _visit.Paused ??= new(TaskCreationOptions.RunContinuationsAsynchronously);
             _visit.Wake.Set();
             return Task.WhenAny(_visit.Done, _visit.Paused.Task);

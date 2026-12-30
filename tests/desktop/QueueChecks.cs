@@ -149,6 +149,14 @@ internal static class QueueChecks
         Check(NetEaseQueuePanel.ScrollOffset(416, 0, 33373, 633) == null);
         Check(NetEaseQueuePanel.ScrollOffset(416, 80, 633, 633) == null);
         Check(NetEaseQueuePanel.ScrollOffset(-1, 80, 33373, 633) == null);
+        Check(NetEaseQueuePanel.NeedsExpansion(416, 417, 64, 26630));
+        Check(!NetEaseQueuePanel.NeedsExpansion(416, 417, 64, 26698));
+        Check(!NetEaseQueuePanel.NeedsExpansion(405, 417, 64, 26630));
+        Check(NetEaseQueuePanel.NeedsExpansion(405, 417, 64, 24522));
+        Check(NetEaseQueuePanel.NearLanding(210, 64, 13574, 506));
+        Check(NetEaseQueuePanel.NearLanding(405, 64, 25916, 506));
+        Check(!NetEaseQueuePanel.NearLanding(236, 64, 13574, 506));
+        Check(!NetEaseQueuePanel.NearLanding(326, 64, 24522, 506));
         Console.WriteLine("PASS: 417-song queue, partial pages, long-distance scrolling and stale row protection");
     }
 
@@ -164,6 +172,13 @@ internal static class QueueChecks
             Check(!NetEaseQueuePanel.FullyVisible(panel, viewport, row with { top = header - 1 }));
             Check(!NetEaseQueuePanel.FullyVisible(panel, viewport, row with { top = height - 55, bottom = height + 25 }));
             Check(!NetEaseQueuePanel.FullyVisible(panel, default, row));
+            var clipped = row with { top = height - 43, bottom = height - 43 + rowHeight };
+            var above = row with { top = header - 1 };
+            Check(NetEaseQueuePanel.ScrollAnchor(405, 396, 415, viewport, clipped) == 406);
+            Check(NetEaseQueuePanel.ScrollAnchor(405, 396, 415, viewport, above) == 404);
+            Check(NetEaseQueuePanel.ScrollAnchor(0, 0, 17, viewport, above) == 0);
+            Check(NetEaseQueuePanel.ScrollAnchor(416, 397, 416, viewport, clipped) == 416);
+            Check(NetEaseQueuePanel.ScrollAnchor(405, 396, 415, viewport, default) == 405);
         }
         Console.WriteLine("PASS: measured scroll viewport accepts first rows at both scales and rejects clipped rows");
         var renderer = Box(1322, 940);

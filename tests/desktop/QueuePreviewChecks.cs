@@ -27,13 +27,14 @@ internal static class QueuePreviewChecks
             Worker = Environment.CurrentManagedThreadId;
             try
             {
-                serve(this, "original", (index, superseded) =>
+                serve(this, "original", scroll =>
                 {
                     token.ThrowIfCancellationRequested();
                     SameThread &= Worker == Environment.CurrentManagedThreadId;
+                    int index = scroll.Start.Index;
                     Positions.Add(index);
                     Moved.TrySetResult();
-                    DuringScroll?.Invoke(index, superseded);
+                    DuringScroll?.Invoke(index, scroll.Superseded);
                 });
             }
             finally
@@ -67,6 +68,29 @@ internal static class QueuePreviewChecks
         Check(!Accept(417, queue) && !Accept(-1, queue) && !Accept(3, queue with { CanPlay = false }));
         Check(!Accept(1, queue, new string('a', 32)) && !Accept(1, queue, Key, ",\"queueItemId\":\"2\""));
         Console.WriteLine("PASS: preview rejects unexpected desktop fields, stale tokens, read-only and out-of-range rows");
+
+        var initial = new QueuePosition(26, 100);
+        var fast = initial.Move(86, 450);
+        Check(initial.LoadThrough(417, 200) == 26 && fast.LoadThrough(417, 500) == 266);
+        Check(fast.LoadThrough(417, 1200) == 86 && fast.Move(26, 790).LoadThrough(417, 800) == 26);
+        Check(fast.Move(95, 600).LoadThrough(417, 650) == 95);
+        Check(fast.Move(146, 1500).LoadThrough(417, 1600) == 146);
+        Check(fast.Move(146, 800).LoadThrough(417, 820) == 326);
+        Check(fast.Move(405, 800).LoadThrough(417, 820) == 416);
+        QueuePosition? latest = fast;
+        var live = new QueueScroll(fast, () => latest);
+        Check(!live.Superseded() && live.ForwardLimit(417, 460) == 266);
+        latest = fast.Move(116, 700);
+        Check(live.Superseded() && live.ForwardLimit(417, 710) == 296);
+        Check(live.ForwardLimit(417, 1600) == null);
+        latest = latest.Value.Move(96, 900);
+        Check(live.Superseded() && live.ForwardLimit(417, 930) == null);
+        latest = null;
+        Check(live.Superseded() && live.ForwardLimit(417, 950) == null);
+        Check(NetEaseQueuePanel.ScrollTarget(86, 266, 64, 13268) == 266);
+        Check(NetEaseQueuePanel.ScrollTarget(86, 266, 64, 26700) == 86);
+        Check(NetEaseQueuePanel.ScrollTarget(405, 416, 80, 33373) == 405);
+        Console.WriteLine("PASS: only recent fast forward paging can load ahead, bounded by the actual grid and queue");
 
         var preview = new QueuePreview<Panel>();
         var panel = new Panel();
