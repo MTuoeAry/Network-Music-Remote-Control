@@ -381,10 +381,13 @@ try {
       for (let offset = 30; offset < items.length; offset += 30) {
         await page.$eval('.queue-scroll', el => el.scrollTop = el.scrollHeight);
         await show(row(offset));
+        await sleep(70);
       }
+      // 连续翻页中也要传递非首尾位置。末页贴底后应提前完整露出最后一行。
+      assert.match(output, /POSITION [1-3]\d\d\b/);
       await page.$eval('.queue-scroll', el => el.scrollTop = el.scrollHeight);
-      for (let i = 0; i < 60 && !/POSITION 41[0-6]/.test(output); i++) await sleep(25);
-      assert.match(output, /POSITION 41[0-6]/);
+      for (let i = 0; i < 60 && !/POSITION 416\b/.test(output); i++) await sleep(25);
+      assert.match(output, /POSITION 416\b/);
       assert.doesNotMatch(output, /SELECT|CLOSED/);
       await page.tap(row(last));
       await show(row(last) + '[aria-current="true"]:not(.is-waiting)');

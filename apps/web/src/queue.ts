@@ -49,10 +49,16 @@ export function createQueue(handlers: QueueHandlers, clock: (seconds: number) =>
   let lastKey = '';
   let frame = 0;
   let previewTimer = 0;
+  let scrollingSince: number | undefined;
   let preview: { token: string; index: number; at: number } | null = null;
 
-  function releasePreview() {
+  function stopPreviewTimer() {
     window.clearTimeout(previewTimer);
+    scrollingSince = undefined;
+  }
+
+  function releasePreview() {
+    stopPreviewTimer();
     if (preview) handlers.onQueuePreview(preview.token, null);
     preview = null;
   }
@@ -70,19 +76,29 @@ export function createQueue(handlers: QueueHandlers, clock: (seconds: number) =>
     handlers.onQueuePreview(queue.token, index);
   }
 
-  // 停稳后从实际可见的行取中点，分页回收前后的 scrollTop 不能用作全队列索引。
+  // 短滑停稳后发一次。连续翻页也要定期传递最新位置，否则电脑会一直停在首屏。
+  // 中间页按实际可见行取中点，首尾贴边时定位对应的边界行。
   function prepareVisible() {
     window.clearTimeout(previewTimer);
-    if (!canPreview()) return;
+    if (!canPreview()) { scrollingSince = undefined; return; }
+    const now = performance.now();
+    scrollingSince ??= now;
+    const delay = Math.min(160, scrollingSince + 320 - now);
     previewTimer = window.setTimeout(() => {
-      if (!canPreview()) return;
+      scrollingSince = undefined;
+      if (!queue || !canPreview() || !rows.childElementCount) return;
+      if (start === 0 && scroll.scrollTop <= 1) { prepare(0); return; }
+      if (end === queue.total && scroll.scrollHeight - scroll.scrollTop - scroll.clientHeight <= 1) {
+        prepare(end - 1);
+        return;
+      }
       const bounds = scroll.getBoundingClientRect();
       const y = (bounds.top + bounds.bottom) / 2;
       for (let i = 0; i < rows.childElementCount; i++) {
         const rect = rows.children[i]?.getBoundingClientRect();
         if (rect && rect.top <= y && rect.bottom > y) { prepare(start + i); break; }
       }
-    }, Math.max(160, 260 - (performance.now() - (preview?.at ?? 0))));
+    }, Math.max(0, delay, (preview?.at ?? 0) + 260 - now));
   }
 
   function visibilityChanged() {
@@ -129,7 +145,7 @@ export function createQueue(handlers: QueueHandlers, clock: (seconds: number) =>
     item.addEventListener('click', () => {
       if (!dialog.open || !item.isConnected || !queue?.canPlay || state.pending ||
           state.playback?.queue?.token !== token || queue.token !== token || song.id === queue.currentId) return;
-      window.clearTimeout(previewTimer);
+      stopPreviewTimer();
       if (!insertHelp.hidden) {
         setInsert(false);
         if (queue.canInsert === true) handlers.onInsertQueueItem(token, song.id);
