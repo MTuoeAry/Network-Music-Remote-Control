@@ -61,45 +61,68 @@ internal sealed class NetEasePlayMode
     private bool _readingQueue;
     private bool _canSeek;
 
+    internal readonly record struct State(Mode? Mode, NetEaseProgress.Sample? Progress,
+        bool CanSeek, NetEaseProgress.Sample? QueueCandidate);
+
     // UIA 可能阻塞。定期在 MTA 后台读取，不让每 300ms 的快照、切歌、音量等待它。
-    internal (Mode? Mode, NetEaseProgress.Sample? Progress, bool CanSeek, NetEaseProgress.Sample? QueueCandidate)
-        Snapshot(long generation, NetEaseProgress.Source? source)
+    internal State Snapshot(long generation, NetEaseProgress.Source? source)
     {
         lock (_gate)
         {
-            long age = Environment.TickCount64 - _sampled;
-            // 切换模式也会刷新 _sampled，不能因此推迟进度采样。
-            long progressAge = Environment.TickCount64 - _progressAt;
-            var sentAt = _queueSentAt;
-            bool fast = sentAt.HasValue && Environment.TickCount64 - sentAt.Value < 5500;
-            int interval = fast ? 105 : source?.Playing == true ? 800 : 1500;
-            if ((!_changing || _readingQueue) && _refresh.IsCompleted && (_generation != generation || _source != source ||
-                progressAge >= interval))
-            {
-                _refresh = Task.Run(() =>
-                {
-                    var reading = Read();
-                    NetEaseProgress.Sample? sample = null, candidate = null;
-                    if (reading != null && source is { } track && _toolbar is { } bar)
-                    {
-                        sample = _progress.Read(track, bar.Window, bar.Walker, bar.Raw, bar.Play, sentAt);
-                        candidate = _progress.Candidate;
-                    }
-                    lock (_gate)
-                    {
-                        Store(generation, reading);
-                        _source = source;
-                        _sample = sample;
-                        _queueCandidate = candidate;
-                        _canSeek = _toolbar?.SeekTarget != null;
-                        _progressAt = _sampled;
-                    }
-                });
-            }
-            if (generation != _generation || age >= 4000) return default;
-            bool fresh = source == _source && progressAge < 3500;
-            return (_last?.Value, fresh ? _sample : null, _canSeek, fresh ? _queueCandidate : null);
+            RequestRefresh(generation, source);
+            return Cached(generation, source);
         }
+    }
+
+    // 只有点歌确认会等待本次 UIA 实测，避免再隔一轮轮询才取回结果。等待时不持锁。
+    internal async Task<State> QueueSnapshotAsync(long generation, NetEaseProgress.Source source, CancellationToken token)
+    {
+        Task pending;
+        lock (_gate) pending = RequestRefresh(generation, source);
+        await pending.WaitAsync(token).ConfigureAwait(false);
+        lock (_gate) return Cached(generation, source);
+    }
+
+    // 两个入口共用同一项后台读取。以下方法在 _gate 内调用。
+    private Task RequestRefresh(long generation, NetEaseProgress.Source? source)
+    {
+        // 切换模式也会刷新 _sampled，不能因此推迟进度采样。
+        long progressAge = Environment.TickCount64 - _progressAt;
+        var sentAt = _queueSentAt;
+        bool fast = sentAt.HasValue && Environment.TickCount64 - sentAt.Value < 5500;
+        int interval = fast ? 55 : source?.Playing == true ? 800 : 1500;
+        if ((!_changing || _readingQueue) && _refresh.IsCompleted && (_generation != generation || _source != source ||
+            progressAge >= interval))
+        {
+            _refresh = Task.Run(() =>
+            {
+                var reading = Read();
+                NetEaseProgress.Sample? sample = null, candidate = null;
+                if (reading != null && source is { } track && _toolbar is { } bar)
+                {
+                    sample = _progress.Read(track, bar.Window, bar.Walker, bar.Raw, bar.Play, sentAt);
+                    candidate = _progress.Candidate;
+                }
+                lock (_gate)
+                {
+                    Store(generation, reading);
+                    _source = source;
+                    _sample = sample;
+                    _queueCandidate = candidate;
+                    _canSeek = _toolbar?.SeekTarget != null;
+                    _progressAt = _sampled;
+                }
+            });
+        }
+        return _refresh;
+    }
+
+    private State Cached(long generation, NetEaseProgress.Source? source)
+    {
+        long now = Environment.TickCount64;
+        if (generation != _generation || now - _sampled >= 4000) return default;
+        bool fresh = source == _source && now - _progressAt < 3500;
+        return new(_last?.Value, fresh ? _sample : null, _canSeek, fresh ? _queueCandidate : null);
     }
 
     internal void FinishQueueRead()

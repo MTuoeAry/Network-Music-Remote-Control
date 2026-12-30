@@ -134,7 +134,7 @@ public sealed partial class SmtcPlayerAdapter
         if (queue?.CurrentId != targetId || info.PlaybackStatus != Status.Playing || !UseNetEaseModes(session, info))
             return (queue, null);
         var source = new NetEaseProgress.Source(revision, media.Title, media.Artist, true);
-        var observed = _modes.Snapshot(revision, source);
+        var observed = await _modes.QueueSnapshotAsync(revision, source, token).ConfigureAwait(false);
         if (!observed.CanSeek || observed.QueueCandidate is not { } meter) return (queue, null);
         return (queue, new NetEaseQueue.Observation(media.Title, media.Artist, queue, meter, observed.Progress == meter));
     }
@@ -176,13 +176,13 @@ public sealed partial class SmtcPlayerAdapter
         var check = new NetEaseQueue.PlaybackCheck(view.Songs, target.Id);
         while (SameSession(session, revision, token))
         {
+            var (descriptor, sample) = await ObserveQueueAsync(session, revision, target.Id, token);
             NetEaseDirect.Delivery? delivery = null;
             if (sending.IsCompleted)
             {
                 delivery = await sending;
                 if (delivery == null) return false;
             }
-            var (descriptor, sample) = await ObserveQueueAsync(session, revision, target.Id, token);
             if (descriptor is { } queue)
             {
                 if (queue.CurrentId != view.Current.Id && queue.CurrentId != target.Id) return false;
@@ -202,7 +202,9 @@ public sealed partial class SmtcPlayerAdapter
                     SameQueue(session, revision, confirmedToken, token) &&
                     NetEaseQueue.Same(confirmedToken == queueToken ? view.Songs : expected, final.View.Songs, allowShuffleChange: insert);
             }
-            await Task.Delay(Environment.TickCount64 < fastUntil ? 75 : 350, token);
+            var delay = Task.Delay(Environment.TickCount64 < fastUntil ? 60 : 350, token);
+            if (delivery == null) await Task.WhenAny(sending, delay);
+            else await delay;
         }
         return false;
     }
