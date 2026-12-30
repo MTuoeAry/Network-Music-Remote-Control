@@ -57,7 +57,7 @@ internal sealed class NetEasePlayMode
     private NetEaseProgress.Sample? _sample;
     private NetEaseProgress.Sample? _queueCandidate;
     private long _progressAt;
-    private long _queueReadUntil;
+    private long? _queueSentAt;
     private bool _readingQueue;
     private bool _canSeek;
 
@@ -70,8 +70,9 @@ internal sealed class NetEasePlayMode
             long age = Environment.TickCount64 - _sampled;
             // 切换模式也会刷新 _sampled，不能因此推迟进度采样。
             long progressAge = Environment.TickCount64 - _progressAt;
-            bool observeStart = Environment.TickCount64 < _queueReadUntil;
-            int interval = observeStart ? 105 : source?.Playing == true ? 800 : 1500;
+            var sentAt = _queueSentAt;
+            bool fast = sentAt.HasValue && Environment.TickCount64 - sentAt.Value < 5500;
+            int interval = fast ? 105 : source?.Playing == true ? 800 : 1500;
             if ((!_changing || _readingQueue) && _refresh.IsCompleted && (_generation != generation || _source != source ||
                 progressAge >= interval))
             {
@@ -81,7 +82,7 @@ internal sealed class NetEasePlayMode
                     NetEaseProgress.Sample? sample = null, candidate = null;
                     if (reading != null && source is { } track && _toolbar is { } bar)
                     {
-                        sample = _progress.Read(track, bar.Window, bar.Walker, bar.Raw, bar.Play, observeStart);
+                        sample = _progress.Read(track, bar.Window, bar.Walker, bar.Raw, bar.Play, sentAt);
                         candidate = _progress.Candidate;
                     }
                     lock (_gate)
@@ -99,6 +100,11 @@ internal sealed class NetEasePlayMode
             bool fresh = source == _source && progressAge < 3500;
             return (_last?.Value, fresh ? _sample : null, _canSeek, fresh ? _queueCandidate : null);
         }
+    }
+
+    internal void FinishQueueRead()
+    {
+        lock (_gate) _queueSentAt = null;
     }
 
     private void Store(long generation, Reading? value)
@@ -133,7 +139,7 @@ internal sealed class NetEasePlayMode
                     _source = null;
                     _progressAt = 0;
                     _readingQueue = true;
-                    _queueReadUntil = Environment.TickCount64 + 5500;
+                    _queueSentAt = Environment.TickCount64;
                 }
                 dispatched();
             }

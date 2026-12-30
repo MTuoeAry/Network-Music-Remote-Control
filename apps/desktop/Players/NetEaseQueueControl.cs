@@ -121,12 +121,19 @@ internal sealed class NetEaseQueuePanel
     internal bool Minimized => IsIconic(window.Host);
     internal bool Visible => IsWindowVisible(window.Host);
 
+    // 后台滚动在按下到释放之间会临时禁用渲染控件。此时并发的分页读取应等它恢复后
+    // 再判断真实可用性，避免把一次短暂保护广播成只读状态，导致手机撤销预定位。
+    private static readonly object InputGate = new();
+
     internal static bool Available(NetEaseSeek target)
     {
-        var front = GetForegroundWindow();
-        return IsWindowEnabled(target.Host) && IsWindowEnabled(target.Browser) && IsWindowEnabled(target.Widget) &&
-            GetWindowThreadProcessId(front, out int pid) != 0 &&
-            AcceptFocus(front, pid, target.Host, target.Pid, IsWindowVisible(front), IsWindowEnabled(front), IsIconic(front));
+        lock (InputGate)
+        {
+            var front = GetForegroundWindow();
+            return IsWindowEnabled(target.Host) && IsWindowEnabled(target.Browser) && IsWindowEnabled(target.Widget) &&
+                GetWindowThreadProcessId(front, out int pid) != 0 &&
+                AcceptFocus(front, pid, target.Host, target.Pid, IsWindowVisible(front), IsWindowEnabled(front), IsIconic(front));
+        }
     }
 
     // 仅接受主窗口自己或其他应用的正常前台窗口。网易云自己的对话框不能视作主窗口。
@@ -478,6 +485,20 @@ internal sealed class NetEaseQueuePanel
         return true;
     }
 
+    // 标题栏高度随显示缩放变化。按滚动区域的静止外框检查整行，不能用固定像素推算。
+    internal static bool FullyVisible(tagRECT panel, tagRECT viewport, tagRECT row) =>
+        viewport.top > panel.top && viewport.bottom <= panel.bottom &&
+        viewport.left >= panel.left && viewport.right <= panel.right && viewport.right > viewport.left &&
+        row.top >= viewport.top && row.bottom <= viewport.bottom && row.bottom > row.top;
+
+    private bool RowVisible(tagRECT area, tagRECT row)
+    {
+        var view = walker.GetLastChildElement(panel);
+        if (view?.CurrentControlType != 50026) return false;
+        var frame = ui.RawViewWalker.GetParentElement(view);
+        return frame?.CurrentControlType == 50026 && FullyVisible(area, frame.CurrentBoundingRectangle, row);
+    }
+
     internal Element Locate(Song song) => Locate(song, null, out _);
 
     // 同屏时复用本轮已经逐行核对的顺序。滚动或遇到失效控件后重新定位。
@@ -496,10 +517,13 @@ internal sealed class NetEaseQueuePanel
                 var match = rows.MinBy(x => Math.Abs(x.Song.Order - song.Order));
                 var b = match.Row.CurrentBoundingRectangle;
                 var area = panel.CurrentBoundingRectangle;
-                if (match.Song == song && b.top >= area.top + 72 && b.bottom <= area.bottom && b.bottom > b.top)
+                if (match.Song == song && RowVisible(area, b))
                     return match.Row;
                 // 每次跳转后都重新匹配整段。没有进展或无法验证轨道时，回到逐屏滚动。
-                if (Math.Abs(match.Song.Order - song.Order) > 8 && lastJump != match.Song.Order &&
+                // 最后一行有时已在 UIA 中却仍被底部裁掉，ScrollIntoView 会一直原地不动。
+                // 表格加载到末尾后再按实际高度对齐一次，仍须完整露出并重新核对封面。
+                if ((Math.Abs(match.Song.Order - song.Order) > 8 || song.Order == songs.Length - 1) &&
+                    lastJump != match.Song.Order &&
                     JumpToRegion(song.Order, rows, superseded))
                     lastJump = match.Song.Order;
                 else
@@ -610,6 +634,11 @@ internal sealed class NetEaseQueuePanel
     private void Click(int point, nint front, uint thread, int owner, ActionKind action)
     {
         Guard();
+        lock (InputGate) PostClick(point, front, thread, owner, action);
+    }
+
+    private void PostClick(int point, nint front, uint thread, int owner, ActionKind action)
+    {
         Check((action == ActionKind.Close) == cleanup, "非法点播状态");
         bool twice = action == ActionKind.Song;
         // 仅滚动条的单次消息带 Shift 修饰，系统键盘状态保持原样。

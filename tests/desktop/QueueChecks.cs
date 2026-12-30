@@ -155,6 +155,17 @@ internal static class QueueChecks
     private static void CheckGeometry()
     {
         static tagRECT Box(int width, int height) => new() { right = width, bottom = height };
+        foreach (var (header, rowHeight, height) in new[] { (58, 64, 568), (72, 81, 710) })
+        {
+            var panel = Box(400, height);
+            var viewport = new tagRECT { top = header, bottom = height - 4, right = 400 };
+            var row = new tagRECT { top = header, bottom = header + rowHeight, right = 380 };
+            Check(NetEaseQueuePanel.FullyVisible(panel, viewport, row));
+            Check(!NetEaseQueuePanel.FullyVisible(panel, viewport, row with { top = header - 1 }));
+            Check(!NetEaseQueuePanel.FullyVisible(panel, viewport, row with { top = height - 55, bottom = height + 25 }));
+            Check(!NetEaseQueuePanel.FullyVisible(panel, default, row));
+        }
+        Console.WriteLine("PASS: measured scroll viewport accepts first rows at both scales and rejects clipped rows");
         var renderer = Box(1322, 940);
         var surface = Box(1057, 752);
         Check(NetEaseSeek.FitsSurface(renderer, surface, 120));
@@ -179,6 +190,11 @@ internal static class QueueChecks
 
     private static void CheckQueueProgress(NetEaseQueue.Song[] songs)
     {
+        Check(!NetEaseProgress.PossibleQueueStart(43.44, 1065) && !NetEaseProgress.PossibleQueueStart(44.23, 1379));
+        Check(NetEaseProgress.PossibleQueueStart(0, 0) && NetEaseProgress.PossibleQueueStart(1.19, 1000));
+        Check(NetEaseProgress.PossibleQueueStart(3, 1000) && !NetEaseProgress.PossibleQueueStart(3.1, 1000));
+        Check(!NetEaseProgress.PossibleQueueStart(0.5, -10));
+        Console.WriteLine("PASS: early queue observations reject advancing frames left over from the previous track");
         var mode = new NetEaseDirect.Delivery(Route.Panel, "pause A B / C 03:12");
         var queue = new QueueDescriptor("queue", "42", 1, true, songs.Length);
         var meter = new NetEaseProgress();

@@ -117,6 +117,7 @@ public sealed partial class SmtcPlayerAdapter
         catch (Exception ex) when (ex is not OutOfMemoryException) { return false; }
         finally
         {
+            _modes.FinishQueueRead();
             await _preview.StopAsync().ConfigureAwait(false);
             lock (_sessionGate) _pendingQueue = null;
         }
