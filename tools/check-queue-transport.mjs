@@ -74,6 +74,25 @@ function fixture() {
   return { client, socket, sent, timers, fire, receive, reply, snapshot, state };
 }
 
+it('局域网浏览器缺少 randomUUID 时仍可分页和控制，回执按各自的指令编号匹配', () => {
+  const { client, sent, state, reply } = fixture();
+  const original = Object.getOwnPropertyDescriptor(crypto, 'randomUUID');
+  try {
+    Object.defineProperty(crypto, 'randomUUID', { configurable: true, value: undefined });
+    client.getQueue(token, 0);
+    client.sendCommand('pause');
+    assert.deepEqual(sent.map(c => c.name), ['getQueue', 'pause']);
+    assert.notEqual(sent[0].commandId, sent[1].commandId);
+    reply(sent[0], { queue: page(0) });
+    assert.deepEqual(state().queuePage, page(0));
+    assert.equal(state().pending.commandId, sent[1].commandId);
+  } finally {
+    if (original) Object.defineProperty(crypto, 'randomUUID', original);
+    else delete crypto.randomUUID;
+    client.destroy();
+  }
+});
+
 it('分页独立于播放控制，忽略过期、非法和重复的请求', () => {
   const { client, sent, state, reply } = fixture();
   client.getQueue(otherToken, 0);

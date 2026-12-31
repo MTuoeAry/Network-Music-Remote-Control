@@ -25,6 +25,14 @@ import { loadBinding, saveBinding, clearBinding, persistBindingCookie } from './
 import { saveTimerMinutes } from './timer-preferences';
 import { cloudRequest, pairCloud, restoreCloudSession } from './cloud-session';
 
+// 手机通过局域网 HTTP 打开本地中继时，浏览器可能只提供 getRandomValues。
+// 协议只要求独立的非空指令编号；此处不生成或存储绑定凭证。
+function newCommandId(): string {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  return Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+}
+
 /** 连接状态。 */
 export type LinkState = 'idle' | 'connecting' | 'online' | 'reconnecting' | 'offline';
 
@@ -535,7 +543,7 @@ export class RemoteClient {
         queueOffset % QUEUE_PAGE_SIZE !== 0 || this.queueRequest?.offset === queueOffset) return;
 
     this.clearQueueRequest();
-    const commandId = crypto.randomUUID();
+    const commandId = newCommandId();
     const command: Command = {
       commandId, name: 'getQueue', queueToken, queueOffset,
       issuedAt: Date.now() + (this.cloud ? this.cloudClockOffset : 0),
@@ -622,7 +630,7 @@ export class RemoteClient {
     const minutes = params?.minutes;
 
     const command: Command = {
-      commandId: crypto.randomUUID(),
+      commandId: newCommandId(),
       name,
       issuedAt: Date.now() + (this.cloud ? this.cloudClockOffset : 0),
     };
