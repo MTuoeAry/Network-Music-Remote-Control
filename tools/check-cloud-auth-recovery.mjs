@@ -24,6 +24,11 @@ const server = createServer(async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
   let allowed = req.headers.cookie?.includes('fixture_cloud=' + valid);
   if (mode === 'unavailable') { res.statusCode = 503; res.end('{"message":"fixture unavailable"}'); return; }
+  if (req.method === 'POST' && ['closed', 'origin-denied'].includes(mode)) {
+    res.statusCode = 403;
+    res.end(JSON.stringify({ error: mode === 'closed' ? 'MIGRATION_DISABLED' : 'ORIGIN_DENIED' }));
+    return;
+  }
   if (req.method === 'POST') {
     let body = ''; for await (const part of req) body += part;
     allowed = mode !== 'revoked' && JSON.parse(body).bindingToken === valid;
@@ -35,7 +40,7 @@ const server = createServer(async (req, res) => {
 });
 server.listen(0, '127.0.0.1'); await once(server, 'listening');
 const origin = `http://127.0.0.1:${server.address().port}`;
-const browser = await puppeteer.launch({ executablePath: process.env.NMRC_BROWSER ?? 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', headless: true });
+const browser = await puppeteer.launch({ executablePath: process.env.NMRC_BROWSER ?? 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe', headless: true, args: ['--disable-gpu','--mute-audio','--disable-background-networking'] });
 let checks = 0;
 async function scenario(name, setup, verify, nextMode = 'normal') {
   mode = nextMode; rejected = 0;
@@ -63,6 +68,16 @@ try {
   await scenario('a browser that does not retain the cookie keeps the original recovery data', ({valid}) => {
     localStorage.setItem('nmrc.bindingToken', valid); location.hash = 'access=' + valid;
   }, r => { assert.ok(r.error); assert.equal(r.token, valid); assert.ok(r.fragment.includes(valid)); }, 'blocked-cookie');
+  await scenario('closed migration returns to pairing and retires stale local hints', ({valid}) => {
+    localStorage.setItem('nmrc.bindingToken', valid); location.hash = 'access=' + valid;
+    document.cookie = 'nmrc_binding=' + valid + '; Path=/';
+  }, r => {
+    assert.equal(r.ok, false); assert.equal(r.token, null); assert.equal(r.fragment, '');
+    assert.ok(!r.cookies.includes('nmrc_binding='));
+  }, 'closed');
+  await scenario('unrelated 403 preserves recovery data', ({valid}) => {
+    localStorage.setItem('nmrc.bindingToken', valid); location.hash = 'access=' + valid;
+  }, r => { assert.ok(r.error); assert.equal(r.token, valid); assert.ok(r.fragment.includes(valid)); }, 'origin-denied');
   await scenario('temporary service failure cannot erase credentials', ({valid}) => localStorage.setItem('nmrc.bindingToken', valid), r => {
     assert.ok(r.error); assert.equal(r.token, valid);
   }, 'unavailable');

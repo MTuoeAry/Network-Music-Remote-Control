@@ -3,7 +3,7 @@ import { legacyBindingTokens, saveCloudBinding, clearBinding } from './storage';
 export async function cloudRequest(base: string,path: string,init?: RequestInit): Promise<any> {
   const response=await fetch(base+path,{...init,credentials:'same-origin',signal:AbortSignal.timeout(10_000),headers:{'Content-Type':'application/json',...init?.headers}});
   const result=await response.json();
-  if(!response.ok)throw Object.assign(new Error(result.message??'云端连接失败'),{status:response.status});
+  if(!response.ok)throw Object.assign(new Error(result.message??'云端连接失败'),{status:response.status, code:result.error});
   return result;
 }
 export async function restoreCloudSession(base: string): Promise<boolean> {
@@ -15,7 +15,13 @@ export async function restoreCloudSession(base: string): Promise<boolean> {
     for(const token of legacyBindingTokens()) {
       try {
         await cloudRequest(base,'/api/session',{method:'POST',body:JSON.stringify({bindingToken:token})});
-      } catch(migration:any) { if(migration.status===401)continue; throw migration; }
+      } catch (migration: any) {
+        if (migration.status === 401) continue;
+        // 只有会话已失效且服务明确关闭旧授权迁移，才能直接回到配对流程。
+        // 其他 403 和暂时的网络故障仍保留本地恢复信息。
+        if (migration.status === 403 && migration.code === 'MIGRATION_DISABLED') break;
+        throw migration;
+      }
       // Only retire legacy recovery data after the browser actually sends back
       // the new HttpOnly cookie. A successful POST alone is not persistence.
       let session:any;

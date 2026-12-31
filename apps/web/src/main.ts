@@ -35,7 +35,7 @@ import {
 declare const __CLOUD_RELAY__: boolean;
 if (__CLOUD_RELAY__) enableCloudStorage();
 
-type Screen = 'onboarding' | 'bind' | 'scan' | 'loading' | 'main' | 'revoked';
+type Screen = 'restoring' | 'retrying' | 'onboarding' | 'bind' | 'scan' | 'loading' | 'main' | 'revoked';
 
 const app = document.getElementById('app');
 if (!app) throw new Error('缺少 #app 容器');
@@ -59,7 +59,8 @@ function readPairingCode(): string | null {
 const serverBase = resolveServerBase();
 const client = new RemoteClient(serverBase, __CLOUD_RELAY__);
 
-let screen: Screen = 'loading';
+// 订阅时会同步收到 idle。等云端会话核对完再决定是连接还是配对。
+let screen: Screen = __CLOUD_RELAY__ ? 'restoring' : 'loading';
 let bindError: string | null = null;
 let bindBusy = false;
 let lastCoverId: string | null = null;
@@ -187,6 +188,11 @@ function render(): void {
       );
       return;
 
+    case 'retrying':
+      app.append(renderLoading('正在恢复连接…', '暂时无法连接云端，正在重试。已有授权会保留。'));
+      return;
+
+    case 'restoring':
     case 'loading':
       app.append(renderLoading());
       return;
@@ -305,10 +311,12 @@ client.subscribe((state) => {
 // 启动
 async function start(): Promise<void> {
   if (__CLOUD_RELAY__) {
+    render();
     try { await client.restoreSession(); }
     catch {
       // A temporary cloud/network failure must not erase a working authorization.
-      app!.replaceChildren(renderLoading('正在恢复连接…', '暂时无法连接云端，正在重试。已有授权会保留。'));
+      screen = 'retrying';
+      render();
       window.setTimeout(() => void start(), 5000); return;
     }
   }
