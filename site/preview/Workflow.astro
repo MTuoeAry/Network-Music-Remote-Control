@@ -1,0 +1,74 @@
+---
+import Icon from '../src/components/Icon.astro';
+import { homeSteps } from '../src/data/home';
+import { tracks } from './tracks';
+import './workflow.css';
+
+const first = tracks[0];
+const actions = ['下载 Windows 版', '查看扫码帮助', '了解遥控功能'];
+---
+<section id="workflow" aria-labelledby="how" data-step="1">
+  <div class="wrap lesson">
+    <h2 id="how">三步连上电脑</h2>
+    <ol>
+      {homeSteps.map(({title, body}, i) => (
+        <li>
+          <button type="button" aria-pressed={i === 0 ? 'true' : 'false'} disabled>
+            <span class="number">0{i+1}</span>
+            <span><strong>{title}</strong><span class="instruction">{body}</span></span>
+          </button>
+        </li>
+      ))}
+    </ol>
+    <div class="lesson-actions">
+      {homeSteps.map(({href}, i) => (
+        <a href={href} class:list={{download: i === 0}}>
+          {i === 0 && <Icon name="windows" size={19} solid />}
+          {actions[i]}
+          {i > 0 && <Icon name="arrow" size={17} />}
+        </a>
+      ))}
+      <button type="button" class="try-song" hidden><Icon name="next" size={19} solid />试试切歌</button>
+    </div>
+    <div class="illustration">
+      <div class="devices" aria-hidden="true">
+        <div class="laptop">
+          <div class="display wallpaper">
+            <div class="panel start">
+              <svg viewBox="0 0 48 48" class="app-icon" fill="none">
+                <path d="M10 21v6M17 15v18M24 9v30M31 16v16M38 21v6" stroke="currentColor" stroke-width="3.4" stroke-linecap="round"/>
+              </svg>
+              <b>Orange Remote</b>
+              <span class="platform"><Icon name="windows" solid />Windows</span>
+            </div>
+            <div class="panel scan"><div class="sample-code"><Icon name="qr"/></div><b>扫码示意</b></div>
+            <div class="panel listen">
+              <img class="lesson-cover" src={`/scenes/${first.id}-cover.webp`} alt="" />
+              <b class="lesson-song">{first.title}</b>
+              <div class="visualizer">
+                {Array.from({ length: 39 }, (_, i) => <i style={`height:${22 + Math.abs(Math.sin(i*.38)*Math.cos(i*1.6))*78}%; animation-delay:-${(i*13)%23/20}s`}></i>)}
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="base"></div>
+        <div class="pocket">
+          <div class="screen wallpaper">
+            <div class="panel start"><b>9:41</b><Icon name="moon"/></div>
+            <div class="panel scan"><div class="sample-code"><Icon name="qr"/></div></div>
+            <div class="panel listen">
+              <img class="lesson-cover" src={`/scenes/${first.id}-cover.webp`} alt="" />
+              <b class="lesson-song">{first.title}</b>
+              <div><Icon name="prev" solid/><Icon name="pause" solid/><Icon name="next" solid/></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="caption" aria-live="polite" aria-atomic="true">
+        <span class="start">在电脑上打开 Orange Remote</span>
+        <span class="scan">仅为示意，请扫描电脑客户端里的二维码</span>
+        <span class="listen">无声演示 · <span class="lesson-song">{first.title}</span></span>
+      </p>
+    </div>
+  </div>
+</section>

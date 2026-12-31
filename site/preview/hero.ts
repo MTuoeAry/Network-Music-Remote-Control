@@ -1,27 +1,19 @@
 // 只有本页演示，不读取设备状态，不建立配对或播放音频。
+import { scenes, savedScene, paintScene } from './scene';
+
 const hero = document.querySelector<HTMLElement>('.hero')!;
 const covers = [...hero.querySelectorAll<HTMLImageElement>('.art img')];
-const scenes = [...hero.querySelectorAll<HTMLImageElement>('.landscape')];
 const thumbs = [...hero.querySelectorAll<HTMLButtonElement>('.thumbs button')];
 const play = hero.querySelector<HTMLButtonElement>('.play')!;
 const mute = hero.querySelector<HTMLButtonElement>('.mute')!;
 const volume = hero.querySelector<HTMLInputElement>('.volume input')!;
 const output = hero.querySelector<HTMLOutputElement>('output')!;
-const motion = document.querySelector<HTMLButtonElement>('.motion')!;
-const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-const nav = document.querySelector('header')!;
 let current = 0;
 let playing = true;
-let pausedEffects = reduced.matches;
 let saved = Number(volume.value);
 let request = 0;
 let applied = 0;
 
-function updateMotion() {
-  document.body.classList.toggle('still', pausedEffects);
-  motion.title = pausedEffects ? '开启动效' : '暂停动效';
-  motion.setAttribute('aria-label', motion.title);
-}
 function updatePlay(value: boolean) {
   playing = value;
   hero.classList.toggle('paused', !playing);
@@ -43,9 +35,10 @@ async function select(index: number) {
   for (const [i, thumb] of thumbs.entries()) {
     thumb.setAttribute('aria-pressed', String(i === next));
     covers[i].classList.toggle('current', i === next);
-    scenes[i].classList.toggle('current', i === next);
   }
-  document.body.dataset.theme = image.dataset.id;
+  paintScene(next);
+  for (const label of document.querySelectorAll('.lesson-song')) label.textContent = image.dataset.song!;
+  for (const cover of document.querySelectorAll<HTMLImageElement>('.lesson-cover')) cover.src = image.src;
   hero.querySelector('.meta h2')!.textContent = image.dataset.song!;
   hero.querySelector('.meta p')!.textContent = image.dataset.artist!;
   hero.querySelector('.counter b')!.textContent = String(next + 1).padStart(2, '0');
@@ -94,26 +87,33 @@ mute.addEventListener('click', () => {
   updateVolume();
 });
 volume.addEventListener('input', updateVolume);
-motion.addEventListener('click', () => {
-  pausedEffects = !pausedEffects;
-  updateMotion();
-});
-reduced.addEventListener('change', () => {
-  pausedEffects = reduced.matches;
-  updateMotion();
-});
 
-function headerState() {
-  nav.classList.toggle('scrolled', scrollY > 16);
-}
-window.addEventListener('scroll', headerState, { passive: true });
-headerState();
-new IntersectionObserver(([entry]) => {
-  hero.classList.toggle('away', !entry.isIntersecting);
-}).observe(hero);
-document.addEventListener('visibilitychange', () => hero.classList.toggle('sleeping', document.hidden));
-updateMotion();
 updateVolume();
-motion.hidden = false;
+const initial = savedScene();
+if (initial) select(initial);
 hero.querySelectorAll<HTMLButtonElement | HTMLInputElement>('button, input').forEach(node => node.disabled = false);
 hero.classList.add('ready');
+
+const workflow = document.querySelector<HTMLElement>('#workflow')!;
+const steps = [...workflow.querySelectorAll<HTMLButtonElement>('li button')];
+const links = workflow.querySelectorAll<HTMLAnchorElement>('.lesson-actions a');
+const trySong = workflow.querySelector<HTMLButtonElement>('.try-song')!;
+function showStep(index: number) {
+  workflow.dataset.step = String(index + 1);
+  steps.forEach((step, i) => step.setAttribute('aria-pressed', String(i === index)));
+  links.forEach((link, i) => link.hidden = i !== index);
+  trySong.hidden = index !== steps.length - 1;
+}
+steps.forEach((step, i) => {
+  step.disabled = false;
+  step.addEventListener('click', () => showStep(i));
+});
+trySong.addEventListener('click', () => select(current + 1));
+showStep(0);
+
+// 只保留当前屏的局部动效，风景由两屏共享。
+const observer = new IntersectionObserver(entries => {
+  for (const entry of entries) entry.target.classList.toggle('away', !entry.isIntersecting);
+});
+observer.observe(hero);
+observer.observe(workflow);

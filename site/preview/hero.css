@@ -4,6 +4,7 @@
 [hidden] { display: none !important; }
 html { scroll-behavior: smooth; background: #090e15; }
 body {
+  isolation: isolate;
   --accent: #b6deff;
   --sky: #536e90;
   --deep: #0b182a;
@@ -26,6 +27,9 @@ button { appearance: none; border: 0; padding: 0; background: none; cursor: poin
 button,input,a { touch-action: manipulation; }
 :focus-visible { outline: 3px solid white; outline-offset: 4px; }
 svg,img { display: block; }
+:where(main a, main button, main input, main summary) {
+  scroll-margin-block-start: calc(var(--nav) + env(safe-area-inset-top) + 12px);
+}
 .skip { position: fixed; top: -100px; z-index: 22; background: #10151b; padding: 10px; }
 .skip:focus { top: 12px; left: 12px; }
 .wrap { width: min(calc(100% - 2 * var(--pad)), 1520px); margin-inline: auto; }
@@ -38,11 +42,10 @@ header {
   padding-top: env(safe-area-inset-top);
 }
 header.scrolled {
-  background-color: #0b111be0;
+  background-color: var(--deep);
   border-color: #fff2;
-  backdrop-filter: blur(14px);
 }
-nav, .links, .brand, .actions, .actions a, .picker, .counter, .hint, footer, #workflow h3 a {
+nav, .links, .brand, .actions, .actions a, .picker, .counter, .hint, footer {
   display: flex;
   align-items: center;
 }
@@ -53,9 +56,14 @@ nav { min-height: var(--nav); justify-content: space-between; }
   letter-spacing: -.04em;
 }
 .brand svg { color: var(--accent); transition: color .7s; }
+.short-label { display: none; }
+@media (max-width: 485px) {
+  .short-label { display: inline; }
+  .wide-label { display: none; }
+}
 .links { gap: clamp(20px, 3vw, 48px); font-size: 15px; }
 .links a, footer a { padding-block: 11px; }
-.links a:hover, .remote:hover, #workflow h3 a:hover, footer a:hover { color: var(--accent); }
+.links a:hover, .remote:hover, footer a:hover { color: var(--accent); }
 .motion {
   display: grid;
   place-items: center;
@@ -77,7 +85,6 @@ nav { min-height: var(--nav); justify-content: space-between; }
   isolation: isolate;
   position: relative;
   overflow: clip;
-  background: #0d1929;
 }
 .sky, .landscape, .shade, .light, .waves, .waves svg {
   pointer-events: none;
@@ -86,7 +93,7 @@ nav { min-height: var(--nav); justify-content: space-between; }
   width: 100%;
   height: 100%;
 }
-.sky { z-index: -2; overflow: hidden; }
+.sky { position: fixed; z-index: -2; overflow: hidden; }
 .landscape, .art img {
   object-fit: cover;
   opacity: 0;
@@ -132,14 +139,14 @@ nav { min-height: var(--nav); justify-content: space-between; }
   row-gap: clamp(16px, 3.2svh, 40px);
 }
 .intro { padding-left: 4.5%; text-shadow: 0 2px 32px #01061224; }
-h1 {
+.intro h1 {
   font-size: clamp(66px, min(6.7vw, 11svh), 120px);
   font-weight: 650;
   line-height: 1.16;
   letter-spacing: .005em;
   margin-left: -.045em;
 }
-h1 span { display: block; }
+.intro h1 span { display: block; }
 .lead { margin-top: clamp(20px, 3.6svh, 38px); font-size: clamp(19px, 1.65vw, 27px); font-weight: 500; }
 .sub { margin-top: 5px; font-size: clamp(15px, 1.17vw, 19px); color: #f1f5fbdf; }
 .actions { gap: clamp(20px, 2.35vw, 42px); margin-top: clamp(26px, 5svh, 54px); text-shadow: none; }
@@ -364,14 +371,7 @@ noscript p { text-align: center; padding: 12px; }
 .hero:not(.ready) .art { cursor: default; }
 button:disabled { cursor: default; }
 
-#workflow { padding-block: clamp(60px,9vw,140px); scroll-margin-top: var(--nav); }
-#workflow h2 { font-size: clamp(30px,3.5vw,56px); font-weight: 600; letter-spacing: 0; }
-#workflow ol { display: grid; grid-template-columns: repeat(3,1fr); gap: 6%; padding: 0; list-style: none; margin-top: 46px; }
-#workflow li { border-top: 1px solid #fff3; padding-block: 24px; }
-#workflow li span { font-size: 14px; color: var(--accent); }
-#workflow h3 a { display: inline-flex; gap: 9px; padding-block: 14px; font-size: 22px; }
-#workflow p { text-wrap: balance; font-size: 16px; color: #b9c3cc; line-height: 1.9; }
-footer { border-top: 1px solid #ffffff26; gap: 24px; padding-block: 34px; color: #b9c3cc; font-size: 14px; }
+footer { border-top: 1px solid #ffffff26; gap: 24px; padding-block: clamp(16px, 3svh, 28px); color: #edf4ff; font-size: 14px; }
 footer span { margin-right: auto; color: #fff; font-weight: 600; font-size: 17px; }
 
 @media (min-width: 961px) and (min-height: 670px) {
@@ -391,13 +391,13 @@ footer span { margin-right: auto; color: #fff; font-weight: 600; font-size: 17px
   .links { gap: 20px; font-size: 14px; }
   .composition { grid-template-columns: 55% 45%; }
   .intro, .picker { padding: 0; }
-  h1 { font-size: 7.8vw; }
+  .intro h1 { font-size: 7.8vw; }
   .actions { gap: 16px; }
   .actions a { font-size: 14px; gap: 6px; }
   .counter { display: none; }
 }
 @media (max-width: 720px) {
-  .links a:first-child, .down { display: none; }
+  .down { display: none; }
   .motion { width: 34px; height: 34px; }
   .composition {
     display: flex;
@@ -408,8 +408,8 @@ footer span { margin-right: auto; color: #fff; font-weight: 600; font-size: 17px
     justify-content: center;
   }
   .intro { text-align: center; }
-  h1 { font-size: min(9.1vw,52px); line-height: 1.25; letter-spacing: 0; padding-left: .5em; }
-  h1 span { display: inline; }
+  .intro h1 { font-size: min(9.1vw,52px); line-height: 1.25; letter-spacing: 0; padding-left: .5em; }
+  .intro h1 span { display: inline; }
   .lead { font-size: 16px; font-weight: 400; margin-top: 11px; }
   .sub { display: none; }
   .actions { margin-top: 18px; justify-content: center; gap: clamp(14px,5vw,28px); }
@@ -427,11 +427,9 @@ footer span { margin-right: auto; color: #fff; font-weight: 600; font-size: 17px
   .thumbs { gap: 15px; }
   .thumbs button { width: 44px; border-radius: 9px; }
   .thumbs button::before { border-radius: 13px; }
-  #workflow ol { grid-template-columns: 1fr; gap: 0; margin-top: 24px; }
-  #workflow h3 a { font-size: 19px; padding-block: 8px; }
-  #workflow p { font-size: 15px; }
   footer { gap: 18px; padding-block: 26px; font-size: 13px; flex-wrap: wrap; }
-  footer span { width: 100%; }
+  footer span { display: none; }
+  footer { justify-content: center; }
 }
 @media (max-width: 420px) {
   .brand { font-size: 17px; }
@@ -446,13 +444,13 @@ footer span { margin-right: auto; color: #fff; font-weight: 600; font-size: 17px
 @media (max-height: 610px) and (min-width: 721px) {
   .composition { min-height: 574px; padding-block: 68px 22px; gap: 6px 0; }
   .handset { width: 204px; }
-  h1 { font-size: min(7vw,62px); }
+  .intro h1 { font-size: min(7vw,62px); }
   .down { bottom: 18px; }
 }
 
 /* 仅使用独立图层的位移、缩放与透明度，不随滚轮重绘图片。 */
-body:not(.still) .hero.ready .sky { animation: tide 23s ease-in-out infinite alternate; }
-body:not(.still) .hero.ready .light { animation: glow 7s ease-in-out infinite alternate; }
+body:not(.still) .sky { animation: tide 23s ease-in-out infinite alternate; }
+body:not(.still) .light { animation: glow 7s ease-in-out infinite alternate; }
 body:not(.still) .hero.ready .waves svg { animation: drift 6s ease-in-out infinite alternate; }
 body:not(.still) .hero.ready .waves svg + svg { animation-duration: 8s; animation-direction: alternate-reverse; }
 body:not(.still) .hero.ready:not(.paused,.silent) .meter i { animation: bars .68s ease-in-out infinite alternate; }
@@ -460,8 +458,8 @@ body:not(.still) .hero.ready:not(.paused,.silent) .meter i { animation: bars .68
 .meter i:nth-child(3) { animation-delay: -.27s !important; }
 .meter i:nth-child(4) { animation-delay: -.6s !important; }
 .meter i:nth-child(5) { animation-delay: -.14s !important; }
-.hero:is(.away,.sleeping) *, .hero.paused :is(.sky, .waves svg,.light) { animation-play-state: paused !important; }
-.still *, .still *::before { transition: none !important; animation: none !important; }
+.away *, .away *::after, .sleeping *, .sleeping *::after, .hero.paused .waves svg, body:has(.hero.paused) :is(.sky,.light) { animation-play-state: paused !important; }
+.still *, .still *::before, .still *::after { transition: none !important; animation: none !important; }
 html:has(.still) { scroll-behavior: auto; }
 @media (prefers-reduced-motion: no-preference) {
   .intro { animation: enter .85s var(--ease) backwards; }
@@ -470,7 +468,7 @@ html:has(.still) { scroll-behavior: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  *, *::before { transition: none !important; }
+  body:not(.motion-ready) * { transition: none !important; animation: none !important; }
 }
 @keyframes enter { from { opacity: 0; transform: translateY(16px); } }
 @keyframes arrive { from { opacity: 0; transform: translateY(32px) rotate(5deg) scale(.94); } }

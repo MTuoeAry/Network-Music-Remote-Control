@@ -1,0 +1,67 @@
+---
+import Icon from '../src/components/Icon.astro';
+import { site } from '../src/data/site';
+import { tracks } from './tracks';
+import './hero.css';
+
+interface Props {
+  title: string;
+  description?: string;
+  current?: string;
+  home?: boolean;
+  noindex?: boolean;
+}
+const { title, description = site.description, current, home = false } = Astro.props;
+---
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="only dark" />
+    <meta name="darkreader-lock" />
+    <meta name="theme-color" content="#101d2c" />
+    <meta name="robots" content="noindex,nofollow" />
+    <meta name="description" content={description} />
+    <title>{home ? `${site.name} · 手机音乐遥控器` : `${title} · ${site.name}`}</title>
+    <link rel="icon" href="/favicon.svg" />
+    <link rel="preload" as="image" href="/scenes/coast.webp" />
+  </head>
+  <body data-theme={tracks[0].id} class:list={{'site-shell': !home, 'inner-page': !home}}>
+    <a class="skip" href={home ? "#intro" : "#main"}>跳到主要内容</a>
+    <header>
+      <nav class="wrap" aria-label="主导航">
+        <a class="brand" href="/" aria-label="Orange Remote 首页">
+          <svg width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
+            <g stroke="currentColor" stroke-linecap="round" stroke-width="3.8">
+              <path d="M4 16v5M11 10v16M18 4v28M25 12v12M32 16v4"/>
+            </g>
+          </svg>Orange Remote
+        </a>
+        <div class="links">
+          <a href={home ? "#workflow" : "/#workflow"}><span class="wide-label">第一次使用</span><span class="short-label">连接</span></a>
+          <a href="/guide" aria-current={current === "/guide" ? "page" : undefined}><span class="wide-label">常见问题</span><span class="short-label">帮助</span></a>
+          <button class="motion" type="button" aria-label="暂停背景动效" title="暂停背景动效" hidden>
+            <Icon name="pause" solid size={18} /><Icon name="play" solid size={18} />
+          </button>
+        </div>
+      </nav>
+    </header>
+    <div class="sky" aria-hidden="true">
+      {tracks.map(({id}, i) => (
+        <img class:list={['landscape', {current: i === 0}]} src={`/scenes/${id}.webp`}
+          fetchpriority={i === 0 ? 'high' : 'low'} decoding="async" alt="" />
+      ))}
+      <div class="shade"></div>
+      <div class="light"></div>
+    </div>
+    <main id="main"><slot /></main>
+    <footer class="wrap">
+      <span>Orange Remote</span>
+      <a href="/guide">常见问题</a><a href="/privacy">隐私说明</a><a href="/changelog">版本说明</a>
+    </footer>
+    <script>
+      import './scene';
+    </script>
+  </body>
+</html>

@@ -1,0 +1,53 @@
+/* 问答和说明文字使用独立暗幕，不影响首页风景亮度。 */
+body.inner-page {
+  --home-accent: var(--accent);
+  --home-ink: #fff;
+  --home-line: #ffffff3b;
+  --home-night: #101620;
+  --home-muted: #edf2fb;
+}
+.inner-page .sky::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg,#050c1866,#040a16b0 64%,#03091496);
+}
+.inner-page main :is(p, li) a:not(.btn) {
+  text-decoration: underline;
+  text-underline-offset: .22em;
+}
+.inner-page main {
+  padding-top: calc(var(--nav) + env(safe-area-inset-top) + clamp(32px, 7svh, 88px));
+  padding-bottom: clamp(52px, 8svh, 104px);
+  background: none;
+}
+.inner-page .container { width: min(calc(100% - 2 * var(--pad)), 1140px); margin: auto; }
+.inner-page :is(details, #faq, article) { scroll-margin-top: calc(var(--nav) + env(safe-area-inset-top) + 24px); }
+.inner-page .help-intro { top: calc(var(--nav) + env(safe-area-inset-top) + 30px); }
+.inner-page main p:not(.section-label), .inner-page .answer { color: #edf2fb; }
+.inner-page :is(.btn, .home-guide-link) {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  justify-content: center;
+  font-weight: 550;
+}
+.inner-page .btn {
+  border-radius: 100px;
+  border: 1px solid transparent;
+  font-size: 16px;
+  min-height: 48px;
+  padding: 0 24px;
+  transition: transform .25s, border-color .25s;
+}
+.inner-page .btn-outline { border-color: #ffffff78; background: #ffffff0d; }
+.inner-page .section-label, .links a[aria-current] { color: var(--accent); }
+.inner-page .download-mark { height: auto; }
+.inner-page .answer { line-height: 1.85; }
+.inner-page .answer ul { padding-left: 1.4em; margin: 0; }
+.inner-page .reading-page { max-width: 720px; }
+@media (max-width: 800px) {
+  .inner-page .help-intro { position: static; }
+  .inner-page .help-layout { grid-template-columns: minmax(0, 1fr); gap: 30px; }
+  .inner-page .answer { padding-right: 0; }
+}

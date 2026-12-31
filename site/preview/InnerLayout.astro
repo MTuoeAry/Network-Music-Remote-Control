@@ -1,0 +1,8 @@
+---
+import Frame from './Frame.astro';
+import '../src/styles/pages.css';
+import './inner.css';
+
+type Props = import('astro/types').ComponentProps<typeof Frame>;
+---
+<Frame {...Astro.props}><slot /></Frame>
