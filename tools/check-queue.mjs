@@ -228,7 +228,20 @@ try {
     assert.equal(await page.$eval('.queue-insert', el => el.getAttribute('aria-expanded')), 'false');
     assert.equal(commands.length, 9);
   }
-  console.log('PASS: hiding the page disarms the next one-off insert without issuing a command');
+  // 再用两个真实标签页触发浏览器的可见性切换，确保回到原页面不会继续插播。
+  await page.$eval('.queue-scroll', el => { el.scrollTop = 600; });
+  await page.tap('.queue-insert');
+  assert(await isArmed());
+  const otherTab = await browser.newPage();
+  try {
+    await waitFor(page, () => document.hidden);
+    assert.equal(await isArmed(), false);
+  } finally { await otherTab.close(); }
+  await waitFor(page, () => !document.hidden);
+  assert.equal(await isArmed(), false);
+  assert.equal(await page.$eval('.queue-scroll', el => el.scrollTop), 600);
+  assert.equal(commands.length, 9);
+  console.log('PASS: pagehide and tab switching disarm insert without losing the scroll position or sending a command');
   await page.tap('.queue-insert');
   await page.tap('[aria-label="关闭播放队列"]');
   await page.tap('.queue-open');
