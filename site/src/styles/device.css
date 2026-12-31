@@ -88,11 +88,10 @@
   left: 2%;
   width: 53%;
   padding: 3cqi;
-  background: linear-gradient(130deg, #303336ef, #17191bf5);
+  background: linear-gradient(130deg, #303336, #17191b);
   border-radius: 3cqi;
   border: 1px solid #ffffff2b;
   box-shadow: inset 0 1px 1px #ffffff14, 0 14px 34px #0009;
-  backdrop-filter: blur(20px);
   transition: border-color .35s;
 }
 .demo-desktop.is-receiving { border-color: #a6dfc994; }

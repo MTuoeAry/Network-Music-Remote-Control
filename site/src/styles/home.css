@@ -11,6 +11,8 @@
 .site-shell :focus-visible { outline-color: var(--home-accent); }
 .site-shell .site-header {
   background: var(--home-night);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   border-color: transparent;
 }
 .site-shell .site-header.is-scrolled { border-color: var(--home-line); }

@@ -87,7 +87,7 @@
   .home-intro h1 span + span { animation-delay: .14s; }
   .home-lead { animation-delay: .26s; }
   .home-actions, .home-access { animation-delay: .28s; }
-  .showcase figcaption { animation-delay: .4s; opacity: var(--hint, 1); }
+  .showcase figcaption { animation-delay: .4s; }
   .record-slot { animation: drop-record 1.25s var(--lift) backwards; }
   .demo-phone { animation: place-phone .88s var(--lift) backwards; }
   .demo-desktop { animation: rise .9s .24s var(--lift) backwards; }
@@ -172,9 +172,19 @@
      .night 只提供定位基准，不创建独立层叠上下文。 */
   .showcase { z-index: 1; }
   .dial { z-index: 2; }
-  .dial:not(:has(:focus-visible)) {
-    opacity: var(--merge, 1);
-    transform: var(--approach, none);
+  .platter, .dial { will-change: transform, opacity; }
+  .scroll-linked { animation: follow-scroll linear both; }
+  /* 分开声明，避免压缩器把 scroll() 合入浏览器不支持的 animation 简写。 */
+  :is(.platter, .dial).scroll-linked {
+    animation-timeline: scroll(root block);
+    animation-range: 0px var(--travel);
+  }
+  .dial.scroll-linked { animation-name: approach-dial; }
+  .dial:has(:focus-visible) {
+    animation: none;
+    translate: none !important;
+    transform: none !important;
+    opacity: 1 !important;
   }
   .dial.in-transit:not(:has(:focus-visible)) { pointer-events: none; }
   .night { position: relative; border-top: none; }
@@ -183,6 +193,8 @@
   .home-intro h1 span { display: inline-block; }
   .dial.arrived { animation: drop-record 1s var(--lift) backwards; }
 }
+@keyframes follow-scroll { from { translate: 0 0; } to { translate: 0 var(--travel); } }
+@keyframes approach-dial { from { translate: 0 calc(-1 * var(--travel)); } to { translate: 0 0; } }
 @keyframes lift-copy { from { clip-path: inset(0 0 98%); translate: 0 32px; } to { clip-path: inset(-15%); } }
 @keyframes rise { from { opacity: 0; translate: 0 54px; } }
 @keyframes reveal-line { from { clip-path: inset(0 0 100%); transform: translateY(58%); } to { clip-path: inset(-10%); } }

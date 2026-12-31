@@ -214,6 +214,35 @@ try {
  assert.ok(await page.evaluate(()=>document.querySelector('.spectrum').getBoundingClientRect().top >=
    document.querySelector('#siteHeader').getBoundingClientRect().bottom),'spectrum clears navigation at 125%');
  await page.screenshot({path:resolve(output,'hero-recolor.png')});
+ // 模拟滚轮逐格跳动，检查唱片没有先随页面跳走再回弹，交接时两者保持同心。
+ const wheel=await page.evaluate(async()=>{
+   const disc=document.querySelector('.platter'), dial=document.querySelector('.dial');
+   const nextFrame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+   const center=el=>{const r=el.getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2]};
+   let last=center(disc)[1], jump=0, drift=0, overlaps=0;
+   for(const top of [100,200,300,400,500,400,300,200,100,0]){
+     window.scrollTo({top,behavior:'instant'});
+     for(let i=0;i<6;i++){
+       await nextFrame();
+       const [x,y]=center(disc), alpha=Number(getComputedStyle(disc).opacity);
+       jump=Math.max(jump,Math.abs(y-last));
+       last=y;
+       if(alpha>0 && alpha<1){
+         const [u,v]=center(dial);
+         drift=Math.max(drift,Math.hypot(u-x,v-y));
+         overlaps++;
+       }
+     }
+   }
+   return {jump,drift,overlaps};
+ });
+ layouts.push({label:'stepped scroll at 125%',...wheel});
+ assert.ok(wheel.jump<20,`record jumped ${wheel.jump}px between frames`);
+ assert.ok(wheel.overlaps>0 && wheel.drift<2,`record and timer diverged: ${JSON.stringify(wheel)}`);
+ await page.waitForFunction(()=>getComputedStyle(document.querySelector('.showcase figcaption')).opacity==='1',
+   {timeout:2500});
+ const resumed=await page.$eval('.spectrum path',p=>p.getAttribute('d'));
+ await page.waitForFunction(prev=>document.querySelector('.spectrum path').getAttribute('d')!==prev,{timeout:2500},resumed);
  // 唱片越过定时区边缘的中间帧。临时允许命中装饰层，验证实际绘制顺序。
  const probeDisc=await page.addStyleTag({content:'.vinyl {pointer-events:auto !important}'});
  for (const y of [300,350,300]) {

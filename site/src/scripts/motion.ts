@@ -32,45 +32,95 @@ const spectrum = hero.querySelector<SVGPathElement>('.spectrum path')!;
 const wide = matchMedia('(min-width: 901px)');
 const clamp = (n: number) => Math.min(1, Math.max(0, n));
 
-// 在唱片和表盘外层量取静态布局，避免变换后的坐标反过来影响下一帧。
-let frame = 0;
-function scrollScene() {
-  frame = 0;
-  if (reduce.matches || !wide.matches || innerHeight > hero.offsetHeight * 1.6) {
-    platter.style.removeProperty('transform');
-    platter.style.removeProperty('opacity');
-    stage.style.removeProperty('--hint');
-    dial.classList.remove('in-transit');
-    dial.style.removeProperty('--merge');
-    dial.style.removeProperty('--approach');
+// 让滚动时间线抵消原生滚动位移，唱片和表盘在同一个视口坐标系内交接。
+// 只对演示动画做时间平滑，不拦截滚轮、触控板、锚点或键盘滚动。
+const caption = stage.querySelector('figcaption')!;
+const devices = stage.querySelector<HTMLElement>('.showcase-devices')!;
+const nativeTravel = CSS.supports('animation-timeline: scroll(root block)') &&
+  CSS.supports('animation-range: 0px 100px');
+type Scene = { travel: number; dx: number; dy: number; ratio: number };
+let scene: Scene | undefined;
+let progress = 0, goal = 0, frame = 0, previous = 0;
+
+function render({ dx, dy, ratio }: Scene, t: number) {
+  const size = 1 + (ratio - 1) * t;
+  const fade = clamp((t - .52) / .42);
+  const merge = fade * fade * (3 - 2 * fade);
+  caption.style.opacity = String(clamp(1 - t * 5));
+  platter.style.transform = `translate3d(${dx*t}px,${dy*t}px,0) scale(${size}) rotate(${t*92}deg)`;
+  platter.style.opacity = String(1 - merge);
+  dial.classList.toggle('in-transit', merge < .5);
+  dial.style.transform = !merge || t === 1 ? 'none' :
+    `translate3d(${dx*(t-1)}px,${dy*(t-1)}px,0) scale(${size/ratio})`;
+  dial.style.opacity = String(merge);
+}
+
+function advance(now: number) {
+  if (!scene) return;
+  const dt = previous ? Math.min(40, now - previous) : 16;
+  previous = now;
+  progress += (goal - progress) * (1 - Math.exp(-dt / 72));
+  if (Math.abs(goal - progress) < .0008) progress = goal;
+  render(scene, progress);
+  frame = progress === goal ? 0 : requestAnimationFrame(advance);
+  if (!frame) syncMotion();
+}
+
+function onScroll() {
+  if (!scene) return;
+  const next = clamp(window.scrollY / scene.travel);
+  if (next === goal) return;
+  goal = next;
+  if (!nativeTravel) compensate(scene.travel, goal);
+  if (frame) return;
+  previous = 0;
+  frame = requestAnimationFrame(advance);
+}
+
+function compensate(travel: number, t: number) {
+  platter.style.translate = `0 ${travel*t}px`;
+  dial.style.translate = `0 ${travel*(t-1)}px`;
+}
+
+function measureScene() {
+  if (frame) {
+    cancelAnimationFrame(frame);
+    frame = 0;
+    syncMotion();
+  }
+  const width = dial.offsetWidth;
+  const diameter = slot.offsetWidth;
+  if (reduce.matches || !wide.matches || innerHeight > hero.offsetHeight * 1.6 || !width || !diameter) {
+    scene = undefined;
+    for (const el of [platter, dial]) {
+      el.classList.remove('scroll-linked', 'in-transit');
+      for (const prop of ['--travel', 'translate', 'transform', 'opacity']) el.style.removeProperty(prop);
+    }
+    caption.style.removeProperty('opacity');
     return;
   }
-  const from = slot.getBoundingClientRect();
+  // 入场时唱片自身还在旋转和缩放，始终从未变换的父容器测量静态布局。
+  const from = devices.getBoundingClientRect();
   const bounds = night.getBoundingClientRect();
-  const width = dial.offsetWidth;
   const targetY = bounds.top + dial.offsetTop + width / 2;
-  const dx = bounds.left + dial.offsetLeft + width / 2 - (from.left + from.width / 2);
-  const dy = targetY - (from.top + from.height / 2);
-  const start = Math.max(40, hero.offsetHeight * .12);
-  const end = Math.max(start + 1, window.scrollY + targetY - innerHeight * .54);
-  const t = clamp((window.scrollY - start) / (end - start));
-  const size = 1 + (width / from.width - 1) * t;
-  stage.style.setProperty('--hint', String(clamp(1 - t * 6)));
-  platter.style.transform = `translate3d(${dx*t}px,${dy*t}px,0) scale(${size}) rotate(${t*155}deg)`;
-  const merge = clamp((t - .54) / .35);
-  dial.classList.toggle('in-transit', merge < .4);
-  // 重叠期间二者使用相同的中心点与直径，移动设备保留原位转场。
-  dial.style.setProperty('--approach', t === 1 || !merge ? 'none' :
-    `translate3d(${dx*(t-1)}px,${dy*(t-1)}px,0) scale(${size*from.width/width})`);
-  platter.style.opacity = String(1 - merge);
-  dial.style.setProperty('--merge', String(merge));
+  const travel = Math.max(1, window.scrollY + targetY - innerHeight * .54);
+  const dx = bounds.left + dial.offsetLeft + width / 2 - (from.left + slot.offsetLeft + diameter / 2);
+  const dy = targetY - (from.top + slot.offsetTop + diameter / 2) - travel;
+  scene = { travel, dx, dy, ratio: width / diameter };
+  progress = goal = clamp(window.scrollY / travel);
+  if (nativeTravel) {
+    for (const el of [platter, dial]) {
+      el.style.setProperty('--travel', travel + 'px');
+      el.classList.add('scroll-linked');
+    }
+  } else compensate(travel, goal);
+  render(scene, progress);
 }
-function queueScroll() {
-  if (!frame) frame = requestAnimationFrame(scrollScene);
-}
-window.addEventListener('scroll', queueScroll, { passive: true });
-window.addEventListener('resize', queueScroll);
-scrollScene();
+window.addEventListener('scroll', onScroll, { passive: true });
+window.addEventListener('resize', measureScene);
+const layout = new ResizeObserver(measureScene);
+for (const el of [hero, devices, night, dial]) layout.observe(el);
+measureScene();
 
 // 示意频谱只使用网页演示状态。一个 SVG 路径绘制全部振幅，静音或离屏时停帧。
 const spokes = Array.from({length: 180}, (_, i) => {
@@ -81,6 +131,8 @@ const spokes = Array.from({length: 180}, (_, i) => {
 let animation = 0, last = 0, impulse = -1000, energy = 0;
 let visible = false;
 function draw(now: number) {
+  // 转场时保留当前波形，跟随唱片一起移动，避免滚轮每帧重建整圈 SVG。
+  if (frame) { animation = 0; return; }
   animation = requestAnimationFrame(draw);
   if (now - last < 30) return;
   last = now;
@@ -103,7 +155,7 @@ function syncMotion() {
   const active = visible && !document.hidden && !reduce.matches;
   hero.classList.toggle('offscreen', !active);
   if (active && state.playing && !state.muted && state.volume > 0) {
-    if (!animation) animation = requestAnimationFrame(draw);
+    if (!animation && !frame) animation = requestAnimationFrame(draw);
   } else {
     cancelAnimationFrame(animation);
     animation = 0;
@@ -117,10 +169,10 @@ subscribe((state, event) => {
   syncMotion();
 });
 document.addEventListener('visibilitychange', syncMotion);
-reduce.addEventListener('change', () => { syncMotion(); queueScroll(); });
+reduce.addEventListener('change', () => { measureScene(); syncMotion(); });
 
 hero.addEventListener('pointermove', event => {
-  if (event.pointerType !== 'mouse' || reduce.matches) return;
+  if (event.pointerType !== 'mouse' || reduce.matches || frame) return;
   const x = event.clientX / innerWidth - .5;
   hero.style.setProperty('--tilt', x * 95 + 'deg');
   hero.style.setProperty('--depth', x * 26 + 'px');
