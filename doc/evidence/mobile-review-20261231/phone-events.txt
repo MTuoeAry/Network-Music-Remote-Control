@@ -1,0 +1,37 @@
+18:18:25 desktop connected
+18:18:44 loaded
+18:18:44 fixture-id
+18:18:44 phone hello
+18:18:44 screen0
+18:18:44 ready
+18:18:48 hidden
+18:18:49 visible
+18:18:51 hidden
+18:18:54 closing only the mobile test connection and changing track
+18:18:54 phone disconnected
+18:19:32 visible
+18:19:32 screen0
+18:19:32 waiting
+18:19:33 phone hello
+18:19:33 screen1
+18:19:33 ready
+18:19:42 hidden
+18:19:52 visible
+18:19:53 relay next
+18:19:53 screen2
+18:19:53 ready
+18:20:19 relay next
+18:20:20 screen0
+18:20:20 ready
+18:21:03 hidden
+18:21:03 phone disconnected
+18:21:03 loaded
+18:21:03 phone hello
+18:21:03 screen0
+18:21:03 ready
+18:21:06 relay next
+18:21:06 screen1
+18:21:06 ready
+18:21:06 relay previous
+18:21:06 screen0
+18:21:06 ready
