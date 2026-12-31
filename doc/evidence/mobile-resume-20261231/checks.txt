@@ -1,0 +1,77 @@
+binding
+PASS: 两个窗口同时打开仍保留授权
+PASS: localStorage 清空后由 Cookie 恢复
+PASS: 无 Cookie / 无本地存储的新容器从主屏幕入口恢复原授权
+PASS: 独立入口关闭后重新打开根路径，服务端确认原绑定且没有新增授权
+PASS: 撤销覆盖全部窗口，旧主屏幕入口无法恢复已撤销授权
+PASS: 首次扫码不重复握手，自动保存个人入口
+PASS: 设备详情二次确认后清除手机和中继的绑定，回到扫码页
+
+partial
+PASS: real state updates preserve controls, cover and keyboard focus
+PASS: read-only progress handles hours, invalid samples, pause and missing data
+PASS: pending command keeps playback icon until desktop state confirms
+PASS: install-hint dismissal and unbind confirmation survive local updates
+PASS: native range drag continues across desktop updates and sends once on release
+PASS: one volume slider switches locally via keyboard and tap, keeps pending readback isolated and distinguishes app mute
+PASS: losing application audio during drag cancels safely, restoring the system slider and mute control
+PASS: missing app volume preserves late errors and waits for a matching app readback
+PASS: seek is track-bound, previews while dragging, waits for readback and result, and cancels stale gestures
+PASS: timer-only snapshots update the same countdown node
+PASS: custom timer validates bounds, waits for desktop confirmation and remembers only successful choices
+PASS: custom timer stays within portrait and landscape layouts at narrow sizes
+PASS: remembered custom timer survives reopening; extension follows confirmed state, respects maximum and hides when inactive
+PASS: one icon cycles four verified modes and remains aligned at phone widths
+PASS: independent shuffle, pending state, rejection and unknown mode handling
+PASS: capabilities and offline state update in place and disable all playback controls
+PASS: only the two sleeve covers are reframed, including after a track change
+PASS: simulated sleep rejects stale controls, reconnects without replay and relays one new command
+PASS: reconnect updates cover selectively and revocation replaces the control page
+
+queue
+PASS: initial page, escaped labels, no optimistic selection, double tap blocked
+PASS: browser viewport changes preserve the queue scroll position
+PASS: bidirectional paging, windowed rows, locate, read-only, small and light layouts
+PASS: pagehide and tab switching disarm insert without losing the scroll position or sending a command
+PASS: optional insert, single-use, cancel, queue refresh, stale rows, real-state confirmation and failure
+PASS: 417 songs, end-to-end paging, last item selection, reverse paging and relocation
+PASS: preview opt-in, 417-row viewport, scroll coalescing, independent play and release on close
+PASS: invalidation, load error retry, stale action rejected, reopen and offline cleanup
+PASS: Edge → relay → AppService → isolated queue, one panel from 1 to 417 and one explicit selection
+
+post-sleep
+ok 1 - 短暂切到后台后沿用活跃连接，保留队列位置和进行中的分页
+ok 2 - 锁屏五分钟后仍标记为打开的失活连接应立即更换，不允许用旧曲目和队列操作
+ok 3 - 局域网浏览器缺少 randomUUID 时仍可分页和控制，回执按各自的指令编号匹配
+ok 4 - 分页独立于播放控制，忽略过期、非法和重复的请求
+ok 5 - 错页、版本不符、缺页、读取超时均可重试，迟到的结果不会覆盖重试
+ok 6 - 先到成功回执时仍需新的目标 ID 播放快照，不推测切歌成功
+ok 7 - 先到目标歌曲状态时仍需本次回执，执行失败会明确提示
+ok 8 - 只读队列和非法 ID 不会发起点歌，点歌 25 秒未确认后可以重试
+ok 9 - 曲目可正常切换，队列不变时允许加载同一页，换版本时提示点歌未确认
+ok 10 - 切歌时短暂丢失队列摘要，保留等待态，匹配的成功回执不能单独确认
+ok 11 - 队列恢复后仍要等待同一条点歌指令的真实结果
+ok 12 - 队列短暂缺失后版本变化，回执不得错误确认
+ok 13 - 队列短暂缺失后总数变化，回执不得错误确认
+ok 14 - 队列短暂缺失后切换播放器，回执不得错误确认
+ok 15 - 中继拒绝单个分页或点歌请求时，无需等到超时就能重试
+ok 16 - 队列更新后清空分页与点歌等待态，忽略迟到的回执
+ok 17 - 桌面重连后清空分页与点歌等待态，忽略迟到的回执
+ok 18 - 桌面离线后清空分页与点歌等待态，忽略迟到的回执
+ok 19 - 连接断开后清空分页与点歌等待态，忽略迟到的回执
+ok 20 - 授权撤销后清空分页与点歌等待态，忽略迟到的回执
+ok 21 - 只有电脑显式开放插播时才发送，插播和普通点歌互斥且不会提前改动播放状态
+ok 22 - 插播成功回执先到，允许原曲过渡和短暂无摘要，仅新版队列的目标播放中可确认
+ok 23 - 插播状态先到仍等待本次成功回执，队列未换版
+ok 24 - 插播状态先到仍等待本次成功回执，队列已换版
+ok 25 - 插播期间再次换版使原指令失效，忽略迟到的回执
+ok 26 - 插播期间队列回退使原指令失效，忽略迟到的回执
+ok 27 - 插播期间总数变化使原指令失效，忽略迟到的回执
+ok 28 - 插播期间其他歌曲使原指令失效，忽略迟到的回执
+ok 29 - 插播期间切换播放器使原指令失效，忽略迟到的回执
+ok 30 - 插播期间桌面重连使原指令失效，忽略迟到的回执
+ok 31 - 插播期间连接中断使原指令失效，忽略迟到的回执
+ok 32 - 插播期间授权撤销使原指令失效，忽略迟到的回执
+# tests 32
+# pass 32
+# fail 0

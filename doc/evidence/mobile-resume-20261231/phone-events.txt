@@ -1,0 +1,39 @@
+10:39:21.859Z server ready
+10:39:21.872Z desktop connected
+10:39:40.815Z e0d2a7-browser-load101
+10:39:40.903Z phone hello
+10:39:40.986Z e0d2a7-browser-show
+10:39:41.002Z e0d2a7-browser-X-disabled-off-209
+10:39:41.100Z e0d2a7-browser-0-ready-on-310
+10:39:41.109Z e0d2a7-browser-manifest1
+10:39:47.333Z e0d2a7-browser-fault
+10:39:56.278Z e0d2a7-browser-hidden
+10:39:59.303Z 887707-standalone-load001
+10:39:59.368Z 887707-standalone-connecting
+10:39:59.410Z phone hello
+10:39:59.432Z 887707-standalone-show
+10:39:59.470Z 887707-standalone-0-ready-on-204
+10:39:59.478Z 887707-standalone-manifest1
+10:40:02.849Z 887707-standalone-hidden
+10:40:02.892Z phone disconnected
+10:40:04.297Z 3209a6-standalone-load011
+10:40:04.364Z phone hello
+10:40:04.386Z 3209a6-standalone-show
+10:40:04.409Z 3209a6-standalone-0-ready-on-103
+10:40:04.510Z 3209a6-standalone-manifest1
+10:40:11.150Z relay pause
+10:40:11.151Z start long sleep test
+10:40:11.250Z 3209a6-standalone-0-ready-off-6950
+10:40:16.372Z 3209a6-standalone-hidden
+10:40:27.222Z phone disconnected
+10:40:33.954Z phone disconnected
+10:41:26.159Z disconnect 0 test sockets; report track 1
+10:44:21.154Z report final track 2
+10:45:26.166Z elapsed 5m15 since pause
+10:45:42.772Z 3209a6-standalone-visible
+10:45:42.789Z 3209a6-standalone-0-ready-off-0
+10:45:42.797Z phone hello
+10:45:42.823Z 3209a6-standalone-0-disabled-off-92
+10:45:42.932Z 3209a6-standalone-2-ready-on-197
+10:45:45.655Z relay next
+10:45:45.747Z 3209a6-standalone-3-ready-on-3005
