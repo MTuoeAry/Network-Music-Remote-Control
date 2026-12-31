@@ -12,3 +12,6 @@ dist/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# 独立首页预览的内页暂存目录
+preview/dist-base/

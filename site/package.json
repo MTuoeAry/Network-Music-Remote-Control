@@ -9,6 +9,8 @@
     "build": "astro build",
     "build:production": "node scripts/build-production.mjs",
     "preview": "astro preview",
+    "build:hero": "node scripts/build-hero.mjs",
+    "preview:hero": "astro preview --config astro.hero.config.mjs --host 127.0.0.1 --port 4399 --ignore-lock",
     "check": "astro check",
     "typecheck": "tsc --noEmit",
     "deploy:check": "npm run build:production && node ../node_modules/wrangler/bin/wrangler.js deploy --config wrangler.production.jsonc --dry-run",

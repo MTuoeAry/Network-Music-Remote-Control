@@ -1,7 +1,7 @@
 {
   "extends": "astro/tsconfigs/strict",
   "include": [".astro/types.d.ts", "**/*"],
-  "exclude": ["dist", "node_modules"],
+  "exclude": ["dist", "preview/dist", "preview/dist-base", "node_modules"],
   "compilerOptions": {
     "strictNullChecks": true,
     "verbatimModuleSyntax": true
