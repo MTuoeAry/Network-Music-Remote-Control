@@ -231,6 +231,41 @@ try {
   report({ muted: false });
   console.log('PASS: losing application audio during drag cancels safely, restoring the system slider and mute control');
 
+  // 松手后应用音量可能暂时消失。即使系统音量碰巧等于目标值，也不能替网易云确认。
+  const beforeLoss = commands.length;
+  for (const rejected of [true, false]) {
+    report(playerVolume);
+    await waitFor(page, () => !!document.querySelector('.volume-targets'));
+    await page.click(targetPlayer);
+    await page.focus('.volume input');
+    await page.keyboard.press('ArrowLeft');
+    await waitForCommand(beforeLoss + (rejected ? 1 : 2));
+    const { name, volume, commandId } = commands.at(-1);
+    assert.deepEqual({ name, volume }, { name: 'setPlayerVolume', volume: 67 });
+    report({ ...noPlayerVolume, volume: 67 });
+    await waitFor(page, () => !document.querySelector('.volume-targets') && window.saved.slider.value === '67');
+    assert.equal(await page.$eval('.volume input', el => el === window.saved.slider && !el.hasAttribute('data-pending')), true);
+    if (rejected) {
+      desktop.send(JSON.stringify({ type: 'desktop.command.result', result: {
+        commandId, ok: false, error: '网易云音量调整失败', executedAt: Date.now(),
+      } }));
+      await waitFor(page, () => document.querySelector('.toast')?.textContent.includes('网易云音量调整失败'));
+    } else {
+      report(playerVolume);
+      await waitFor(page, () => !!document.querySelector('.volume-targets'));
+      await page.click(targetPlayer);
+      assert.equal(await page.$eval('.volume input', el => el.hasAttribute('data-pending')), true);
+      assert.equal(await page.$eval('.volume .value', el => el.textContent), '68%');
+      report({ playerVolume: 67 });
+      await waitFor(page, () => document.querySelector('.volume .value')?.textContent === '67%' &&
+        !document.querySelector('.volume input')?.hasAttribute('data-pending'));
+    }
+  }
+  report({ ...noPlayerVolume, volume: 38 });
+  await waitFor(page, () => !document.querySelector('.volume-targets'));
+  assert.equal(commands.length, beforeLoss + 2, 'lost application audio must not trigger a system volume command');
+  console.log('PASS: missing app volume preserves late errors and waits for a matching app readback');
+
   const seekToken = 'a'.repeat(32);
   const seekCaps = { ...state.capabilities, seek: true };
   const seekCount = commands.length;

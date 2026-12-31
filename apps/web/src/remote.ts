@@ -714,8 +714,9 @@ export class RemoteClient {
     if (pending.name === 'play' && playback?.status !== 'playing') return;
     if (pending.name === 'pause' && playback?.status !== 'paused') return;
     if (pending.name === 'setVolume' && playback?.volume !== pending.volume) return;
-    if (pending.name === 'setPlayerVolume' && playback?.playerVolume != null &&
-        playback.playerVolume !== pending.volume) return;
+    // 应用音频会话短暂消失时留住本次等待，仍可接收失败回执或之后的应用音量读数。
+    if (pending.name === 'setPlayerVolume' && (playback?.playerVolume == null ||
+        playback.playerVolume !== pending.volume)) return;
     if (pending.name === 'setRepeatMode' && (playback?.repeatMode !== pending.repeatMode ||
         (playback?.capabilities.exclusivePlayMode && playback.shuffleEnabled))) return;
     if (pending.name === 'setShuffle' && playback?.shuffleEnabled !== pending.shuffleEnabled) return;
