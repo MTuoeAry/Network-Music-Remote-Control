@@ -48,6 +48,7 @@ export function createQueue(handlers: QueueHandlers, clock: (seconds: number) =>
   let requested = 0;
   let lastKey = '';
   let frame = 0;
+  let centered: { id: string; top: number } | null = null;
   let previewTimer = 0;
   let scrollingSince: number | undefined;
   let preview: { token: string; index: number; at: number } | null = null;
@@ -101,8 +102,14 @@ export function createQueue(handlers: QueueHandlers, clock: (seconds: number) =>
     }, Math.max(0, delay, (preview?.at ?? 0) + 260 - now));
   }
 
+  // 锁屏、切换应用或从历史缓存恢复后，下一次点选应恢复为普通点歌。
+  function suspend() {
+    releasePreview();
+    setInsert(false);
+  }
+
   function visibilityChanged() {
-    if (document.hidden) releasePreview();
+    if (document.hidden) suspend();
     else prepareVisible();
   }
 
@@ -118,18 +125,18 @@ export function createQueue(handlers: QueueHandlers, clock: (seconds: number) =>
 
   function clear() {
     cancelAnimationFrame(frame);
+    centered = null;
     rows.replaceChildren();
     start = end = 0;
     lastKey = '';
   }
 
   function dismiss() {
-    releasePreview();
+    suspend();
     document.removeEventListener('visibilitychange', visibilityChanged);
-    window.removeEventListener('pagehide', releasePreview);
-    setInsert(false);
+    window.removeEventListener('pagehide', suspend);
     insert.hidden = true;
-    window.removeEventListener('resize', center);
+    window.removeEventListener('resize', resizeQueue);
     if (dialog.open) dialog.close();
     clear();
   }
@@ -194,7 +201,15 @@ export function createQueue(handlers: QueueHandlers, clock: (seconds: number) =>
       const rect = current.getBoundingClientRect();
       const above = Math.max(0, Math.round((scroll.clientHeight / rect.height - 1) / 2));
       scroll.scrollTop += rect.top - scroll.getBoundingClientRect().top - above * rect.height - 6;
+      centered = { id: queue.currentId, top: scroll.scrollTop };
     }
+  }
+
+  function resizeQueue() {
+    // 收放地址栏或转屏时，只有仍停在定位点才重新居中，手动翻到的行保持原位。
+    if (centered && centered.id === queue?.currentId && Math.abs(scroll.scrollTop - centered.top) < 1) center();
+    nearEdge();
+    prepareVisible();
   }
 
   function showCurrent() {
@@ -268,9 +283,9 @@ export function createQueue(handlers: QueueHandlers, clock: (seconds: number) =>
     if (!queue || dialog.open) return;
     dialog.showModal();
     document.addEventListener('visibilitychange', visibilityChanged);
-    window.addEventListener('pagehide', releasePreview);
+    window.addEventListener('pagehide', suspend);
     prepare(queue.currentIndex);
-    window.addEventListener('resize', center);
+    window.addEventListener('resize', resizeQueue);
     showCurrent();
   };
   insert.onclick = () => {

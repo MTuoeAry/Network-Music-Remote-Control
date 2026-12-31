@@ -150,6 +150,15 @@ try {
   await replyPage(3, 0);
   await show(row(0));
   assert(await page.$eval('.queue-scroll', el => el.scrollTop > 1600));
+  // 模拟收放手机地址栏，仍停留在正在浏览的歌曲附近。
+  const browseTop = 700;
+  await page.$eval('.queue-scroll', (el, top) => { el.scrollTop = top; }, browseTop);
+  await page.setViewport({ width: 390, height: 748, isMobile: true, hasTouch: true });
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+  assert.equal(await page.$eval('.queue-scroll', el => el.scrollTop), browseTop);
+  await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
+  assert.equal(commands.length, 3);
+  console.log('PASS: browser viewport changes preserve the queue scroll position');
   for (const offset of [60, 90, 120]) {
     await page.$eval('.queue-scroll', el => el.scrollTop = el.scrollHeight);
     await replyPage(offset / 30 + 2, offset);
@@ -203,6 +212,23 @@ try {
   await shot('queue-insert-light');
   await page.tap('.queue-insert');
   assert.equal(await isArmed(), false);
+  for (const event of ['pagehide', 'visibilitychange']) {
+    await page.tap('.queue-insert');
+    assert(await isArmed());
+    await page.evaluate(type => {
+      if (type === 'pagehide') window.dispatchEvent(new Event(type));
+      else {
+        Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+        document.dispatchEvent(new Event(type));
+        delete document.hidden;
+        document.dispatchEvent(new Event(type));
+      }
+    }, event);
+    assert.equal(await isArmed(), false, event + ' must cancel insert mode');
+    assert.equal(await page.$eval('.queue-insert', el => el.getAttribute('aria-expanded')), 'false');
+    assert.equal(commands.length, 9);
+  }
+  console.log('PASS: hiding the page disarms the next one-off insert without issuing a command');
   await page.tap('.queue-insert');
   await page.tap('[aria-label="关闭播放队列"]');
   await page.tap('.queue-open');
