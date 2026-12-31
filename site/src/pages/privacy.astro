@@ -1,107 +1,26 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-
-const sections = [
-  {
-    title: '不需要账号',
-    body: '使用 Orange Remote 不需要注册任何账号，也不需要登录音乐平台。手机和电脑之间靠一次性扫码建立绑定关系。',
-    items: [],
-  },
-  {
-    title: '传输了什么',
-    body: '为了让手机能显示和控制电脑，客户端会把当前播放状态发给云端，再转发到你的手机。内容包括：',
-    items: [
-      '正在播放的歌名、歌手和封面图片',
-      '播放 / 暂停状态',
-      'Windows 系统音量与静音状态',
-      '定时暂停的剩余时间',
-      '你发出的控制指令，以及电脑执行后的结果',
-    ],
-  },
-  {
-    title: '保存了什么',
-    body: '云端只做鉴权与转发，保存的内容限于让功能正常工作所必需的部分：',
-    items: [
-      '电脑与手机的名称、授权关系、绑定及最近活跃时间、凭证哈希',
-      '短期配对请求、确认状态与防滥用计数。自动登记时，服务用网络地址的哈希值限制新电脑登记频率',
-      '撤销记录（用于保证撤销后不能恢复）',
-      '指令回执，用于避免重复执行',
-      '按需缓存的封面图片，缓存淘汰后可以重新获取',
-    ],
-  },
-  {
-    title: '手机上存了什么',
-    body: '绑定凭证保存在浏览器的安全 Cookie 里（HttpOnly、Secure、SameSite），脚本读不到。清理脚本存储不会轻易丢掉绑定；解绑或被撤销时，本地凭证会一并清除。',
-    items: [],
-  },
-  {
-    title: '我们不收集什么',
-    body: 'Orange Remote 不展示广告。托管方 Cloudflare 可能在页面中加载访问统计脚本。',
-    items: [
-      '不收集你的音乐平台账号或播放列表',
-      '不记录听歌历史',
-      '不传输音乐音频或电脑桌面画面',
-      '官网使用系统字体',
-    ],
-  },
-  {
-    title: '怎么撤销',
-    body: '在电脑客户端的「设备管理」里可以随时撤销任意手机的授权，撤销后该手机立即失效。整台电脑也可以由维护者撤销。',
-    items: [],
-  },
-];
-
-const hosting = [
-  '指令与状态通过 HTTPS / WSS 加密传输。',
-  '云端运行在 Cloudflare 上，站点与中转由同一套基础设施承载。托管方可能保留标准的访问日志，我们没有额外的日志分析。',
-  '官网下载按钮会跳转 GitHub，下载请求由 GitHub 处理。客户端内置更新继续经云端校验并代理下载，不向客户端下发仓库凭证。',
-];
+import { release } from '../data/download';
 ---
+<BaseLayout title="隐私说明" description="了解遥控器使用哪些信息，以及如何让手机停止控制电脑。" current="/privacy">
+  <div class="container">
+    <article class="reading-page">
+      <p class="section-label">适用于官网版 {release.version}</p>
+      <h1>隐私说明</h1>
+      <p>不用注册，也不用提供音乐账号。音乐留在电脑上播放。遥控器不会传输音频或电脑画面，不收集歌单，也不记录听歌历史。</p>
 
-<BaseLayout
-  title="隐私说明"
-  description="Orange Remote 传输了什么、保存了什么、哪些内容我们看不到。"
-  current="/privacy"
->
-  <section class="page-head">
-    <div class="container">
-      <div class="eyebrow">PRIVACY</div>
-      <h1 class="section-title">隐私说明</h1>
-      <p class="lead">
-        用一句话概括：只传输让遥控能用所必需的数据，不注册账号、不碰你的音乐账号、不做统计。
-      </p>
-    </div>
-  </section>
+      <h2>手机为什么能看到歌名？</h2>
+      <p>电脑会把歌名、歌手、封面、播放状态、系统音量、静音状态和定时剩余时间发到云端，再转给你的手机。手机发出的操作和电脑的执行结果也通过云端传递，传输过程加密。</p>
 
-  <section class="page-body">
-    <div class="container">
-      <div class="privacy-grid">
-        {
-          sections.map((section) => (
-            <div class="privacy-item">
-              <h2>{section.title}</h2>
-              <p>{section.body}</p>
-              {section.items.length > 0 && (
-                <ul>
-                  {section.items.map((item) => (
-                    <li>{item}</li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          ))
-        }
-      </div>
+      <h2>哪些信息会被保存？</h2>
+      <p>手机浏览器用安全 Cookie 记住配对。云端保存设备名称、配对关系、绑定和活跃时间、授权凭证的校验信息及撤销记录。</p>
+      <p>云端还会暂存配对请求和确认结果，缓存封面，保存指令回执以免重复操作。为防止滥用，服务会记录请求次数，并用网络地址的哈希值限制新电脑的登记频率。</p>
 
-      <div class="prose" style="margin-top: var(--space-8)">
-        <h2>传输与托管</h2>
-        <ul>
-          {hosting.map((item) => <li>{item}</li>)}
-        </ul>
-        <p class="muted" style="font-size: var(--text-sm)">
-          本页说明的是当前版本（0.4.5）的实际行为。后续如果数据处理方式有变化，会同步更新这里。
-        </p>
-      </div>
-    </div>
-  </section>
+      <h2>怎样让手机停止控制？</h2>
+      <p>在电脑的「设备管理」里选中这台手机，点「撤销授权」，立即生效。维护者也可以停用整台电脑的授权。</p>
+
+      <h2>还有哪些服务参与？</h2>
+      <p>官网和遥控服务由 Cloudflare 托管，托管方可能保留访问日志或加载访问统计。官网没有广告。安装包由 GitHub 提供，软件内的更新由云端代为下载并校验。</p>
+    </article>
+  </div>
 </BaseLayout>

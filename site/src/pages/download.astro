@@ -2,54 +2,48 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import Icon from '../components/Icon.astro';
 import { formatBytes, installer, release } from '../data/download';
+import { site } from '../data/site';
 ---
-
-<BaseLayout title="下载" description="下载 Orange Remote Windows 客户端，查看系统要求与安装指南。" current="/download">
-  <section class="page-head">
-    <div class="container download-container">
-      <div class="eyebrow">DOWNLOAD</div>
-      <h1 class="section-title">下载 Orange Remote</h1>
-      <p class="lead">只需在电脑上安装，手机用相机扫码即可。</p>
-    </div>
-  </section>
-
-  <section class="page-body">
-    <div class="container download-container">
-      <div class="download-release">
-        <div class="download-product">
-          <img src="/brand/logo.svg" width="64" height="64" alt="" />
-          <div>
-            <h2>Orange Remote <span>{release.version}</span></h2>
-            <p>{release.channel} · {release.releasedAt}</p>
-          </div>
+<BaseLayout title="下载电脑版" description="在 Windows 电脑上安装 Orange Remote，手机扫码就能用。" current="/download">
+  <div class="container">
+    <div class="download-content">
+      <img class="download-mark" src="/brand/logo.svg" width="72" height="72" alt="" />
+      <h1>下载 Orange Remote</h1>
+      <p>电脑安装，手机扫码就能用。</p>
+      <div class="download-actions">
+        <div class="download-pc">
+          <a class="btn btn-primary btn-lg download-primary" href={release.installerUrl}>
+            <Icon name="windows" size={20} solid />下载 Windows 版
+          </a>
+          <p>Windows 10 / 11 · 64 位 · {formatBytes(installer.sizeBytes)}</p>
         </div>
-        <dl class="download-facts">
-          <div><dt>系统要求</dt><dd>{installer.requirements}</dd></div>
-          <div><dt>安装包大小</dt><dd>{formatBytes(installer.sizeBytes)}</dd></div>
-        </dl>
-        <a class="btn btn-primary btn-lg download-primary" href={release.installerUrl}>
-          <Icon name="download" size={20} />下载 Windows 安装包
-        </a>
-        <p class="download-hint">无需管理员权限 · <a href="/changelog">查看更新内容</a></p>
         <div class="download-share">
-          <span>正在用手机浏览？把下载页发到电脑。</span>
-          <button type="button" class="btn btn-outline btn-sm" id="copy-page" hidden>复制下载页链接</button>
-          <span id="copy-status" role="status"></span>
+          <button type="button" class="btn btn-outline" id="copy-page" hidden>复制下载页链接</button>
           <a id="share-link" href="/download">orangestar.asia/download</a>
+          <p id="copy-status" role="status">把链接发到电脑上打开</p>
         </div>
       </div>
-
-      <p class="download-help">新电脑首次联网后自动显示二维码。<a href="/guide#install">安装指南</a> · <a href="/guide#troubleshoot">连接排查</a></p>
-      <details class="download-verification">
-        <summary>文件校验与安装提示</summary>
-        <div class="download-verification-body">
-          <p>{installer.name} · {installer.sizeBytes.toLocaleString('en-US')} 字节</p>
-          <p><strong>SHA-256</strong><code>{installer.sha256}</code></p>
-          <p>安装包暂未签名，Windows 可能提示未知发布者。请确认下载来源，并在需要时核对校验值。</p>
-        </div>
-      </details>
+      <p class="download-help">已安装？<a href={site.remoteUrl}>打开手机遥控器</a></p>
+      <div class="questions">
+        <details>
+          <summary>安装后怎么连接手机？</summary>
+          <div class="answer">
+            <p>用手机相机扫码，核对手机和电脑上的数字，再在电脑上点「允许」。在电脑上放一首歌，就能用手机控制了。</p>
+            <p><a href="/guide#pair">没看到二维码？</a></p>
+          </div>
+        </details>
+        <details>
+          <summary>Windows 提示「未知发布者」怎么办？</summary>
+          <div class="answer">
+            <p>安装包目前没有数字签名。请确认文件来自本站指向的 GitHub 下载页。来源不明或文件信息不符时，请勿安装。</p>
+            <p>版本 {release.version} · {installer.requirements}</p>
+            <p>{installer.name} · {installer.sizeBytes.toLocaleString('en-US')} 字节</p>
+            <p>SHA-256 校验值 <code>{installer.sha256}</code></p>
+          </div>
+        </details>
+      </div>
     </div>
-  </section>
+  </div>
 </BaseLayout>
 
 <script>
@@ -62,10 +56,10 @@ import { formatBytes, installer, release } from '../data/download';
     button.addEventListener('click', async () => {
       try {
         await navigator.clipboard.writeText(link.href);
-        status.textContent = '已复制下载页链接';
+        status.textContent = '已复制，请把链接发到电脑打开';
         link.hidden = true;
       } catch {
-        status.textContent = '请手动复制链接';
+        status.textContent = '请手动复制上面的链接';
         link.hidden = false;
       }
     });

@@ -1,58 +1,20 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { channelLabel, releases } from '../data/changelog';
+import { latest } from '../data/changelog';
+import { site } from '../data/site';
 ---
-
-<BaseLayout
-  title="更新日志"
-  description="Orange Remote 每个版本实际改了什么，以及哪些能力仍然受限。"
-  current="/changelog"
->
-  <section class="page-head">
-    <div class="container">
-      <div class="eyebrow">CHANGELOG</div>
-      <h1 class="section-title">版本更新日志</h1>
-      <p class="lead">
-        只记录真正发生过的变更。0.4 之前的版本运行在已经停用的本机服务端架构上，这里如实标注。
-      </p>
-    </div>
-  </section>
-
-  <section class="page-body">
-    <div class="container">
-      <div class="changelog">
-        {
-          releases.map((entry) => (
-            <article class="release" id={`v${entry.version.replace(/\./g, '-')}`}>
-              <div class="release-meta">
-                <strong>{entry.version}</strong>
-                <time datetime={entry.date}>{entry.date}</time>
-                <span class:list={['tag', entry.channel !== 'stable' && 'tag-neutral']}>
-                  {channelLabel[entry.channel]}
-                </span>
-              </div>
-
-              <div class="release-body">
-                <h2>{entry.title}</h2>
-                {entry.groups.map((group) => (
-                  <div class="release-group">
-                    <h3>{group.name}</h3>
-                    <ul class="release-notes">
-                      {group.items.map((item) => (
-                        <li class:list={[item.limit && 'is-limit']}>{item.text}</li>
-                      ))}
-                    </ul>
-                  </div>
-                ))}
-              </div>
-            </article>
-          ))
-        }
+<BaseLayout title="版本说明" description={latest.summary} current="/changelog">
+  <div class="container">
+    <article class="reading-page" id={`v${latest.version.replace(/\./g, '-')}`}>
+      <p class="section-label">电脑版 {latest.version} · <time datetime={latest.releasedAt}>{latest.releasedAt}</time></p>
+      <h1>{latest.title}</h1>
+      <p>{latest.summary}</p>
+      <h2>已经安装过？</h2>
+      <p>在电脑上打开 Orange Remote，进入「设置」→「软件更新」，点「检查更新」。</p>
+      <div class="reading-actions">
+        <a class="btn btn-primary" href="/download">下载电脑版</a>
+        <a href={site.repository + '/releases'}>在 GitHub 查看历史版本</a>
       </div>
-
-      <p class="muted" style="margin-top: var(--space-7); font-size: var(--text-sm); max-width: 60ch">
-        更早的 0.1.x 记录属于旧架构下的迭代，当前已不再维护。后续版本会继续在这里追加。
-      </p>
-    </div>
-  </section>
+    </article>
+  </div>
 </BaseLayout>

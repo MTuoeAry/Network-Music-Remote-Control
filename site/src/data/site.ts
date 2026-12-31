@@ -12,54 +12,9 @@ export const site = {
   /** 正式手机遥控器入口（真实线上地址） */
   remoteUrl: 'https://music.orangestar.asia/',
   locale: 'zh-CN',
-  updatedAt: '2026-12-26',
 } as const;
 
-export interface NavItem {
-  label: string;
-  href: string;
-  /** 在手机视口优先展示 */
-  mobile?: boolean;
-}
-
-export const nav: NavItem[] = [
-  { label: '功能', href: '/#features' },
-  { label: '使用指南', href: '/guide' },
-  { label: '更新日志', href: '/changelog' },
-  { label: '下载', href: '/download' },
-];
-
-export interface FooterColumn {
-  title: string;
-  links: { label: string; href: string; external?: boolean }[];
-}
-
-export const footerColumns: FooterColumn[] = [
-  {
-    title: '产品',
-    links: [
-      { label: '核心功能', href: '/#features' },
-      { label: '使用流程', href: '/#workflow' },
-      { label: '兼容性', href: '/guide#limits' },
-    ],
-  },
-  {
-    title: '获取与文档',
-    links: [
-      { label: '下载中心', href: '/download' },
-      { label: '手机遥控器', href: site.remoteUrl, external: true },
-      { label: '使用指南', href: '/guide' },
-      { label: '更新日志', href: '/changelog' },
-    ],
-  },
-  {
-    title: '说明',
-    links: [
-      { label: '隐私说明', href: '/privacy' },
-      { label: '已知限制', href: '/guide#limits' },
-    ],
-  },
-];
-
-export const footerNote =
-  'Orange Remote 是供自己和身边朋友日常使用的轻量工具。页面中的双端界面为交互演示，使用示例数据，不连接真实设备。';
+export const nav = [
+  { label: '第一次使用', href: '/#workflow' },
+  { label: '常见问题', href: '/guide' },
+] as const;

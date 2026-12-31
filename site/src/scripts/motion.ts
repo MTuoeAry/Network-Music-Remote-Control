@@ -142,5 +142,5 @@ const observer = new IntersectionObserver(entries => {
   }
 });
 observer.observe(hero);
-document.querySelectorAll('.night-copy, .dial, .home-feature-grid article, .home-setup-head, .home-step')
+document.querySelectorAll('.night-copy, .dial, .home-setup-head, .home-step')
   .forEach(element => observer.observe(element));

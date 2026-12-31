@@ -1,17 +1,8 @@
 ---
-import Icon from './Icon.astro';
 import { nav, site } from '../data/site';
-
-interface Props {
-  current?: string;
-  transparent?: boolean;
-  compact?: boolean;
-}
-
-const { current = '', compact = false } = Astro.props;
-const visibleNav = compact ? [{ href: '/#workflow', label: '第一次使用' }, ...nav.filter(item => item.href !== '/download' && item.href !== '/#features')] : nav;
+interface Props { current?: string }
+const { current = '' } = Astro.props;
 ---
-
 <header class="site-header" id="siteHeader">
   <div class="container header-inner">
     <a href="/" class="brand" aria-label={`${site.name} 首页`}>
@@ -22,7 +13,7 @@ const visibleNav = compact ? [{ href: '/#workflow', label: '第一次使用' }, 
     <nav class="site-nav" aria-label="主导航">
       <ul class="nav-links">
         {
-          visibleNav.map((item) => (
+          nav.map((item) => (
             <li>
               <a href={item.href} aria-current={current === item.href ? 'page' : undefined}>
                 {item.label}
@@ -30,39 +21,10 @@ const visibleNav = compact ? [{ href: '/#workflow', label: '第一次使用' }, 
             </li>
           ))
         }
-        {compact && (
-          <li>
-            <a class="home-repository" href={site.repository} target="_blank" rel="noopener" aria-label="在 GitHub 查看源码（新窗口）">
-              <Icon name="github" size={25} solid />
-            </a>
-          </li>
-        )}
+        <li><a href="/download" aria-current={current === '/download' ? 'page' : undefined}>下载电脑版</a></li>
       </ul>
     </nav>
-
-    {!compact && <div class="header-actions">
-      <a
-        class="btn btn-ghost"
-        href={site.remoteUrl}
-        target="_blank"
-        rel="noopener"
-        title="打开手机遥控器（需先在电脑端扫码绑定）"
-      >
-        手机遥控器
-      </a>
-      <a class="btn btn-primary" href="/download">下载 Windows 版</a>
-    </div>}
-
     <div class="mobile-header-right">
-      {!compact && <a
-        class="btn btn-primary btn-sm"
-        href={site.remoteUrl}
-        target="_blank"
-        rel="noopener"
-        title="打开手机遥控器（需先在电脑端扫码绑定）"
-      >
-        遥控器
-      </a>}
       <button
         type="button"
         class="menu-btn"
@@ -81,17 +43,16 @@ const visibleNav = compact ? [{ href: '/#workflow', label: '第一次使用' }, 
   <div class="mobile-drawer" id="mobileDrawer" hidden>
     <nav class="mobile-drawer-nav" aria-label="移动端导航">
       {
-        visibleNav.map((item) => (
+        nav.map((item) => (
           <a href={item.href} data-drawer-link aria-current={current === item.href ? 'page' : undefined}>
             {item.label}
           </a>
         ))
       }
-      {compact && <a href={site.repository} data-drawer-link target="_blank" rel="noopener">GitHub <Icon name="external" size={16} /></a>}
       <a href="/privacy" data-drawer-link>隐私说明</a>
     </nav>
     <div class="mobile-drawer-actions">
-      <a class="btn btn-primary btn-block" href="/download" data-drawer-link>下载 Windows 客户端</a>
+      <a class="btn btn-primary btn-block" href="/download" data-drawer-link>下载 Windows 版</a>
       <a class="btn btn-outline btn-block" href={site.remoteUrl} target="_blank" rel="noopener">
         打开手机遥控器
       </a>

@@ -147,11 +147,11 @@
   .showcase[data-direction].alternate :is(.demo-phone-cover, .demo-desktop-cover, .demo-phone-track, .demo-desktop-meta h2) {
     animation-name: slide-next;
   }
-  .night-copy.arrived, .home-feature-grid .arrived, .home-setup-head.arrived, .home-step.arrived {
+  .night-copy.arrived, .home-setup-head.arrived, .home-step.arrived {
     animation: rise .9s var(--lift) backwards;
   }
-  .home-feature-grid .arrived:nth-child(2), .home-step.arrived:nth-child(2) { animation-delay: .17s; }
-  .home-feature-grid .arrived:nth-child(3), .home-step.arrived:nth-child(3) { animation-delay: .34s; }
+  .home-step.arrived:nth-child(2) { animation-delay: .17s; }
+  .home-step.arrived:nth-child(3) { animation-delay: .34s; }
   .home-step.arrived::after { transform-origin: top; animation: draw-step 1s ease-out backwards; }
   .home-step.arrived:nth-child(2)::after { animation-delay: .28s; }
   .dial.arrived::before { animation: set-dial 1.35s var(--lift); }

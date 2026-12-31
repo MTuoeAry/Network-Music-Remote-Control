@@ -14,5 +14,5 @@ export const installer = {
 } as const;
 
 export function formatBytes(bytes: number): string {
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MiB`;
+  return `约 ${Math.round(bytes / 1_000_000)} MB`;
 }

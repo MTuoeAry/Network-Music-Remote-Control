@@ -1,49 +1,48 @@
-.homepage {
+.site-shell {
   background: var(--home-night);
   color: var(--home-ink);
   --section-gap: clamp(64px, 8vw, 124px);
 }
-.homepage main { overflow-x: clip; }
-.homepage .container {
+.site-shell main { overflow-x: clip; }
+.site-shell .container {
   max-width: 1380px;
   padding-inline: max(6vw, env(safe-area-inset-left), env(safe-area-inset-right));
 }
-.homepage :focus-visible { outline-color: var(--home-accent); }
-.homepage .site-header {
+.site-shell :focus-visible { outline-color: var(--home-accent); }
+.site-shell .site-header {
   background: var(--home-night);
   border-color: transparent;
 }
-.homepage .site-header.is-scrolled { border-color: var(--home-line); }
-.homepage .header-inner { min-height: 78px; }
-.homepage .brand-name { font-size: 19px; line-height: 1.25; letter-spacing: -.025em; white-space: nowrap; }
-.homepage .brand img { width: 32px; }
-.homepage .nav-links {
+.site-shell .site-header.is-scrolled { border-color: var(--home-line); }
+.site-shell .header-inner { min-height: 78px; }
+.site-shell .brand-name { font-size: 19px; line-height: 1.25; letter-spacing: -.025em; white-space: nowrap; }
+.site-shell .brand img { width: 32px; }
+.site-shell .nav-links {
   color: #c6cbce;
   gap: 34px;
   font-size: 14px;
 }
-.homepage .menu-btn { border-color: var(--home-line); color: inherit; }
-.homepage .mobile-drawer {
+.site-shell .menu-btn { border-color: var(--home-line); color: inherit; }
+.site-shell .mobile-drawer {
   --ink-primary: var(--home-ink);
   --border-hairline: var(--home-line);
   --border-strong: #ffffff50;
   background: var(--home-night);
 }
-.homepage .mobile-drawer-nav a { gap: 8px; font-size: 16px; }
-.homepage .mobile-drawer .btn-primary { background: var(--home-ink); color: var(--home-night); }
-.homepage .nav-links a, .home-remote, .home-guide-link, .section-label {
+.site-shell .mobile-drawer-nav a { gap: 8px; font-size: 16px; }
+.site-shell .mobile-drawer .btn-primary { background: var(--home-ink); color: var(--home-night); }
+.site-shell .nav-links a, .home-remote, .home-guide-link, .section-label {
   display: inline-flex;
   align-items: center;
   gap: 9px;
 }
-.homepage .nav-links a, .home-remote, .home-guide-link, .home-footer-links a {
+.site-shell .nav-links a, .home-remote, .home-guide-link, .home-footer-links a {
   min-height: var(--tap-min);
   transition: color .25s;
 }
-.homepage .nav-links a:hover, .home-remote:hover, .home-guide-link:hover,
+.site-shell .nav-links a:hover, .home-remote:hover, .home-guide-link:hover,
 .home-footer-links a:hover, .home-access a:hover { color: var(--home-accent); }
-.home-repository svg { width: 21px; }
-.homepage :is(#features, #workflow) { scroll-margin-top: 84px; }
+.site-shell :is(#features, #workflow) { scroll-margin-top: 84px; }
 
 /* 留给唱片一整列，背景光沿着两端演示的中心线展开。 */
 .home-hero {
@@ -116,7 +115,7 @@
   letter-spacing: -.012em;
   margin: 20px 0;
 }
-.night-copy > p:not(.section-label), .home-feature-grid p, .home-step p {
+.night-copy > p:not(.section-label), .home-step p {
   color: var(--home-muted);
   font-size: 16px;
   line-height: 1.85;
@@ -124,20 +123,11 @@
 }
 .night-copy > p:not(.section-label) { max-width: 24em; }
 .home-guide-link { font-size: 15px; margin-top: 20px; }
-.home-feature-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 7%;
-  padding-block: clamp(42px, 5vw, 80px);
-  border-block: 1px solid var(--home-line);
-}
-.home-feature-grid svg { color: var(--home-accent); margin-bottom: 22px; }
-.home-feature-grid h3, .home-step h3 { font-size: 21px; }
-.home-feature-grid p { margin-top: 12px; }
+.home-step h3 { font-size: 21px; }
 .home-setup {
+  border-top: 1px solid var(--home-line);
   display: grid;
   align-items: center;
-  min-height: min(700px, calc(100svh - 280px));
   padding-block: var(--section-gap);
 }
 .home-setup > .container { align-items: start; }
@@ -170,7 +160,7 @@
 }
 .home-step .home-guide-link { margin: 0; font: inherit; }
 .home-step .home-guide-link svg { color: var(--home-muted); }
-.homepage .home-footer {
+.site-shell .home-footer {
   background: transparent;
   border-color: var(--home-line);
   padding: 40px 0 32px;
@@ -183,27 +173,23 @@
   flex-wrap: wrap;
   font-size: 14px;
 }
-.home-footer-brand .brand { font-size: 18px; }
-.home-footer-brand p, .home-copyright { color: var(--home-muted); }
-.home-footer-brand p { margin-top: 9px; }
 .home-footer-links a { display: flex; align-items: center; }
-.home-copyright { flex-basis: 100%; font-size: 12px; }
+
 
 @media (min-width: 1380px) {
-  .homepage .container { padding-inline: 82px; }
+  .site-shell .container { padding-inline: 82px; }
 }
 @media (max-width: 1060px) {
-  .homepage .container { padding-inline: 4vw; }
+  .site-shell .container { padding-inline: 4vw; }
   .home-actions { gap: 14px; }
   .home-actions .btn-primary, .home-remote { font-size: 14px; gap: 6px; }
   .home-actions .btn-primary { padding-inline: 16px; min-height: 46px; }
   .night-copy { padding-right: 14px; }
   .night h3 { font-size: min(4.1vw, 36px); }
-  .home-feature-grid { gap: 4vw; }
 }
 @media (max-width: 900px) {
-  .homepage .header-inner { min-height: 64px; }
-  .homepage .mobile-drawer { max-height: calc(100dvh - 64px - env(safe-area-inset-top, 0px)); }
+  .site-shell .header-inner { min-height: 64px; }
+  .site-shell .mobile-drawer { max-height: calc(100dvh - 64px - env(safe-area-inset-top, 0px)); }
   .home-hero {
     grid-template-columns: 1fr;
     justify-items: center;
@@ -216,12 +202,12 @@
   .home-intro h1 span { display: inline; }
   .home-actions { justify-content: center; gap: 22px; margin-top: 20px; }
   .home-access { margin-top: 12px; }
-  .home-feature-grid p, .home-step p { font-size: 14px; }
+  .home-step p { font-size: 14px; }
 }
 @media (max-width: 680px) {
-  .homepage .container { padding-inline: max(5vw, env(safe-area-inset-left), env(safe-area-inset-right)); }
-  .homepage .header-inner .brand-name { font-size: 16px; }
-  .homepage .brand img { width: 28px; }
+  .site-shell .container { padding-inline: max(5vw, env(safe-area-inset-left), env(safe-area-inset-right)); }
+  .site-shell .header-inner .brand-name { font-size: 16px; }
+  .site-shell .brand img { width: 28px; }
   .home-hero { padding-top: 24px; gap: 32px; }
   .home-intro h1 { font-size: 9.4vw; }
   .home-lead { font-size: 15px; line-height: 1.7; }
@@ -230,7 +216,7 @@
   .home-actions .btn-primary { min-height: 44px; padding-inline: 3.6vw; }
   .home-actions svg { width: 16px; }
   .section-label, .home-access { font-size: 12px; }
-  .night, .home-setup > .container, .home-feature-grid {
+  .night, .home-setup > .container {
     grid-template-columns: 1fr;
     gap: 34px;
   }
@@ -238,13 +224,10 @@
   .night h3 { font-size: min(9.4vw, 36px); }
   .night-copy > p:not(.section-label) { font-size: 15px; }
   .home-guide-link { margin-top: 12px; }
-  .home-feature-grid .home-feature { display: grid; grid-template-columns: 24px 1fr; gap: 0 16px; }
-  .home-feature-grid svg { margin: 0; }
-  .home-feature-grid p { grid-column: 2; margin-top: 8px; }
-  .home-feature-grid h3, .home-step h3 { font-size: 19px; }
+  .home-step h3 { font-size: 19px; }
   .home-step { padding-bottom: 24px; }
   .home-setup h2 { margin-bottom: 0; }
-  .home-footer-inner { gap: 12px; }
+  .home-footer-inner { flex-direction: column; align-items: start; gap: 12px; }
 }
 @media (max-width: 900px) and (max-height: 760px) {
   .home-hero { padding-top: 10px; gap: 20px; }
@@ -257,29 +240,29 @@
    只保护叠放的图层和前景/背景必须配套的控件，保留系统高对比度模式。 */
 @layer home-surfaces {
   @media (forced-colors: none) {
-    .homepage :is(.home-hero, .night, .home-steps, .mobile-drawer-actions)
+    .site-shell :is(.home-hero, .night, .home-steps, .mobile-drawer-actions)
       :where(div, figure, figcaption, strong, h1, h2, h3, p, a, span, svg, button, input) {
       background-color: transparent !important;
     }
-    .homepage :is(.home-hero, .night, .mobile-drawer-actions) :is(svg *, .demo-play *, a.btn-primary *) {
+    .site-shell :is(.home-hero, .night, .mobile-drawer-actions) :is(svg *, .demo-play *, a.btn-primary *) {
       color: inherit !important;
     }
-    .homepage :is(.home-actions, .mobile-drawer-actions) .btn-primary {
+    .site-shell :is(.home-actions, .mobile-drawer-actions) .btn-primary {
       background-color: var(--home-ink) !important;
       color: var(--home-night) !important;
       border-color: transparent !important;
     }
-    .homepage :is(.home-actions, .mobile-drawer-actions) .btn-primary:hover {
+    .site-shell :is(.home-actions, .mobile-drawer-actions) .btn-primary:hover {
       background-color: var(--demo-text) !important;
     }
-    .homepage .demo-phone button:hover { background-color: var(--demo-hover) !important; }
-    .homepage .demo-phone button.demo-play {
+    .site-shell .demo-phone button:hover { background-color: var(--demo-hover) !important; }
+    .site-shell .demo-phone button.demo-play {
       background-color: var(--demo-action) !important;
       color: var(--demo-action-text) !important;
     }
-    .homepage .demo-camera { background-color: var(--demo-camera) !important; }
-    .homepage .demo-volume-track { background-color: var(--demo-volume-track) !important; }
-    .homepage :is(.demo-volume-track, .demo-bars) i { background-color: var(--demo-accent) !important; }
-    .homepage .spectrum { color: var(--light) !important; }
+    .site-shell .demo-camera { background-color: var(--demo-camera) !important; }
+    .site-shell .demo-volume-track { background-color: var(--demo-volume-track) !important; }
+    .site-shell :is(.demo-volume-track, .demo-bars) i { background-color: var(--demo-accent) !important; }
+    .site-shell .spectrum { color: var(--light) !important; }
   }
 }

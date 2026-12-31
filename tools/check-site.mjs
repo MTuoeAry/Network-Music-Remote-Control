@@ -62,7 +62,7 @@ try {
   });
   assert.equal(result.sections.length,3,'only hero, features and workflow belong in the home main');
   assert.deepEqual(result.sections.slice(1),['features','workflow']);
-  assert.equal(result.features,4);assert.equal(result.steps,3);assert.equal(result.removedDemos,0);assert.equal(result.footerOutsideMain,true);
+  assert.equal(result.features,1,'only the interactive sleep example follows the hero');assert.equal(result.steps,3);assert.equal(result.removedDemos,0);assert.equal(result.footerOutsideMain,true);
  }
  async function checkCoverSync(label) {
   await page.waitForFunction(()=>{
@@ -113,6 +113,27 @@ try {
   await audit(`${path}@${width}`);
   await layout(`${path}@${width}`);
   assert.equal(await page.$$eval('h1',nodes=>nodes.length),1);
+  assert.equal(await page.$('header a[href="/changelog"]'),null,'release notes do not belong in the main navigation');
+  assert.ok(await page.$('footer a[href="/changelog"]'),'version information stays available');
+  if (path==='/guide') {
+    assert.equal(await page.$$eval('.questions details[open]',nodes=>nodes.length),0);
+    await page.screenshot({path:resolve(output,`questions-${width}.png`),fullPage:true});
+    await page.click('#pair summary');
+    await page.waitForSelector('#pair[open] .answer',{visible:true});
+    await page.click('#pair summary');
+    await page.evaluate(()=>{ location.hash='#timer'; });
+    await page.waitForSelector('#timer[open] .answer',{visible:true,timeout:3000});
+    await layout(`timer help@${width}`);
+    assert.ok(await page.evaluate(()=>document.querySelector('#timer summary').getBoundingClientRect().top >=
+      document.querySelector('#siteHeader').getBoundingClientRect().bottom),'linked answer is clear of the header');
+    await page.screenshot({path:resolve(output,`guide-${width}.png`)});
+  }
+  if (path==='/download') {
+    if(width===1440) await page.screenshot({path:resolve(output,'download-1440.png'),fullPage:true});
+    assert.ok(await page.$('a.download-primary[href*="/releases/download/"]'));
+    assert.equal(await page.evaluate(()=>document.querySelector('#copy-page').getBoundingClientRect().top <
+      document.querySelector('.download-primary').getBoundingClientRect().top),width===390,'mobile visitors can send the link to their PC first');
+  }
   if (expectedSiteOrigin) {
     assert.equal(await page.$eval('link[rel=canonical]',n=>n.href),new URL(path,expectedSiteOrigin).href,'production canonical must match the confirmed website domain');
     assert.equal(await page.$('meta[name=robots][content*="noindex"]'),null,'production pages must be indexable');

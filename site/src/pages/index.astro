@@ -3,24 +3,23 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import Icon from '../components/Icon.astro';
 import DeviceStage from '../components/DeviceStage.astro';
 import { site } from '../data/site';
-import { homeFeatures, homeSteps, sleepFeature } from '../data/home';
-import '../styles/home.css';
+import { homeSteps, sleepFeature } from '../data/home';
 import '../styles/motion.css';
 const [opening, ending] = site.tagline.split('，');
 ---
 <BaseLayout title={site.name} description={site.description} current="/" home>
   <section class="home-hero container" aria-labelledby="hero-title">
     <div class="home-intro">
-      <p class="section-label"><Icon name="disc" size={18} />跨网络音乐遥控器</p>
+      <p class="section-label"><Icon name="disc" size={18} />手机音乐遥控器</p>
       <h1 id="hero-title"><span>{opening}，</span><span>{ending}</span></h1>
-      <p class="home-lead">用手机遥控 Windows 电脑上的音乐。<br />手机免装 App，用流量也能切歌。</p>
+      <p class="home-lead">电脑放音乐，手机切歌、调音量。<br />手机不用装 App，用流量也能控制。</p>
       <div class="home-actions">
         <a class="btn btn-primary" href="/download"><Icon name="windows" size={23} solid />下载 Windows 版</a>
         <a class="home-remote" href={site.remoteUrl} target="_blank" rel="noopener">
           打开手机遥控器 <Icon name="external" size={20} />
         </a>
       </div>
-      <p class="home-access">免注册，安装后<a href="#workflow">扫码配对</a>即可使用</p>
+      <p class="home-access">免注册 · <a href="#workflow">查看连接步骤</a></p>
     </div>
     <DeviceStage />
   </section>
@@ -33,7 +32,7 @@ const [opening, ending] = site.tagline.split('，');
           <p class="section-label"><Icon name="moon" size={21} />定时暂停</p>
           <h3>{sleepFeature.title}</h3>
           <p>{sleepFeature.body}</p>
-          <a class="home-guide-link" href="/guide#control">了解定时设置 <Icon name="arrow" size={18} /></a>
+          <a class="home-guide-link" href="/guide#timer">怎么设置定时暂停？ <Icon name="arrow" size={18} /></a>
         </div>
         <div class="dial">
           <button class="sleep-preview" type="button" hidden>
@@ -46,15 +45,6 @@ const [opening, ending] = site.tagline.split('，');
           </button>
         </div>
       </article>
-      <div class="home-feature-grid">
-        {homeFeatures.map(item => (
-          <article class="home-feature">
-            <Icon name={item.icon} size={24} />
-            <h3>{item.title}</h3>
-            <p>{item.body}</p>
-          </article>
-        ))}
-      </div>
     </div>
   </section>
 
@@ -62,8 +52,8 @@ const [opening, ending] = site.tagline.split('，');
     <div class="container">
       <div class="home-setup-head">
         <p class="section-label"><Icon name="qr" size={18} />第一次使用</p>
-        <h2 id="setup-title">三步，开始遥控。</h2>
-        <a class="home-guide-link" href="/guide">查看完整指南 <Icon name="arrow" size={18} /></a>
+        <h2 id="setup-title">三步连上电脑。</h2>
+        <a class="home-guide-link" href="/guide">遇到问题？ <Icon name="arrow" size={18} /></a>
       </div>
       <ol class="home-steps">
         {homeSteps.map((item, index) => (

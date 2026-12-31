@@ -3,6 +3,7 @@ import '../styles/tokens.css';
 import '../styles/base.css';
 import '../styles/components.css';
 import '../styles/device.css';
+import '../styles/home.css';
 import '../styles/pages.css';
 
 import Header from '../components/Header.astro';
@@ -14,8 +15,6 @@ interface Props {
   description?: string;
   /** 当前页面的导航高亮项 */
   current?: string;
-  /** 是否在首屏使用透明导航（首页） */
-  transparentHeader?: boolean;
   home?: boolean;
   noindex?: boolean;
 }
@@ -24,7 +23,6 @@ const {
   title,
   description = site.description,
   current = '',
-  transparentHeader = false,
   home = false,
   noindex = false,
 } = Astro.props;
@@ -38,14 +36,14 @@ const canonical = Astro.site && !noindex ? new URL(canonicalPath, Astro.site).hr
 <html lang={site.locale}>
   <head>
     <meta charset="utf-8" />
-    {home && <meta name="color-scheme" content="only dark" />}
-    {home && <meta name="darkreader-lock" />}
+    <meta name="color-scheme" content="only dark" />
+    <meta name="darkreader-lock" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <title>{pageTitle}</title>
     <meta name="description" content={description} />
     {canonical && <link rel="canonical" href={canonical} />}
     {(!canonical || noindex) && <meta name="robots" content="noindex, follow" />}
-    <meta name="theme-color" content={home ? '#0c0e10' : '#F5F3EC'} />
+    <meta name="theme-color" content="#0c0e10" />
     <meta name="format-detection" content="telephone=no" />
 
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -60,13 +58,13 @@ const canonical = Astro.site && !noindex ? new URL(canonicalPath, Astro.site).hr
 
   </head>
 
-  <body class:list={{ homepage: home }}>
+  <body class:list={['site-shell', home ? 'homepage' : 'inner-page']}>
     <a class="skip-link" href="#main">跳到主要内容</a>
-    <Header current={current} transparent={transparentHeader} compact={home} />
+    <Header current={current} />
     <main id="main">
       <slot />
     </main>
-    <Footer compact={home} />
+    <Footer />
 
     <script>
       import '../scripts/nav';
