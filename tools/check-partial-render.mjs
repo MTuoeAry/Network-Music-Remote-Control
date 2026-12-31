@@ -139,11 +139,13 @@ try {
   assert.equal(await page.evaluate(() => !!document.querySelector('.a2hs')), true);
   await page.evaluate(() => document.querySelector('.a2hs-close').click());
   assert.equal(await page.evaluate(() => !document.querySelector('.a2hs') && window.saved.root === document.querySelector('#app > .screen')), true);
+  await page.click('.device-control');
   await clickText(page, '解除绑定');
   report({ track: { ...state.track, artist: '确认期间更新' } });
   await waitFor(page, () => document.querySelector('.track .artist')?.textContent === '确认期间更新');
   assert.equal(await page.evaluate(() => [...document.querySelectorAll('button')].some((node) => node.textContent === '确认解绑')), true);
   await page.evaluate(() => document.querySelector('.unbind-confirm button:last-child').click());
+  await page.click('.connection-close');
   console.log('PASS: install-hint dismissal and unbind confirmation survive local updates');
 
   const slider = await page.$('.volume input[type="range"]');
@@ -470,8 +472,10 @@ try {
       const icon = document.querySelector('.mode-icon').getBoundingClientRect();
       const prev = document.querySelector('[aria-label="上一首"]').getBoundingClientRect();
       const main = document.querySelector('.ctrl-primary').getBoundingClientRect();
+      const panel = document.querySelector('.player-panel').getBoundingClientRect();
+      const center = innerWidth > innerHeight ? panel.left + panel.width / 2 : innerWidth / 2;
       return icon.width >= 44 && icon.height >= 44 && icon.right <= prev.left + 1 &&
-        Math.abs(main.left + main.width / 2 - innerWidth / 2) < 1 && document.documentElement.scrollWidth <= innerWidth;
+        Math.abs(main.left + main.width / 2 - center) < 1 && document.documentElement.scrollWidth <= innerWidth;
     }), true);
   }
   console.log('PASS: one icon cycles four verified modes and remains aligned at phone widths');

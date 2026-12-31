@@ -8,8 +8,7 @@
   padding-inline: 6px;
 }
 .track:has(.queue-open) > :not(.queue-open) { grid-column: 1; }
-.track:has(.queue-open) .artist { margin-top: 4px; }
-.track:has(.queue-open) .player { margin-top: 2px; }
+.track:has(.queue-open) .byline { justify-content: flex-start; }
 .queue-open, .queue-sheet button {
   font: inherit;
   background: transparent;

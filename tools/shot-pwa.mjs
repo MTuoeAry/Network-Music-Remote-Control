@@ -60,7 +60,7 @@ for (const vp of viewports) {
     return {
       title: q('.track .title')?.textContent ?? null,
       artist: q('.track .artist')?.textContent ?? null,
-      player: q('.track .player')?.textContent ?? null,
+      player: q('.player-source .player')?.textContent ?? null,
       status: q('.statusbar')?.textContent ?? null,
       hasCover: Boolean(q('.cover-wrap img')),
       // 封面必须来自服务端基址（?server= 覆盖时不能仍指向当前页面源）

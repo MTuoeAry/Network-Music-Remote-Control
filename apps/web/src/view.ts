@@ -13,6 +13,7 @@ import {
   ICON_MUSIC,
   MODE_ICONS,
   ICON_MOON,
+  ICON_BACK,
   ICON_MUTED,
   ICON_NEXT,
   ICON_PAUSE,
@@ -106,9 +107,15 @@ export interface MainView {
 
 export function createMainView(handlers: RenderHandlers): MainView {
   const root = h('div', { class: 'screen player-screen' });
-  const statusText = h('span');
+  const statusText = h('span', { class: 'connection-state', role: 'status' });
   const deviceText = h('span', { class: 'device' });
-  const statusbar = h('div', { class: 'statusbar', role: 'status' }, h('span', { class: 'dot' }), statusText, deviceText);
+  const deviceButton = h('button', { class: 'device-control', type: 'button', 'aria-haspopup': 'dialog',
+    'aria-controls': 'connection-panel' }, h('span', { class: 'dot' }), statusText, deviceText,
+    h('span', { class: 'ui-icon', html: ICON_BACK }));
+  const player = h('span', { class: 'player' });
+  const source = h('div', { class: 'player-source' },
+    h('span', { class: 'playing-bars', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'), h('i')), player);
+  const statusbar = h('div', { class: 'statusbar' }, deviceButton, source);
   const hint = h('div', { class: 'a2hs' }, h('span', { class: 'a2hs-text' },
     '点「分享」→「添加到主屏幕」，保存此手机专用入口，以后点开即用'));
   const dismiss = h('button', { class: 'a2hs-close', type: 'button', 'aria-label': '关闭提示' },
@@ -118,9 +125,9 @@ export function createMainView(handlers: RenderHandlers): MainView {
   const cover = h('div', { class: 'cover-wrap' });
   const title = h('div', { class: 'title' });
   const artist = h('div', { class: 'artist' });
-  const album = h('div', { class: 'player' });
-  const player = h('div', { class: 'player' });
-  const track = h('div', { class: 'track' }, title, artist);
+  const album = h('span', { class: 'album' });
+  const byline = h('div', { class: 'byline' }, artist);
+  const track = h('div', { class: 'track' }, title, byline);
   const queue = createQueue(handlers, clock);
   const elapsed = h('span');
   const length = h('span');
@@ -182,6 +189,7 @@ export function createMainView(handlers: RenderHandlers): MainView {
   sleep.addEventListener('click', () => {
     timerOpen = !timerOpen;
     updateTimerPanel();
+    if (timerOpen) timer.scrollIntoView({ block: 'nearest' });
   });
   const timerLabel = h('span', { class: 'timer-label' }, '定时暂停');
   const timerRemaining = h('span', { class: 'timer-remain' });
@@ -211,9 +219,16 @@ export function createMainView(handlers: RenderHandlers): MainView {
   });
   timerCancel.addEventListener('click', () => handlers.onCommand('cancelSleepTimer'));
   const footer = h('div', { class: 'footer' });
+  const connectionTitle = h('h2', { id: 'connection-title' });
+  const connectionState = h('p');
+  const closeConnection = h('button', { type: 'button', class: 'connection-close', 'aria-label': '关闭设备详情' },
+    h('span', { class: 'ui-icon', html: ICON_CLOSE }));
+  const connection = h('dialog', { id: 'connection-panel', class: 'connection-sheet', 'aria-labelledby': 'connection-title' },
+    closeConnection, h('span', { class: 'ui-icon', html: ICON_MONITOR }), connectionTitle, connectionState, footer);
   const toast = h('div', { class: 'toast', role: 'status' });
-  root.append(h('div', { class: 'ambient' }), statusbar, cover, track, controls, volume,
-    timer, toast, footer, queue.dialog);
+  const panel = h('div', { class: 'player-panel' }, track, controls, volume, timer, toast);
+  const body = h('div', { class: 'now-playing' }, cover, panel);
+  root.append(h('div', { class: 'ambient' }), statusbar, body, connection, queue.dialog);
 
   let current: RemoteState;
   let disposed = false;
@@ -373,21 +388,45 @@ export function createMainView(handlers: RenderHandlers): MainView {
   play.addEventListener('click', () => handlers.onCommand(current.playback?.status === 'playing' ? 'pause' : 'play'));
   mute.addEventListener('click', () => handlers.onCommand('toggleMute'));
 
+  const closeDevice = () => { if (connection.open) connection.close(); };
   const showUnbind = (armed: boolean) => {
     if (!armed) {
       const button = h('button', { class: 'link-btn', type: 'button' }, '解除绑定');
-      button.addEventListener('click', () => showUnbind(true));
+      button.addEventListener('click', () => {
+        showUnbind(true);
+        footer.querySelector<HTMLButtonElement>('.link-btn:not(.danger)')?.focus();
+      });
       footer.replaceChildren(button);
       return;
     }
     const confirm = h('button', { class: 'link-btn danger', type: 'button' }, '确认解绑');
     const cancel = h('button', { class: 'link-btn', type: 'button' }, '取消');
-    confirm.addEventListener('click', handlers.onUnbind);
-    cancel.addEventListener('click', () => showUnbind(false));
+    confirm.addEventListener('click', () => {
+      // 让主界面能直接展示解绑失败提示，确认响应前仍保持原连接状态。
+      closeDevice();
+      handlers.onUnbind();
+    });
+    cancel.addEventListener('click', () => {
+      showUnbind(false);
+      footer.querySelector('button')?.focus();
+    });
     footer.replaceChildren(h('div', { class: 'unbind-confirm' },
       h('span', { class: 'unbind-text' }, '解绑后需重新扫码绑定'), confirm, cancel));
   };
-  showUnbind(false);
+  deviceButton.addEventListener('click', () => {
+    if (connection.open) return;
+    showUnbind(false);
+    connection.showModal();
+  });
+  closeConnection.addEventListener('click', closeDevice);
+  const hideDevice = () => { if (document.hidden) closeDevice(); };
+  connection.addEventListener('click', event => {
+    if (event.target !== connection) return;
+    const bounds = connection.getBoundingClientRect();
+    if (event.clientY < bounds.top || event.clientX < bounds.left || event.clientX > bounds.right) closeDevice();
+  });
+  window.addEventListener('pagehide', closeDevice);
+  document.addEventListener('visibilitychange', hideDevice);
 
   return {
     element: root,
@@ -399,9 +438,13 @@ export function createMainView(handlers: RenderHandlers): MainView {
       const info = statusInfo(state);
       statusbar.setAttribute('data-state', info.key);
       text(statusText, info.text);
-      text(deviceText, state.deviceName ?? '');
+      const name = state.deviceName || '我的电脑';
+      text(deviceText, name);
+      text(connectionTitle, name);
+      text(connectionState, info.text);
+      deviceButton.setAttribute('aria-label', name + '，' + info.text + '，查看设备详情');
       if (showA2hsHint) {
-        if (!hint.parentNode) root.insertBefore(hint, cover);
+        if (!hint.parentNode) root.insertBefore(hint, body);
       } else hint.remove();
 
       const coverId = caps?.cover ? playback?.track?.coverId : null;
@@ -442,12 +485,11 @@ export function createMainView(handlers: RenderHandlers): MainView {
         ? '连接恢复后自动同步' : '在电脑上打开播放器');
       if (hasTrack && caps?.album && playback?.track?.album) {
         text(album, playback.track.album);
-        if (!album.parentNode) track.insertBefore(album, player.parentNode ? player : null);
+        if (!album.parentNode) byline.append(album);
       } else album.remove();
-      if (playback?.player?.name) {
-        text(player, playback.player.name);
-        if (!player.parentNode) track.append(player);
-      } else player.remove();
+      source.hidden = !controllable() || !playback?.player?.name;
+      text(player, playback?.player?.name ?? '');
+      source.classList.toggle('is-playing', controllable() && playback?.status === 'playing');
       if (queue.update(state)) {
         if (!queue.opener.parentNode) track.append(queue.opener);
       } else queue.opener.remove();
@@ -463,7 +505,7 @@ export function createMainView(handlers: RenderHandlers): MainView {
         rail.setAttribute('aria-valuenow', String(position));
         rail.setAttribute('aria-valuetext', clock(position) + ' / ' + clock(duration));
         if (!rail.parentNode) progress.append(rail, elapsed, seekHint, length);
-        if (!progress.parentNode) root.insertBefore(progress, controls);
+        if (!progress.parentNode) panel.insertBefore(progress, controls);
         const token = playback.seekToken;
         const key = JSON.stringify([token, playback.player?.id, playback.track?.title, playback.track?.artist, duration]);
         if (seekKey !== key) clearSeek();
@@ -495,7 +537,7 @@ export function createMainView(handlers: RenderHandlers): MainView {
       } else next.remove();
       previous.disabled = !controllable() || !caps?.previous;
       next.disabled = !controllable() || !caps?.next;
-      play.disabled = !controllable() || caps?.playPause === false;
+      play.disabled = !controllable() || caps?.playPause !== true;
       const nextPlaying = playback?.status === 'playing';
       if (playing !== nextPlaying) {
         playing = nextPlaying;
@@ -587,6 +629,9 @@ export function createMainView(handlers: RenderHandlers): MainView {
     },
     dispose() {
       disposed = true;
+      window.removeEventListener('pagehide', closeDevice);
+      document.removeEventListener('visibilitychange', hideDevice);
+      closeDevice();
       queue.dispose();
       clearSeek();
       window.clearTimeout(tipTimer);

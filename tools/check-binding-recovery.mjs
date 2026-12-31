@@ -100,6 +100,7 @@ try {
   assert.equal(server.store.listBindings('dev_recovery').length, 0);
   console.log('PASS: 撤销覆盖全部窗口，旧主屏幕入口无法恢复已撤销授权');
 
+  await another.close();
   server.store.createPairing(hashToken('BROWSERFIRSTBIND123'), 'dev_recovery', 0);
   await fresh.goto(`${origin}/?pair=BROWSERFIRSTBIND123`);
   await waitFor(fresh, () => !!document.querySelector('.controls'));
@@ -109,6 +110,16 @@ try {
   assert.equal(await fresh.evaluate(() => location.hash.includes('access=')), true);
   assert.equal(server.store.listBindings('dev_recovery').length, 1);
   console.log('PASS: 首次扫码不重复握手，自动保存个人入口');
+
+  await fresh.click('.device-control');
+  await fresh.click('.connection-sheet .link-btn');
+  assert.equal(server.store.listBindings('dev_recovery').length, 1);
+  await fresh.click('.unbind-confirm .danger');
+  await waitFor(fresh, () => !!document.querySelector('.onboarding-screen'));
+  assert.equal(await fresh.evaluate(() => localStorage.getItem('nmrc.bindingToken')), null);
+  assert.equal(await fresh.evaluate(() => location.hash.includes('access=')), false);
+  assert.equal(server.store.listBindings('dev_recovery').length, 0);
+  console.log('PASS: 设备详情二次确认后清除手机和中继的绑定，回到扫码页');
 } finally {
   await browser?.close();
   await server.close();

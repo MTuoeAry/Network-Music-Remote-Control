@@ -33,6 +33,8 @@ page.on('pageerror', (err) => console.log('PAGE_ERROR ' + err.message));
 await page.goto(url, { waitUntil: 'networkidle2', timeout: 20000 });
 await page.waitForSelector('.controls', { timeout: 20000 });
 
+await page.tap('.device-control');
+await page.waitForSelector('.connection-sheet[open]');
 const before = await page.evaluate(() => ({
   footerText: document.querySelector('.footer')?.textContent ?? '',
   bound: Boolean(localStorage.getItem('nmrc.bindingToken')),
@@ -41,7 +43,6 @@ const before = await page.evaluate(() => ({
 console.log('BEFORE=' + JSON.stringify(before));
 await page.screenshot({ path: join(outDir, 'before-unbind.png') });
 
-// 点击「解除绑定」→ 出现确认
 await page.evaluate(() => {
   const btn = [...document.querySelectorAll('.footer .link-btn')].find((b) => b.textContent === '解除绑定');
   btn?.click();
@@ -60,9 +61,9 @@ await page.evaluate(() => document.querySelector('.link-btn.danger')?.click());
 await new Promise((r) => setTimeout(r, 1200));
 
 const after = await page.evaluate(() => ({
-  heading: document.querySelector('.center h1')?.textContent ?? null,
+  heading: document.querySelector('.onboarding-screen h1')?.textContent ?? null,
   bound: Boolean(localStorage.getItem('nmrc.bindingToken')),
-  hasStartButton: [...document.querySelectorAll('.center button')].some((b) => b.textContent === '扫码绑定'),
+  hasStartButton: [...document.querySelectorAll('.onboarding-screen button')].some((b) => b.textContent.trim() === '扫码绑定'),
 }));
 console.log('AFTER=' + JSON.stringify(after));
 await page.screenshot({ path: join(outDir, 'after-unbind.png') });

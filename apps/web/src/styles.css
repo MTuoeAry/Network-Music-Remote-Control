@@ -88,7 +88,8 @@ body {
   z-index: 0;
   display: none;
   background: var(--ambient);
-  opacity: 0.08;
+  opacity: .18;
+  mask-image: radial-gradient(ellipse 75% 60% at 50% 20%, black, transparent);
   transition: background 600ms ease-in-out;
 }
 
@@ -112,16 +113,42 @@ body {
 
 /* ---------- 顶部状态条 ---------- */
 
-.statusbar {
+.player-screen {
+  --usable: calc(100vh - var(--safe-top) - var(--safe-bottom));
+  padding-block: calc(var(--safe-top) + 6px) calc(var(--safe-bottom) + 10px);
+}
+@supports (height: 100dvh) {
+  .player-screen { --usable: calc(100dvh - var(--safe-top) - var(--safe-bottom)); }
+}
+.now-playing { margin-block: auto; }
+.player-panel { min-width: 0; }
+.statusbar, .device-control, .player-source, .playing-bars {
   display: flex;
   align-items: center;
-  gap: 8px;
+  min-width: 0;
+}
+.statusbar {
   font-size: 13px;
   color: var(--text-secondary);
-  min-height: 24px;
-  flex-wrap: wrap;
+  min-height: 44px;
+  justify-content: space-between;
+  gap: 14px;
 }
-.statusbar > span:nth-child(2) { flex: 1; min-width: 0; }
+.device-control {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  gap: 7px;
+  cursor: pointer;
+  text-align: left;
+}
+.device-control:active { opacity: .65; }
+.device-control .ui-icon svg { width: 17px; height: 17px; transform: rotate(-90deg); }
+.statusbar .connection-state { flex: none; }
+.statusbar:not([data-state="online"]) .connection-state { flex: 1; }
+.statusbar:not([data-state="online"]) .device { display: none; }
 
 .statusbar .dot {
   width: 8px;
@@ -137,23 +164,35 @@ body {
 .statusbar[data-state="connecting"] .dot { background: var(--warning); }
 .statusbar[data-state="offline"] .dot { background: var(--error); }
 
-.statusbar .device {
-  margin-left: auto;
-  color: var(--text-tertiary);
+.statusbar .device, .player-source .player {
+  color: var(--text-secondary);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 34%;
 }
-.statusbar:not([data-state="online"]) .device { flex-basis: 100%; max-width: 100%; margin-left: 16px; }
+.statusbar .device { color: var(--text-primary); font-weight: 550; }
+.player-source { flex: 0 0 auto; max-width: 42%; gap: 7px; }
+.playing-bars { gap: 2px; height: 16px; }
+.playing-bars i { width: 2px; height: 8px; border-radius: 2px; background: currentColor; }
+.playing-bars i:nth-child(2) { height: 15px; animation-delay: -.51s; }
+.playing-bars i:nth-child(3) { height: 10px; animation-delay: -.18s; }
+.playing-bars i:last-child { height: 12px; animation-delay: -.36s; }
+.is-playing .playing-bars { color: var(--accent); }
+@media (prefers-reduced-motion: no-preference) {
+  .is-playing .playing-bars i { animation-name: level; animation-duration: .58s; animation-iteration-count: infinite;
+    animation-direction: alternate; animation-timing-function: ease-in-out; }
+  @keyframes level { from { transform: scaleY(.35); } to { transform: scaleY(1); } }
+}
 
 /* ---------- 封面 ---------- */
 
 .cover-wrap {
   /* 同时受宽度与高度约束：小屏不挤占控制区，大屏不留下大片空白 */
-  margin: clamp(12px, 4.2vh, 40px) auto 0;
-  width: min(71vw, 34vh, 308px);
-  box-shadow: 0 14px 32px -14px rgb(10 32 22 / .26);
+  margin: clamp(8px, calc(var(--usable) * .07 - 32px), 32px) auto 0;
+  width: min(91%, max(110px, calc(var(--usable) * .53 - 110px)), 354px);
+  /* 矮屏优先为状态栏、进度、五个控制键和音量切换留出空间。 */
+  max-width: max(110px, calc(var(--usable) - 392px));
+  box-shadow: 0 18px 36px -18px rgb(4 14 10 / .42);
   aspect-ratio: 1;
   border-radius: var(--radius-cover);
   background: var(--surface);
@@ -191,13 +230,14 @@ body {
 /* ---------- 曲目信息 ---------- */
 
 .track {
-  margin-top: clamp(12px, 2.6vh, 22px);
+  margin-top: clamp(12px, calc(var(--usable) * .035), 30px);
   text-align: center;
 }
 
 .track .title {
   font-size: 28px;
-  font-weight: 600;
+  font-weight: 650;
+  letter-spacing: -.025em;
   line-height: 1.25;
   color: var(--text-primary);
   overflow: hidden;
@@ -205,26 +245,24 @@ body {
   white-space: nowrap;
 }
 
-.track .artist {
-  margin-top: 8px;
+.byline {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 6px;
+  min-width: 0;
   font-size: 15px;
   color: var(--text-secondary);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
-
-.track .player {
-  margin-top: 6px;
-  font-size: 13px;
-  color: var(--text-tertiary);
-  overflow-wrap: anywhere;
-}
+.byline > * { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.byline .album { max-width: 50%; color: var(--text-tertiary); }
+.byline .album::before { content: '·'; margin-right: 8px; }
 
 /* 实际时间始终留在两端，拖动时在中间显示目标时间。 */
 .playback-progress {
   position: relative;
-  margin: clamp(12px, 2.4vh, 22px) 8px 0;
+  margin: clamp(19px, calc(var(--usable) * .035), 30px) 8px 0;
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   row-gap: 6px;
@@ -284,7 +322,7 @@ body {
 @media (prefers-reduced-motion: no-preference) {
   .progress-rail:not([aria-hidden]) .progress-fill { transition: transform 240ms ease-out; }
 }
-.playback-progress + .controls { margin-top: clamp(6px, 1.2vh, 14px); }
+.playback-progress + .controls { margin-top: clamp(12px, calc(var(--usable) * .022), 22px); }
 
 /* ---------- 主控区 ---------- */
 
@@ -738,7 +776,7 @@ button:disabled, .chip:disabled { cursor: default; opacity: .4; }
 }
 .mode-tip {
   position: absolute;
-  bottom: calc(100% - 3px);
+  bottom: calc(100% - 9px);
   left: 0;
   font-size: 12px;
   color: var(--text-secondary);
@@ -750,7 +788,40 @@ button:disabled, .chip:disabled { cursor: default; opacity: .4; }
   @keyframes mode-in { from { opacity: 0; transform: translateY(3px) scale(.9); } }
 }
 
-/* 解除绑定：文字按钮，两步确认 */
+/* 连接详情与解绑确认 */
+html:has(.connection-sheet[open]) { overflow: hidden; }
+.connection-sheet {
+  position: fixed;
+  inset: auto 0 0;
+  width: min(100%, 480px);
+  max-width: none;
+  max-height: calc(100% - var(--safe-top));
+  margin: 0 auto;
+  padding: 28px 24px calc(16px + var(--safe-bottom));
+  border: none;
+  border-radius: 24px 24px 0 0;
+  background: var(--surface);
+  color: var(--text-primary);
+  text-align: center;
+}
+.connection-sheet::backdrop { background: rgb(4 10 7 / 52%); backdrop-filter: blur(7px); }
+.connection-sheet > .ui-icon { color: var(--accent); }
+.connection-sheet > .ui-icon svg { width: 30px; height: 30px; }
+.connection-sheet h2 { margin: 8px 0 0; font-size: 20px; overflow-wrap: anywhere; }
+.connection-sheet p { margin: 4px 0 0; font-size: 13px; color: var(--text-secondary); }
+.connection-close {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  top: 8px;
+  right: 10px;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
 .footer {
   display: flex;
   justify-content: center;
@@ -759,10 +830,9 @@ button:disabled, .chip:disabled { cursor: default; opacity: .4; }
   margin-top: 16px;
 }
 
-.player-screen .footer { margin-top: auto; }
+
 .player-screen .toast { margin-top: 8px; }
-.player-screen .controls button:focus-visible,
-.player-screen .volume button:focus-visible,
+.player-screen button:focus-visible,
 .player-screen input[type="range"]:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -796,9 +866,9 @@ button:disabled, .chip:disabled { cursor: default; opacity: .4; }
   justify-content: center;
   flex-wrap: wrap;
 }
-.unbind-text { flex-basis: 100%; text-align: center; }
-
 .unbind-text {
+  flex-basis: 100%;
+  text-align: center;
   font-size: 13px;
   color: var(--text-tertiary);
   margin-right: 8px;
@@ -806,13 +876,10 @@ button:disabled, .chip:disabled { cursor: default; opacity: .4; }
 
 /* 小屏（如 360×640）压缩纵向节奏，避免内容溢出需要滚动 */
 @media (max-height: 720px) {
-  .cover-wrap {
-    width: min(48vw, 27vh, 220px);
-    margin-top: 8px;
-  }
+  .cover-wrap { margin-top: 8px; }
 
   .track {
-    margin-top: 8px;
+    margin-top: 14px;
   }
 
   .track .title {
@@ -836,9 +903,27 @@ button:disabled, .chip:disabled { cursor: default; opacity: .4; }
     padding: 0 10px;
   }
 
-  .footer {
-    margin-top: 4px;
+  .playback-progress { margin-top: 19px; }
+  .playback-progress + .controls { margin-top: 10px; }
+}
+
+/* 横屏将封面与操作区并排，避免控制键被挤出屏幕。 */
+@media (orientation: landscape) and (min-width: 560px) and (max-height: 540px) {
+  .player-screen { max-width: 920px; padding-block: var(--safe-top) var(--safe-bottom); }
+  .now-playing {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(290px, 1.55fr);
+    align-items: center;
+    gap: 4vw;
   }
+  .cover-wrap { width: min(100%, max(100px, calc(var(--usable) - 90px))); max-width: none; margin: 0 auto; }
+  .track { margin-top: 0; }
+  .byline { margin-top: 2px; font-size: 14px; }
+  .playback-progress { margin-top: 17px; }
+  .playback-progress + .controls { margin-top: 7px; }
+  .ctrl-primary, .with-side-controls .ctrl-primary { max-width: 60px; height: 60px; }
+  .volume { margin-top: 0; }
+  .player-screen .toast:empty { display: none; }
 }
 
 /* 扫码：视频和状态共用固定比例框，切换状态不引起布局跳动。 */
