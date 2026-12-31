@@ -65,11 +65,21 @@ try {
   const personalEntry = origin + manifest.start_url;
   await browser.close();
   browser = await launchBrowser();
-  const fresh = await browser.newPage();
+  let fresh = await browser.newPage();
   await fresh.goto(personalEntry);
-  await waitFor(fresh, () => !!document.querySelector('.controls'));
+  await waitFor(fresh, () => document.querySelector('.statusbar')?.textContent.includes('电脑离线'));
   assert.equal(await fresh.evaluate(() => localStorage.getItem('nmrc.bindingToken')), token);
   console.log('PASS: 无 Cookie / 无本地存储的新容器从主屏幕入口恢复原授权');
+
+  // 部分手机独立窗口启动时只打开根路径。关闭前一个窗口后不能靠存活的连接恢复。
+  await fresh.close();
+  fresh = await browser.newPage();
+  await fresh.goto(origin);
+  await waitFor(fresh, () => document.querySelector('.statusbar')?.textContent.includes('电脑离线'));
+  assert.equal(await fresh.evaluate(() => localStorage.getItem('nmrc.bindingToken')), token);
+  assert.equal(await fresh.evaluate(() => location.hash.includes('access=')), true);
+  assert.equal(server.store.listBindings('dev_recovery').length, 1);
+  console.log('PASS: 独立入口关闭后重新打开根路径，服务端确认原绑定且没有新增授权');
 
   const another = await browser.newPage();
   await another.goto(personalEntry);
