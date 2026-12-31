@@ -313,6 +313,15 @@ internal sealed class NetEasePlayMode
     // 轮询与指令在 MTA 串行执行。只复用当前窗口的播放栏定位，不缓存模式按钮或其状态。
     private Toolbar? _toolbar;
 
+    // CEF 有时返回零大小的 MSAA 客户区，但同一渲染窗口的 UIA 边界仍有效。
+    // 只用中心点查询无障碍树，不发送鼠标事件，也不以查询结果推断播放状态。
+    internal static (int X, int Y)? ProbePoint(int left, int top, int width, int height, tagRECT bounds)
+    {
+        if (width > 0 && height > 0) return (left + width / 2, top + height / 2);
+        if (bounds.right <= bounds.left || bounds.bottom <= bounds.top) return null;
+        return (bounds.left + (bounds.right - bounds.left) / 2, bounds.top + (bounds.bottom - bounds.top) / 2);
+    }
+
     private Reading? Read(Reading? expected = null, Func<bool>? allowInvoke = null)
     {
         var toolbar = _toolbar;
@@ -337,7 +346,9 @@ internal sealed class NetEasePlayMode
                         client.GetIAccessible() is { } document && document.accChildCount == 0)
                     {
                         document.accLocation(out int left, out int top, out int w, out int h, client.CurrentChildId);
-                        if (w > 0 && h > 0) _ = document.accHitTest(left + w / 2, top + h / 2);
+                        var bounds = w > 0 && h > 0 ? default : root.CurrentBoundingRectangle;
+                        if (ProbePoint(left, top, w, h, bounds) is { } point)
+                            _ = document.accHitTest(point.X, point.Y);
                     }
                     return null;
                 }

@@ -147,6 +147,12 @@ try
         !Nmrc.Desktop.AppService.OnlyProgressChanged(sample, sample with { Position = 11, Volume = 1 }),
         "only a pure time tick can skip inactive cloud subscribers");
     Console.WriteLine("PASS: read-only track progress, freshness, cache matching and subscriber updates");
+    var rendererBounds = new Interop.UIAutomationClient.tagRECT { left = 240, top = 36, right = 1298, bottom = 788 };
+    Require(NetEasePlayMode.ProbePoint(240, 36, 0, 0, rendererBounds) == (769, 412) &&
+        NetEasePlayMode.ProbePoint(-1200, -50, 800, 600, rendererBounds) == (-800, 250) &&
+        NetEasePlayMode.ProbePoint(0, 0, 0, 0, default) == null,
+        "an empty MSAA client needs a valid renderer rectangle to probe the toolbar");
+    Console.WriteLine("PASS: empty NetEase client uses the renderer bounds for a read-only probe");
     var ring = new[] { "singleloop", "shuffle", "order", "loop" };
     for (int i = 0; i < ring.Length; i++)
     {
