@@ -4,11 +4,24 @@ import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {resolve} from 'node:path';
 import puppeteer from 'puppeteer-core';
 
-const base = 'http://127.0.0.1:4399';
-const out = resolve('.temp/hero');
+const production = Boolean(process.argv[2]);
+const target = new URL(process.argv[2] || 'http://127.0.0.1:4399');
+assert.ok(target.protocol==='http:' && ['127.0.0.1','localhost','[::1]'].includes(target.hostname));
+const base = target.origin;
+const out = resolve(production ? '.temp/site-production' : '.temp/hero');
 await mkdir(out, { recursive: true });
 const html = await (await fetch(base)).text();
-assert.equal(html, await readFile('site/preview/dist/index.html', 'utf8'));
+assert.equal(html, await readFile(production ? 'site/dist/index.html' : 'site/preview/dist/index.html', 'utf8'));
+if (production) {
+  for (const path of ['/','/download','/guide','/privacy','/changelog']) {
+    const content = await readFile('site/dist' + (path==='/'?'':path) + '/index.html','utf8');
+    assert.ok(content.includes('rel="canonical" href="https://orangestar.asia'+path+'"'));
+    assert.ok(content.includes('property="og:url" content="https://orangestar.asia'+path+'"'));
+    assert.doesNotMatch(content,/noindex|127\.0\.0\.1|localhost/);
+  }
+  assert.match(await readFile('site/dist/404.html','utf8'),/noindex/);
+  assert.equal(await readFile('site/dist/_headers','utf8'),await readFile('site/public/_headers','utf8'));
+}
 const browser = await puppeteer.launch({
   headless: true,
   executablePath: process.env.NMRC_BROWSER ?? 'C:/Program Files/Google/Chrome/Application/chrome.exe',

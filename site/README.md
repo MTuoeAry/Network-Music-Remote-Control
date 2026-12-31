@@ -19,7 +19,7 @@ site/
 │   ├── content/guide/      问题与解答（Markdown）
 │   ├── data/               产品、下载、版本说明、导航、演示数据（类型化）
 │   ├── layouts/            全站基础布局
-│   ├── components/         可复用组件（导航、页脚、双端演示、定时控制台等）
+│   ├── components/         可复用组件（连接演示、图标等）
 │   ├── pages/              页面：/ /download /guide /changelog /privacy
 │   ├── scripts/            交互脚本（演示状态、导航、进场、问题定位）
 │   └── styles/             设计系统与页面样式
@@ -28,20 +28,12 @@ site/
 
 ## 设计系统
 
-首页采用石墨色背景、银白文字和薄荷绿提示。双端演示与黑胶唱片共用三首虚构曲目的本地封面，切歌时同步更新，暂停时唱片停转。页面内的「第一次使用」跳至 `#workflow`，展示安装、扫码、控制三个步骤。演示不连接真实设备。
-`src/data/home.ts` 管理首页内容，`home.css` 管理结构，`DeviceStage` / `device.css` 管理双端展示。
-全站基础配色在 `tokens.css` 的 `.site-shell` 作用域，黑胶旋转、定时表盘及转场在仅首页加载的 `motion.css`。
-`motion.ts` 处理随音量起伏的示意频谱、唱片与表盘的滚动转场和定时演示。桌面转场优先用浏览器滚动时间线抵消页面位移，按帧间隔平滑缩放和交接，保留原生滚动。频谱不读取音频，转场时复用当前波形，停止滚动后恢复。暂停、静音、离屏或页面隐藏时停止绘制。窄屏与超高视口保留独立表盘。定时演示按 180 倍速将 15 分钟缩短为 5 秒，可以取消。到时仅暂停网页演示。系统选择减少动态效果时关闭视差和循环动画。
-演示是提炼后的视觉展示，不是实际客户端截图；仅提供已交付的媒体操作，不显示假进度条。
-下载页可复制当前下载页地址，拒绝剪贴板权限时显示手动复制入口。`/guide#troubleshoot` 等既有地址直接展开对应问题。页脚的 `/changelog` 只说明当前正式版，历史记录链接到 GitHub Releases。
+首页和连接步骤共用四幅风景。演示在本机运行，不播放音频、不连接设备。手机模型可切歌、滑动封面和调节示意音量。连接步骤可切换安装、扫码和无声试播。当前标签页保存风景与暂停动效偏好，页面保留原生滚动。
 
-通用视觉变量集中在 `src/styles/tokens.css`，分三组：
-
-1. **官网视觉**：全站石墨色与薄荷色强调；
-2. **手机端真实界面令牌**：与 `apps/web/src/styles.css` 一致；
-3. **桌面端真实界面令牌**：与 `apps/desktop/Theme/Tokens.xaml` 一致。
-
-组件里不允许写死颜色、字号、圆角或阴影。响应式断点记录在 `tokens.css` 末尾的注释里。
+- `src/layouts/Frame.astro` 提供全站导航、风景与页面元信息，内页由 `BaseLayout.astro` 复用。
+- `src/data/tracks.ts`、`src/scripts/hero.ts` 与 `src/scripts/scene.ts` 维护演示及场景状态。图片在 `public/scenes/`，来源见[素材与预览记录](preview/README.md)。
+- `src/components/Workflow.astro` 复用三步说明，演示二维码不能配对。页面样式见 `hero.css`、`workflow.css`、`pages.css`、`inner.css`。
+- 下载页复制当前页链接。常见问题保留安装、配对、控制等锚点。版本说明展示当前正式版本，历史记录指向 GitHub Releases。
 
 ## 内容口径
 
@@ -87,7 +79,7 @@ npm run deploy:check
 npm run deploy:production
 ```
 
-普通 `npm run build` 未设置 `SITE_URL` 时为本地预览构建，不生成 canonical / `og:url`，并输出 `noindex, follow`。
+普通 `npm run build` 未设置 `SITE_URL` 时为本地预览构建，不生成 canonical / `og:url`，并输出 `noindex,nofollow`。
 设置后五个页面生成各自的正式链接；配置为现有 PWA 域名会直接拒绝构建。
 此设置只决定静态元信息，不会执行部署、修改 DNS 或访问手机服务。
 
@@ -98,14 +90,14 @@ npm run deploy:production
 
 ## 回归检查
 
-在仓库根目录执行（先按上文启动本地预览）：
+正式构建可在本机隔离检查，预览和测试各用一个终端，从仓库根目录执行。
 
 ```powershell
-npm install --prefix .temp/site-audit --no-save --package-lock=false axe-core
-node tools/check-site.mjs
+npm run build:production --prefix site
+npm run preview --prefix site -- --port 4321 --host 127.0.0.1
+# 另一终端指定已安装的 axe.min.js 即可附加自动无障碍检查
+$env:SITE_AXE_PATH = (Resolve-Path .temp/site-audit/node_modules/axe-core/axe.min.js).Path
+node tools/check-site-hero.mjs http://127.0.0.1:4321
 ```
 
-axe 仅安装在忽略的临时目录，不进入官网依赖、源码或构建产物。
-也可以用 `SITE_AXE_PATH` 指向已安装的 `axe.min.js`。
-脚本只接受本机地址，检查五页、链接与锚点、键盘导航、演示联动、定时、窄屏页头、减少动效及脚本加载失败；包含默认页与展开状态的 axe 检查。
-自动检查不能替代真机/屏幕阅读器验证，详细结果与截图见[本轮记录](../doc/evidence/site-20261212/README.md)。
+结果在 `.temp/site-production/`。脚本检查正式元信息、六种尺寸、交互、触摸、锚点、下载页剪贴板回退、减少动效和脚本停用。自动检查不能代替真机和屏幕阅读器验证。4399 预览使用相同源码并独立输出到 `site/preview/dist/`，见[本机说明](preview/README.md)。

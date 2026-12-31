@@ -1,4 +1,4 @@
-import { tracks } from './tracks';
+import { tracks } from '../data/tracks';
 
 export const scenes = [...document.querySelectorAll<HTMLImageElement>('.landscape')];
 const motion = document.querySelector<HTMLButtonElement>('.motion')!;

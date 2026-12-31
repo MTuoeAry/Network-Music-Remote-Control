@@ -1,72 +1,98 @@
 ---
-import BaseLayout from '../layouts/BaseLayout.astro';
 import Icon from '../components/Icon.astro';
-import DeviceStage from '../components/DeviceStage.astro';
 import { site } from '../data/site';
-import { homeSteps, sleepFeature } from '../data/home';
-import '../styles/motion.css';
+import Frame from '../layouts/Frame.astro';
+import Workflow from '../components/Workflow.astro';
+import { tracks } from '../data/tracks';
+import { demoInitialVolume } from '../data/demo';
+const first = tracks[0];
 const [opening, ending] = site.tagline.split('，');
 ---
-<BaseLayout title={site.name} description={site.description} current="/" home>
-  <section class="home-hero container" aria-labelledby="hero-title">
-    <div class="home-intro">
-      <p class="section-label"><Icon name="disc" size={18} />手机音乐遥控器</p>
-      <h1 id="hero-title"><span>{opening}，</span><span>{ending}</span></h1>
-      <p class="home-lead">电脑放音乐，手机切歌、调音量。<br />手机不用装 App，用流量也能控制。</p>
-      <div class="home-actions">
-        <a class="btn btn-primary" href="/download"><Icon name="windows" size={23} solid />下载 Windows 版</a>
-        <a class="home-remote" href={site.remoteUrl} target="_blank" rel="noopener">
-          打开手机遥控器 <Icon name="external" size={20} />
-        </a>
-      </div>
-      <p class="home-access">免注册 · <a href="#workflow">查看连接步骤</a></p>
+<Frame title={site.name} home>
+  <section class="hero" id="intro" aria-labelledby="tagline">
+    <div class="waves" aria-hidden="true">
+      {[0,1].map(group => (
+        <svg viewBox="0 0 1000 320" preserveAspectRatio="none">
+          {Array.from({ length: 19 }, (_, i) => {
+            const a = i/18, sign = group ? -1 : 1;
+            return <path d={`M-10 165 C 185 ${150+sign*(a*180-105)} 275 ${70+sign*(124-a*210)} 495 165 S 779 ${140+sign*(a*420-230)} 1020 165`}
+              stroke-width={i===0 ? 1.25 : .75} opacity={.75-.55*a}/>;
+          })}
+        </svg>
+      ))}
     </div>
-    <DeviceStage />
-  </section>
-
-  <section class="home-features" id="features" aria-labelledby="features-title">
-    <div class="container">
-      <h2 class="sr-only" id="features-title">日常遥控</h2>
-      <article class="home-feature night">
-        <div class="night-copy">
-          <p class="section-label"><Icon name="moon" size={21} />定时暂停</p>
-          <h3>{sleepFeature.title}</h3>
-          <p>{sleepFeature.body}</p>
-          <a class="home-guide-link" href="/guide#timer">怎么设置定时暂停？ <Icon name="arrow" size={18} /></a>
+    <div class="wrap composition">
+      <div class="intro">
+        <h1 id="tagline"><span>{opening}，</span><span>{ending}</span></h1>
+        <p class="lead">电脑放音乐，手机就是遥控器。</p>
+        <p class="sub">不用装手机 App，也不用连同一个 Wi-Fi。</p>
+        <div class="actions">
+          <a class="download" href="/download"><Icon name="windows" size={21} solid />下载 Windows 版</a>
+          <a class="remote" href={site.remoteUrl} target="_blank" rel="noopener">打开手机遥控器<Icon name="external" size={18} /></a>
         </div>
-        <div class="dial">
-          <button class="sleep-preview" type="button" hidden>
-            <svg viewBox="0 0 100 100" aria-hidden="true">
-              <circle cx="50" cy="50" r="48" />
-              <circle class="remaining" cx="50" cy="50" r="48" pathLength="100" stroke-dasharray="100" />
-            </svg>
-            <span aria-hidden="true" class="sleep-time">15:00</span>
-            <span class="sleep-action">5 秒演示定时暂停</span>
-          </button>
-        </div>
-      </article>
-    </div>
-  </section>
-
-  <section class="home-setup" id="workflow" aria-labelledby="setup-title">
-    <div class="container">
-      <div class="home-setup-head">
-        <p class="section-label"><Icon name="qr" size={18} />第一次使用</p>
-        <h2 id="setup-title">三步连上电脑。</h2>
-        <a class="home-guide-link" href="/guide">遇到问题？ <Icon name="arrow" size={18} /></a>
       </div>
-      <ol class="home-steps">
-        {homeSteps.map((item, index) => (
-          <li class="home-step">
-            <span class="home-step-number" aria-hidden="true">0{index + 1}</span>
-            <div><h3><a class="home-guide-link" href={item.href}>{item.title} <Icon name="arrow" size={16} /></a></h3><p>{item.body}</p></div>
-          </li>
-        ))}
-      </ol>
+      <div class="stage">
+        <div class="handset" role="group" aria-label="手机遥控演示，静音且不连接电脑">
+          <i class="keys" aria-hidden="true"></i>
+          <div class="glass">
+            <div class="tint" aria-hidden="true"></div>
+            <div class="status" aria-hidden="true">
+              <span>9:41</span><i></i>
+              <svg viewBox="0 0 65 14" fill="currentColor">
+                <path d="M0 13V9h3v4h-3zm5 0V7h3v6H5zm5 0V4h3v9h-3zm5 0V1h3v12h-3z" />
+                <path d="M23 5Q31-2 39 5L37 7Q31 2 25 7ZM26 8Q31 3 36 8L34 10Q31 7 28 10ZM29 11Q31 9 33 11L31 14Z" />
+                <rect x="44" y="2" width="18" height="10" rx="3" stroke="currentColor" fill="none"/>
+                <rect x="45.5" y="3.5" width="15" height="7" rx="1.5"/><path d="M64 5v4q2-2 0-4" />
+              </svg>
+            </div>
+            <div class="connection"><Icon name="monitor" size={15}/>我的电脑</div>
+            <div class="art" title="左右滑动封面切歌">
+              {tracks.map(({id,title,artist},i) => (
+                <img class:list={{current:i===0}} width="640" height="640" src={`/scenes/${id}-cover.webp`}
+                  draggable="false" data-song={title} data-artist={artist} data-id={id} alt="" />
+              ))}
+            </div>
+            <div class="meta" aria-live="polite" aria-atomic="true">
+              <div><h2>{first.title}</h2><p>{first.artist}</p></div>
+              <div class="meter" aria-hidden="true">{Array.from({length: 5},()=> <i></i>)}</div>
+            </div>
+            <div class="transport">
+              <button class="prev" type="button" aria-label="上一首" disabled><Icon name="prev" solid size={38} /></button>
+              <button class="play" type="button" aria-label="暂停" disabled>
+                <Icon name="pause" size={31} solid /><Icon name="play" size={31} solid/>
+              </button>
+              <button class="next" type="button" aria-label="下一首" disabled><Icon name="next" solid size={38} /></button>
+            </div>
+            <div class="volume">
+              <button class="mute" type="button" aria-label="静音" aria-pressed="false" disabled>
+                <Icon name="speaker" /><Icon name="muted" />
+              </button>
+              <input type="range" aria-label="电脑音量演示" min="0" max="100" value={demoInitialVolume} disabled />
+              <output>{demoInitialVolume}%</output>
+            </div>
+            <span class="indicator" aria-hidden="true"></span>
+          </div>
+        </div>
+      </div>
+      <div class="picker" role="group" aria-label="切换演示场景">
+        <div class="thumbs">
+          {tracks.map(({id,title},i) => (
+            <button aria-label={`切换到${title}`} title={title} type="button" aria-pressed={i===0?'true':'false'} disabled>
+              <img width="72" height="72" src={`/scenes/${id}-cover.webp`} alt="" />
+            </button>
+          ))}
+        </div>
+        <span class="counter"><b>01</b><i></i>{String(tracks.length).padStart(2, '0')}</span>
+      </div>
+      <p class="hint"><span></span> 试试切歌 <em>·</em> 无声演示</p>
     </div>
+    <a class="down" href="#workflow" aria-label="查看连接步骤">
+      <svg width="20" height="24" viewBox="0 0 20 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M10 1v20m-7-7 7 7 7-7"/></svg>
+    </a>
+    <noscript><p>启用 JavaScript 即可试用切歌演示。</p></noscript>
   </section>
-  <script>
-    import '../scripts/stage';
-    import '../scripts/motion';
-  </script>
-</BaseLayout>
+  <Workflow />
+</Frame>
+<script>
+  import '../scripts/hero';
+</script>
