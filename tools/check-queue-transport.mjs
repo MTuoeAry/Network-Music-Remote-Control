@@ -36,7 +36,11 @@ function fixture() {
     close() { this.onclose?.(); },
   };
   Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
-  globalThis.document = { hidden: false, cookie: '', addEventListener() {} };
+  let visibilityChanged;
+  globalThis.document = { hidden: false, cookie: '', addEventListener(type, handler) {
+    if (type === 'visibilitychange') visibilityChanged = handler;
+  } };
+  const hide = hidden => { document.hidden = hidden; visibilityChanged(); };
   globalThis.window = {
     __nmrcEarlySocket: socket,
     location: new URL('https://remote.invalid/#access=queue_transport_fixture'),
@@ -71,8 +75,62 @@ function fixture() {
   receive({ type: 'presence.update', deviceId: 'fixture', online: true });
   snapshot(1, 1);
   assert.equal(state().playback.queue.token, token);
-  return { client, socket, sent, timers, fire, receive, reply, snapshot, state };
+  return { client, socket, sent, timers, fire, receive, reply, snapshot, state, hide };
 }
+
+it('短暂切到后台后沿用活跃连接，保留队列位置和进行中的分页', () => {
+  const { client, socket, sent, state, hide } = fixture();
+  try {
+    client.getQueue(token, 0);
+    hide(true);
+    hide(false);
+    assert.equal(state().link, 'online');
+    assert.equal(state().queueLoading, true);
+    assert.ok(state().playback.queue);
+    assert.equal(sent.length, 1);
+    assert.equal(socket.readyState, WebSocket.OPEN);
+  } finally { client.destroy(); }
+});
+
+it('锁屏五分钟后仍标记为打开的失活连接应立即更换，不允许用旧曲目和队列操作', () => {
+  const { client, socket, sent, state, hide, snapshot } = fixture();
+  const now = Date.now;
+  const replacement = { ...socket };
+  let closed = 0;
+  socket.close = () => { closed++; }; // 系统已挂起时，浏览器可能迟迟不通知关闭
+  try {
+    hide(true);
+    window.__nmrcEarlySocket = replacement;
+    Date.now = () => now() + 300_000;
+    hide(false);
+    assert.equal(closed, 1, '切回前台后应立即丢弃旧连接');
+    assert.equal(state().link, 'reconnecting');
+    assert.equal(state().playback?.queue ?? null, null);
+    client.playQueueItem(token, '2');
+    assert.equal(sent.length, 0);
+    const message = data => replacement.onmessage({ data: JSON.stringify(data) });
+    message({ type: 'hello.ack', role: 'mobile', serverTime: Date.now(), heartbeatIntervalMs: 25_000 });
+    message({ type: 'presence.update', deviceId: 'fixture', online: true });
+    assert.equal(state().playback, null, '仅握手和在线通知不能重新启用上一首歌的控制');
+    // 旧连接迟到的消息和 close 都不能污染新连接。
+    snapshot(2, 2);
+    socket.onclose();
+    assert.equal(state().playback, null);
+    assert.equal(state().link, 'online');
+    message({ type: 'state.update', epoch: 1, state: {
+      seq: 3, status: 'playing', updatedAt: Date.now(), volume: 60, muted: false,
+      player: { id: 'cloudmusic', name: '测试播放器' }, track: { ...song(3), coverId: null },
+      capabilities: NO_CAPABILITIES, position: 4, duration: 200,
+      queue: { token, currentId: '3', currentIndex: 2, total, canPlay: true },
+    } });
+    assert.equal(state().playback.queue.currentId, '3');
+    client.playQueueItem(token, '4');
+    assert.deepEqual(sent.map(c => c.queueItemId), ['4']);
+  } finally {
+    Date.now = now;
+    client.destroy();
+  }
+});
 
 it('局域网浏览器缺少 randomUUID 时仍可分页和控制，回执按各自的指令编号匹配', () => {
   const { client, sent, state, reply } = fixture();

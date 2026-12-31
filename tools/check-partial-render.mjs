@@ -526,6 +526,30 @@ try {
     assert.ok(coverId === 'cover-one' ? crop.top === 0 : crop.top >= 0.14 && crop.top < 0.15);
   }
   console.log('PASS: only the two sleeve covers are reframed, including after a track change');
+  // 用浏览器时钟跳变模拟长时间挂起。回前台的一刻，失活连接上的旧控件必须立即禁用。
+  const sentBeforeResume = commands.length;
+  const suspended = await page.evaluate(() => {
+    const now = Date.now;
+    try {
+      Date.now = () => now() + 300_000;
+      document.dispatchEvent(new Event('visibilitychange'));
+      return {
+        disabled: document.querySelector('.ctrl-primary').disabled,
+        reconnecting: document.querySelector('.statusbar').dataset.state === 'reconnecting',
+      };
+    } finally { Date.now = now; }
+  });
+  assert.deepEqual(suspended, { disabled: true, reconnecting: true });
+  await waitFor(page, () => document.querySelector('.track .title')?.textContent === '恢复后曲目' &&
+    !document.querySelector('.ctrl-primary').disabled);
+  assert.equal(commands.length, sentBeforeResume);
+  await page.click('[aria-label="下一首"]');
+  await waitForCommand(sentBeforeResume + 1);
+  assert.equal(commands.at(-1).name, 'next');
+  report({ track: { ...state.track, title: '前台切歌确认' } });
+  await waitFor(page, () => document.querySelector('.track .title')?.textContent === '前台切歌确认');
+  assert.equal(commands.length, sentBeforeResume + 1);
+  console.log('PASS: simulated sleep rejects stale controls, reconnects without replay and relays one new command');
   desktop.send(JSON.stringify({ type: 'desktop.revoke', bindingId: 'bnd_partial' }));
   await waitFor(page, () => document.querySelector('h1')?.textContent === '授权已失效');
   assert.equal(await page.evaluate(() => !!document.querySelector('.controls')), false);

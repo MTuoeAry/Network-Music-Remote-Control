@@ -326,6 +326,9 @@ export class RemoteClient {
     this.update({
       link: this.state.link === 'reconnecting' ? 'reconnecting' : 'connecting',
       deviceName: binding.deviceName,
+      // 新连接必须重新取得当前曲目和电脑在线状态。握手本身不能重新启用旧控件。
+      deviceOnline: false,
+      playback: null,
       revoked: false,
     });
     const ws = this.openSocket();
@@ -836,9 +839,15 @@ export class RemoteClient {
     if (this.watchersInstalled) return;
     this.watchersInstalled = true;
 
+    const silent = () => this.lastMessageAt > 0 && Date.now() - this.lastMessageAt > DEAD_SOCKET_MS;
     const kick = () => {
       if (this.destroyed || this.state.revoked || !this.isBound()) return;
-      if (this.socket?.readyState === WebSocket.OPEN) return;
+      if (this.socket?.readyState === WebSocket.OPEN) {
+        if (!silent()) return;
+        // 长时间锁屏后系统可能已断网，但浏览器还没派发 close。不要等旧连接关闭。
+        this.discardSocket();
+        this.update({ link: 'reconnecting' });
+      }
       this.reconnectNow();
     };
 
@@ -849,12 +858,12 @@ export class RemoteClient {
       this.update({ link: 'offline' });
     });
     document.addEventListener('visibilitychange', () => {
-      if (this.cloud && this.socket?.readyState === WebSocket.OPEN) {
+      if (!document.hidden) kick();
+      if (this.cloud && this.state.link === 'online' && this.socket?.readyState === WebSocket.OPEN) {
         this.send({ type: 'cloud.ping' });
         this.send({ type: 'cloud.presence', visible: !document.hidden });
         if (!document.hidden) this.send({ type: 'mobile.state.request' });
       }
-      if (!document.hidden) kick();
     });
 
     this.watchdogTimer = window.setInterval(() => {
@@ -862,9 +871,7 @@ export class RemoteClient {
 
       // 半开连接：仍显示在线，但长时间收不到任何消息（连心跳也停了）
       if (this.socket?.readyState === WebSocket.OPEN) {
-        if (this.lastMessageAt > 0 && Date.now() - this.lastMessageAt > DEAD_SOCKET_MS) {
-          this.socket.close();
-        }
+        if (silent()) kick();
         return;
       }
 
