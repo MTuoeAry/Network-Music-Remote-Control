@@ -29,6 +29,7 @@ npx wrangler deploy --config apps/cloud/wrangler.jsonc
 部署输出会给出 `https://orange-remote-dev.<账号子域>.workers.dev`，下文用 `<TEST_HOST>` 代替。
 
 - 需要 Cloudflare 账号已开启 workers.dev 子域；若未开启，可在测试配置临时加一条未占用的子域路由，验证后删除。
+- 若 `npx wrangler whoami` 提示登录过期或未登录，先执行 `npx wrangler login` 完成浏览器授权再部署。
 - 不要把测试地址、令牌写进仓库或聊天；仓库已有的 `wrangler.jsonc` 不需要改。
 - 当前工作树若没有可用的 wrangler，使用已有云端工作树里的 `npx wrangler`（参数、配置相同）。
 - 如果这次不希望部署到公网，可先只做 2.2–2.3 的本地准备，等确认时间再执行本节。
