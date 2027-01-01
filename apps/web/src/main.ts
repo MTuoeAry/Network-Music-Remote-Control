@@ -116,6 +116,7 @@ function buildRenderKey(): string {
     online: state.deviceOnline,
     name: state.deviceName,
     revoked: state.revoked,
+    transport: state.transport,
     pending: state.pending,
     queueLoading: state.queueLoading,
     queueError: state.queueError,

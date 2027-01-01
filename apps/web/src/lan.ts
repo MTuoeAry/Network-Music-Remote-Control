@@ -37,7 +37,8 @@ export class LanLink {
   private retryAttempt = 0;
 
   constructor(private signal: (message: unknown) => boolean,
-              private receive: (data: string) => void) {}
+              private receive: (data: string) => void,
+              private onChange?: () => void) {}
 
   handle(msg: { type: string; peerId?: string; sdp?: string }): void {
     if (msg.type === 'lan.close') {
@@ -97,8 +98,10 @@ export class LanLink {
         channel.onerror = channel.onclose = () => { if (connection === this.pc) this.fail(); };
         channel.onmessage = event => {
           if (connection !== this.pc || document.hidden || typeof event.data !== 'string' || event.data.length > 16384) return;
-          if (event.data === 'pong') this.lastPong = performance.now();
-          else if (this.lastPong) this.receive(event.data);
+          if (event.data === 'pong') {
+            this.lastPong = performance.now();
+            this.onChange?.();
+          } else if (this.lastPong) this.receive(event.data);
         };
         channel.onopen = () => {
           if (connection !== this.pc) return;
@@ -171,6 +174,7 @@ export class LanLink {
     this.lastPong = 0;
     channel?.close();
     try { pc?.close(); } catch {}
+    this.onChange?.();
   }
 
   private cancelRetry(): void {

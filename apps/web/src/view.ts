@@ -115,7 +115,10 @@ export function createMainView(handlers: RenderHandlers): MainView {
   const player = h('span', { class: 'player' });
   const source = h('div', { class: 'player-source' },
     h('span', { class: 'playing-bars', 'aria-hidden': 'true' }, h('i'), h('i'), h('i'), h('i')), player);
-  const statusbar = h('div', { class: 'statusbar' }, deviceButton, source);
+  const transport = h('span', { class: 'transport-badge' });
+  transport.hidden = true;
+  const statusLeft = h('div', { class: 'status-left' }, deviceButton, transport);
+  const statusbar = h('div', { class: 'statusbar' }, statusLeft, source);
   const hint = h('div', { class: 'a2hs' }, h('span', { class: 'a2hs-text' },
     '点「分享」→「添加到主屏幕」，保存此手机专用入口，以后点开即用'));
   const dismiss = h('button', { class: 'a2hs-close', type: 'button', 'aria-label': '关闭提示' },
@@ -438,6 +441,19 @@ export function createMainView(handlers: RenderHandlers): MainView {
       const info = statusInfo(state);
       statusbar.setAttribute('data-state', info.key);
       text(statusText, info.text);
+      // 只显示当前真实通道：直连需要通道已打开且近期有 pong（由客户端按同一口径计算）。
+      const transportText = state.transport === 'lan' ? '直连' : state.transport === 'cloud' ? '云端' : '';
+      text(transport, transportText);
+      transport.hidden = !transportText;
+      if (state.transport === 'lan' || state.transport === 'cloud') {
+        transport.dataset.kind = state.transport;
+        transport.setAttribute('aria-label', state.transport === 'lan' ? '当前连接方式：局域网直连' : '当前连接方式：云端中转');
+        transport.title = state.transport === 'lan' ? '局域网直连' : '云端中转';
+      } else {
+        delete transport.dataset.kind;
+        transport.removeAttribute('aria-label');
+        transport.removeAttribute('title');
+      }
       const name = state.deviceName || '我的电脑';
       text(deviceText, name);
       text(connectionTitle, name);

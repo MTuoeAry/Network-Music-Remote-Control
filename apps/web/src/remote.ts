@@ -86,6 +86,9 @@ const CONNECT_TIMEOUT_MS = 8_000;
 /** 看门狗巡检间隔。 */
 const WATCHDOG_INTERVAL_MS = 5_000;
 
+/** 换网或回前台后探测旧连接的等待时间；超时没有任何下行帧即重建。 */
+const SOCKET_PROBE_TIMEOUT_MS = 1_600;
+
 export interface RemoteState {
   /** 连接状态。 */
   link: LinkState;
@@ -105,6 +108,8 @@ export interface RemoteState {
   error: string | null;
   /** 授权已失效，需要重新绑定。 */
   revoked: boolean;
+  /** 当前控制通道：仅直连通道已打开且近期有 pong 时为 lan，其余可控状态为 cloud；不可控时为 null。 */
+  transport: 'lan' | 'cloud' | null;
 }
 
 type Listener = (state: RemoteState) => void;
@@ -123,6 +128,8 @@ export class RemoteClient {
   private watchersInstalled = false;
   /** 最近一次收到服务端消息的时间，用于识别半开连接。 */
   private lastMessageAt = 0;
+  private messageCount = 0;
+  private updating = false;
   private destroyed = false;
   private cloudHeartbeat: number | null = null;
   private cloudEpoch: number | null = null;
@@ -158,7 +165,8 @@ export class RemoteClient {
   private openLan(): void {
     if (!this.lanReady || this.cloudEpoch === null || document.hidden) return;
     if (!this.lan) {
-      const link = new LanLink(frame => this.send(frame), data => this.receiveLan(link, data));
+      const link = new LanLink(frame => this.send(frame), data => this.receiveLan(link, data),
+        () => this.refreshTransport());
       this.lan = link;
     }
     this.lan.handle({ type: 'lan.available' });
@@ -248,6 +256,7 @@ export class RemoteClient {
     pending: null,
     error: null,
     revoked: false,
+    transport: null,
   };
 
   private readonly listeners = new Set<Listener>();
@@ -266,6 +275,15 @@ export class RemoteClient {
   }
 
   private update(patch: Partial<RemoteState>): void {
+    this.updating = true;
+    try {
+      this.applyUpdate(patch);
+    } finally {
+      this.updating = false;
+    }
+  }
+
+  private applyUpdate(patch: Partial<RemoteState>): void {
     if ((patch.link && patch.link !== 'online') || patch.deviceOnline === false || patch.revoked)
       this.resetLan();
     const disconnected = (patch.link !== undefined && patch.link !== 'online') ||
@@ -313,7 +331,40 @@ export class RemoteClient {
       this.playbackDeviceId = null;
     }
     this.state = { ...this.state, ...patch };
+    if (patch.transport === undefined) {
+      const s = this.state;
+      const next: 'lan' | 'cloud' | null = s.link === 'online' && s.deviceOnline && !s.revoked
+        ? (this.lan?.health().connected ? 'lan' : 'cloud') : null;
+      if (next !== s.transport) this.state = { ...s, transport: next };
+    }
     for (const listener of this.listeners) listener(this.state);
+  }
+
+  /** 直连健康状态变化时更新通道提示；只反映真实可用通道，不预测。 */
+  private refreshTransport(): void {
+    if (this.destroyed || this.updating) return;
+    const state = this.state;
+    const next: 'lan' | 'cloud' | null =
+      state.link === 'online' && state.deviceOnline && !state.revoked
+        ? (this.lan?.health().connected ? 'lan' : 'cloud') : null;
+    if (next !== state.transport) this.update({ transport: next });
+  }
+
+  /** 旧连接可能因换网变半开：发送心跳并要求限期内有任意下行帧，否则立即重建。 */
+  private probeSocket(): void {
+    const ws = this.socket;
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    const generation = this.socketGeneration;
+    const before = this.messageCount;
+    if (!this.send({ type: 'cloud.ping' })) return;
+    window.setTimeout(() => {
+      if (this.destroyed || this.socket !== ws || this.socketGeneration !== generation ||
+          this.state.revoked || this.state.link !== 'online') return;
+      if (this.messageCount > before) return;
+      this.discardSocket();
+      this.update({ link: 'reconnecting' });
+      this.reconnectNow();
+    }, SOCKET_PROBE_TIMEOUT_MS);
   }
 
   getState(): RemoteState {
@@ -514,6 +565,7 @@ export class RemoteClient {
       if (this.destroyed || this.socket !== ws || this.socketGeneration !== generation ||
           this.state.revoked) return;
       this.lastMessageAt = Date.now();
+      this.messageCount++;
       let epoch: number | null | undefined;
       if (this.cloud && typeof event.data === 'string') {
         try {
@@ -1046,14 +1098,27 @@ export class RemoteClient {
       this.reconnectNow();
     };
 
-    window.addEventListener('online', kick);
+    // 换网或回到前台时旧套接字可能仍显示 OPEN 但实际已失效：云端立即探测（无响应就重建），
+    // 本地模式沿用原判断；否则要等 TCP 超时或 45 秒静默，期间界面停在“已连接”却发不出指令。
+    const wake = () => {
+      if (this.destroyed || this.state.revoked || !this.isBound()) return;
+      if (this.socket?.readyState === WebSocket.OPEN && this.state.link === 'online') {
+        if (silent()) kick();
+        else if (this.cloud) this.probeSocket();
+        return;
+      }
+      this.reconnectNow();
+    };
+
+    window.addEventListener('online', wake);
+    window.addEventListener('pageshow', event => { if (event.persisted) wake(); });
     window.addEventListener('offline', () => {
       if (this.destroyed || !this.isBound() || this.state.revoked) return;
       this.socket?.close();
       this.update({ link: 'offline' });
     });
     document.addEventListener('visibilitychange', () => {
-      if (!document.hidden) kick();
+      if (!document.hidden) wake();
       else this.resetLan();
       if (this.cloud && this.state.link === 'online' && this.socket?.readyState === WebSocket.OPEN) {
         this.send({ type: 'cloud.ping' });
@@ -1065,6 +1130,7 @@ export class RemoteClient {
     this.watchdogTimer = window.setInterval(() => {
       if (this.destroyed || this.state.revoked || !this.isBound()) return;
 
+      this.refreshTransport();
       // 半开连接：仍显示在线，但长时间收不到任何消息（连心跳也停了）
       if (this.socket?.readyState === WebSocket.OPEN) {
         if (silent()) kick();

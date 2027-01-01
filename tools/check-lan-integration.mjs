@@ -257,6 +257,8 @@ try {
   assert.equal(directReport.status.lan.connected,true,
     'diag status must report direct only for the open channel with fresh pong');
   assert.equal(directReport.groups.find(g=>g.name==='next' && g.path==='lan')?.count,1);
+  assert.equal(await page.evaluate(()=>client.getState().transport),'lan',
+    'page must report LAN transport while the channel is open with fresh pong');
   console.log('PASS next executed once; receipt and new track returned over LAN in',elapsed,'ms');
   // A slower cloud copy of the same epoch must not roll back the newer direct snapshot.
   send(phone,{type:'state.update',epoch,state:{
@@ -290,6 +292,8 @@ try {
   assert.equal(fallbackPrev?.path,'cloud','fallback command must be recorded as cloud');
   assert.equal(fallbackPrev.outcome,'confirmed');
   assert.equal(fallbackReport.status.lan.connected,false,'closed channel must not be reported as direct');
+  assert.equal(await page.evaluate(()=>client.getState().transport),'cloud',
+    'page must report cloud transport after the direct channel closes');
   console.log('PASS LAN closed; only the following command fell back through the relay');
 
   fallback=false;
@@ -299,6 +303,7 @@ try {
     await wait(()=>Boolean(client.lan?.lastPong),'WebRTC reconnection',16000);
   };
   await reopen('2');
+  await wait(()=>client.getState().transport==='lan','transport back to LAN after renegotiation',3000);
   await page.evaluate(()=>client.sendCommand('setVolume',{volume:42}));
   for (let i=0;i<80 && executed.length<3;i++) await sleep(25);
   assert.equal(executed[2]?.command.volume,42);
