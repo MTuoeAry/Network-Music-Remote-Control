@@ -3,6 +3,7 @@
 ## 2027-01-01 P2 真机排查修复、通道徽标与换网提示（本地未发布）
 
 真机（网易云 3.1.46.205697、Windows、iPhone Safari、测试 Worker）与隔离测试环境；未部署、未推送。
+- 真机追加（切回 Wi‑Fi 后一直显示云端）：根因是蜂窝下直连多次失败后 `LanLink.scheduleRetry` 达到 5 次上限永久停止；且页面未经过后台/换网事件时云端连接仍存活，不会再收到 `lan.available`。修复：普通失败持续按退避重试（步长 1.5 秒起，上限 30 秒；权限拒绝仍停止），并新增 `LanLink.rearm()`；`online`/`pageshow`/可见时若云端在线、`lanReady` 且直连不健康则立即重新协商（重置退避），直连健康时不动。`check-network-hint` 增加断言：失活直连在 online 时被重新协商（1 次）、健康直连不被扰动；回归 `check-network-hint` 4 项、`check-mobile-session`（权限拒绝仍停止重试）、`check-queue-transport` 32/32、`check-lan-ordering`、`check-command-lifecycle`、`check-diag`、`check-cloud-reconnect`、`check-lan-integration` 10 项、`check-lan-stress` 通过；`npm run build:cloud` 重建。
 
 - 桌面端修复 `203f079`：真机上点歌失败（`QueuePlay: panel-dispatch-failed`，63ms）与进度条消失（`Progress: unavailable-no-toolbar`）同源。网易云新进程的 CEF 内容树未构建时，UIA 只能看到根节点和一个“调整框大小”子节点，MSAA `accChildCount=1`，旧触发条件 `accChildCount==0` 永不成立；只读探针证实对该根节点执行一次 `accHitTest` 后内容树立即生成（240 个节点，`btn_pc_minibar_play` 可见）。现改为播放键缺失时限频（800ms）做只读命中查询触发建树；探针触发后运行中的测试版 1.3 秒内恢复 `Progress: available`。桌面普通/直连构建各 82 项检查通过。
 - 真机已知限制（未改代码）：网易云“播放详情页”（黑胶 + 歌词页）底部仍保留迷你播放栏按钮（`page_pc_mini_bar`、`btn_pc_minibar_play`），但其整棵无障碍树（240 个节点）没有任何进度滑块或时间文本，无法读取真实位置/时长；详情页期间手机不显示进度条，点歌确认因缺进度推进在 22 秒后超时（日志 `Progress: unavailable-no-line`、`QueuePlay: failed ... elapsedMs=22000`）。点左上角 `∨` 收起详情页回主界面即可恢复；按“不造假”原则不估算进度。
