@@ -1,5 +1,7 @@
 # 项目交接文档
 
+> **2027-01-01 手机页面跨版本更新提醒，本地待发布。** 在此修复之前已打开的旧页面需要先刷新一次。已绑定手机可用原浏览器访问 https://music.orangestar.asia/?diag=0 关闭诊断并重新加载，无需清站点数据。后续版本由已运行本修复的页面检测资源变化。复验先构建云端网页，再运行 `node tools/check-shell-update.mjs`。本次未替换桌面程序，未改 v0.5.0 标签。
+
 > **2027-01-01 v0.5.0 已正式发布。** 当前稳定版 0.5.0，标签 `v0.5.0` 指向 `e3fd359`；正式中转 `orange-remote-staging` = `dfc8333b-380c-4e9f-89df-dab8ffbedbd9`，官网 `orange-remote-site` = `20fe583c-1f09-4c97-a44e-a6424a99e698`。四附件经 GitHub REST API 严格校验一致，上线验收通过。详见[发行记录](RELEASE_0.5.0.md)。本机正式客户端按所有者确认已卸载，配置与授权保留，备份在忽略目录 `.temp/uninstall-backup-20270101/`。
 
 > **2027-01-01 v0.5.0 发行准备完成，未推送、未部署、未发布。** 当前正式版仍为 0.4.5；正式中转 `orange-remote-staging` 为 `bd8ff460-3ac5-48dd-a628-79d50120af5d`，官网 `orange-remote-site` 为 `0fd1cc09-7d04-463d-85ec-97bba2dcda8b`。发行准备在 `H:\OrangeRemote-0.4.5` 的 `codex/mobile-remote-review`（基线 `f5240ff`）进行：正式构建默认启用局域网直连并内嵌 MPL-2.0 的 `datachannel.dll`，单文件发行 EXE 已实测真实 WebRTC 数据通道；新增防火墙权限提示但不自动提升权限；GitHub `v0.5.0` 草稿已准备（未发布）。详见[发行准备记录](RELEASE_0.5.0.md)、[路线图](ROADMAP.md)与[测试记录](TESTING.md)。

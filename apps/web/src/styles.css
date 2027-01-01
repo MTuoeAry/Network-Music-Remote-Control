@@ -121,6 +121,19 @@ body {
   .player-screen { --usable: calc(100dvh - var(--safe-top) - var(--safe-bottom)); }
 }
 .now-playing { margin-block: auto; }
+.shell-update {
+  flex: none;
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--radius-control);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.shell-update:disabled { opacity: .6; cursor: wait; }
 .player-panel { min-width: 0; }
 .statusbar, .device-control, .player-source, .playing-bars {
   display: flex;

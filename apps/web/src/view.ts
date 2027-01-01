@@ -101,7 +101,7 @@ export interface RenderHandlers {
  */
 export interface MainView {
   element: HTMLElement;
-  update: (state: RemoteState, showA2hsHint: boolean) => void;
+  update: (state: RemoteState, showA2hsHint: boolean, updateReady?: boolean) => void;
   dispose: () => void;
 }
 
@@ -119,6 +119,10 @@ export function createMainView(handlers: RenderHandlers): MainView {
   transport.hidden = true;
   const statusLeft = h('div', { class: 'status-left' }, deviceButton, transport);
   const statusbar = h('div', { class: 'statusbar' }, statusLeft, source);
+  const refresh = h('button', { type: 'button', class: 'shell-update' }, '刷新使用新版遥控器');
+  refresh.addEventListener('click', () => {
+    if (!refresh.disabled) window.location.reload();
+  });
   const hint = h('div', { class: 'a2hs' }, h('span', { class: 'a2hs-text' },
     '点「分享」→「添加到主屏幕」，保存此手机专用入口，以后点开即用'));
   const dismiss = h('button', { class: 'a2hs-close', type: 'button', 'aria-label': '关闭提示' },
@@ -484,8 +488,12 @@ export function createMainView(handlers: RenderHandlers): MainView {
 
   return {
     element: root,
-    update(state, showA2hsHint) {
+    update(state, showA2hsHint, updateReady = false) {
       if (disposed) return;
+      if (updateReady) {
+        refresh.disabled = Boolean(state.pending || state.queueLoading);
+        if (!refresh.parentNode) statusbar.after(refresh);
+      } else refresh.remove();
       current = state;
       const playback = state.playback;
       const caps = playback?.capabilities;

@@ -1,5 +1,11 @@
 # 测试与实测记录
 
+## 2027-01-01 已连接的手机页面仍显示旧版功能
+
+- 核对官网遥控器入口、线上 HTML、JS、CSS、SW、manifest 与 v0.5.0 构建一致，运行中的桌面 EXE 哈希也与发行版一致。手机通过同源诊断入口重新打开后，所有者确认功能已恢复。未采集原手机标签页的脚本版本，无法区分旧标签页与慢导航命中缓存。只读实测另见网易云有模式、队列但进度无读数，不能单凭进度不可用判定版本。
+- 本地在 Windows、Node 22、无头 Chrome 配合隔离会话和真实 SW 验证。普通及云端网页构建通过。新脚本 `node tools/check-shell-update.mjs` 的首次激活、缺资源保护、切回前台后提示、点击保留授权和网址、慢导航旧缓存恢复五项通过。首次测试暴露 controllerchange 早于旧缓存清理，已等待激活结束后比较入口。未自动刷新或下发播放指令。
+- `check-shell-timeout.mjs` 11 项、`check-cloud-reconnect.mjs` 8 项、`check-cloud-startup.mjs` 5 项通过。新提示尚未上线，待用真实 iPhone Safari 和主屏幕入口验证跨版本切换。
+
 ## 2027-01-01 v0.5.0 正式上线验收
 
 - 严格只读校验：代理 `HTTPS_PROXY=http://127.0.0.1:7890`、`NO_PROXY=api.github.com,github.com,localhost,127.0.0.1` 下执行 `node --use-env-proxy tools/check-release-target.mjs`（TLS 严格验证），远端标签提交、草稿 ID `506370681`、草稿状态/版本、四附件经 GitHub REST API 下载的大小与 SHA-256 全部一致（1 分 42 秒）。

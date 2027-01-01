@@ -12,6 +12,7 @@
  */
 
 import { DiagRecorder, mountDiagPanel } from './diag';
+import { watchShellUpdates } from './shell-update';
 import { RemoteClient } from './remote';
 import './queue.css';
 import { createScanner } from './scanner';
@@ -95,6 +96,7 @@ let bindBusy = false;
 let lastCoverId: string | null = null;
 let scanner: ReturnType<typeof createScanner> | null = null;
 let mainView: ReturnType<typeof createMainView> | null = null;
+let updateReady = false;
 
 /** iOS「添加到主屏幕」提示：只在 iOS Safari 且未安装、未被关闭时出现。 */
 let a2hsDismissed = isA2hsDismissed();
@@ -109,6 +111,7 @@ function buildRenderKey(): string {
   const state = client.getState();
   return JSON.stringify({
     screen,
+    updateReady,
     bindError,
     bindBusy,
     a2hs: showA2hsHint(),
@@ -175,7 +178,7 @@ function render(): void {
       });
       app.replaceChildren(mainView.element);
     }
-    mainView.update(client.getState(), showA2hsHint());
+    mainView.update(client.getState(), showA2hsHint(), updateReady);
     return;
   }
   mainView?.dispose();
@@ -393,7 +396,12 @@ window.addEventListener('pagehide', () => {
 // 注册 Service Worker（支持添加到主屏幕后离线打开外壳）
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
-    void navigator.serviceWorker.register('/sw.js').catch(() => {
+    void navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).then(registration => {
+      if (__CLOUD_RELAY__ && registration) watchShellUpdates(registration, ready => {
+        updateReady = ready;
+        if (screen === 'main') render();
+      });
+    }).catch(() => {
       // 注册失败不影响功能
     });
   });
