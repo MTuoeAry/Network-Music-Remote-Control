@@ -1,5 +1,16 @@
 # 测试与实测记录
 
+## 2027-01-01 Codex 独立审查修复复测（本地未发布）
+
+环境：`H:\OrangeRemote-0.4.5`，Windows x64、Node 22.23.5、.NET SDK 10.0.405、无界面 Chrome；回环信令与模拟播放器，未操作真实播放器/桌面，未改安装客户端/授权数据，未部署或推送。提交 `d85310d`。
+
+- Codex 独立复现脚本（`.temp/codex-review-d2ab2a7/`）：`revoke.mjs` 在默认构建与 `LAN_DIRECT` 构建均输出 `revokedCommandRan: false`，历史均为 `executed pause`、`next queued`、`desktop revoked`、`processed list after revoke`、`executed play`（仅有效授权 play 执行）；`ordering.mjs` 在 `REVIEW_STATE_FIRST=1`（先状态）与空（先 `lan.available`，60ms 后状态）均输出 `isLAN: true`、`cloudCommands: []`、`executed: ['next']`。修复后日志在 `.temp/codex-review-d2ab2a7/fix-revoke-*.log`、`fix-ordering-*.log`。
+- 新增正式撤销回归 `node tools/check-command-revocation.mjs`（构建 `tests/revocation/RevocationQueueChecks.csproj` 的 `LanDirect=false/true` 两种配置）：每构建 4 项通过——电脑撤销使排队普通指令作废且另一有效绑定 `play` 仍执行；`binding.revoked`（模拟手机主动解绑/删会话）同样作废排队指令；电脑撤销与 `binding.revoked` 均使 `playQueueItem` 快捷入口跳过撤销绑定且不阻止另一绑定。日志 `.temp/lan-proof/command-revocation.log`。
+- 新增正式直连顺序回归 `node tools/check-lan-ordering.mjs` 5 项通过（`.temp/lan-proof/lan-ordering.log`）：状态先于就绪；就绪先于状态（通知无 epoch）；就绪先于状态（通知携带桌面 epoch）；手机先上线、电脑后启动；电脑重启（同手机连接保持、桌面进程重启并重新协商直连），每次直连成功、云端指令列表为空且 `next` 仅一次。
+- 云端单测 46/46（新增断言：`mobile.unbind` 与 `DELETE /api/session` 向桌面发送 `binding.revoked`；`lan.available` 携带当前桌面 epoch，电脑替换后携带新 epoch），协议 53/53、队列 32、手机会话/权限 6、云端重连 8、云端原生传输、授权恢复 8、绑定恢复、缺原生库兼容通过。
+- 桌面普通与直连构建各 81 条 PASS；直连集成 10 项通过；慢速 1500ms 诊断连续 5 次首条回执 50/34/82/55/52ms、首条真实状态 1573/1550/1605/1568/1562ms，均早于状态超过 1000ms 且 `next` 只执行一次；`NMRC_LAN_TEST_HOLD_MS=36000` 保活通过。日志在 `.temp/lan-proof/`（`command-revocation.log`、`lan-ordering.log`、`slow-runs.log`、`hold.log`、`integration.log` 等）。
+- 兼容/限制：旧中转不发送 `command.relay.bindingId`/`binding.revoked` 时桌面仍可正常收发，但手机主动解绑后对已入队指令的撤销通知不可用；电脑本机撤销仍会登记并对携带该绑定 ID 的指令生效。未做 iPhone/Safari 真机、真实网易云、真实多网卡/VPN 切换和锁屏真机复测。
+
 ## 2027-01-01 局域网直连回执、网络切换与授权回归（本地未发布）
 
 环境：`H:\OrangeRemote-0.4.5`，Windows x64、Node 22.23.5、.NET SDK 10.0.405、无界面 Chrome；使用本机私有 IPv4 网卡、回环信令替身和固定模拟播放器，未操作真实播放器、用户桌面、防火墙或已安装客户端，未部署/推送。分支 `codex/mobile-remote-review`，提交 `f9d2827`（回执解耦）、`018278b`（网络/授权）、`c6e1953`（原自动登记文档按路径保存）。
