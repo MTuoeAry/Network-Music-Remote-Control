@@ -585,6 +585,7 @@ public sealed partial class RelayClient : IAsyncDisposable
 #if LAN_DIRECT
                         _lanEnabled = hello.RootElement.TryGetProperty("lanVersion", out var lan) && lan.GetInt32() == 1 &&
                             LanPeer.Available;
+                        AppService.Log($"LAN: enabled={_lanEnabled} lanVersion={(hello.RootElement.TryGetProperty("lanVersion", out var lv) ? lv.ToString() : "none")} native={LanPeer.Available} epoch={_cloudEpoch}");
 #endif
                     }
                 }

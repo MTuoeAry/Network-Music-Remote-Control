@@ -134,6 +134,7 @@ public sealed partial class RelayClient
     private void DropLan(string id)
     {
         if (!_lan.TryRemove(id, out var peer)) return;
+        AppService.Log($"LAN: drop peer={id} paired={peer.Paired}");
         peer.Paired = false;
         peer.Answer.TrySetResult(null);
         peer.Cancel();
@@ -151,16 +152,19 @@ public sealed partial class RelayClient
         {
             case "lan.open" when _lan.Count < 4:
                 var binding = root.GetProperty("bindingId").GetString();
+                AppService.Log($"LAN: open peer={id} binding={(binding is { Length: > 0 } b ? b[..Math.Min(8, b.Length)] : "-")} active={_lan.Count}");
                 if (string.IsNullOrEmpty(binding) || _revokedBindings.ContainsKey(binding)) return;
                 var peer = new LanSession(id, binding, _cloudEpoch, ConnectionToken);
                 if (_lan.TryAdd(id, peer)) _ = Task.Run(() => RunLanAsync(peer));
                 else peer.Dispose();
                 break;
             case "lan.answer":
+                AppService.Log($"LAN: answer peer={id} found={_lan.ContainsKey(id)}");
                 if (_lan.TryGetValue(id, out var target))
                     target.Answer.TrySetResult(root.GetProperty("sdp").GetString());
                 break;
             case "lan.close":
+                AppService.Log($"LAN: remote-close peer={id}");
                 DropLan(id);
                 break;
         }
@@ -188,24 +192,47 @@ public sealed partial class RelayClient
                 if (offer != null) break;
             }
             if (offer == null || !IsCurrent(session) ||
-                !await TrySendAsync(new { type = "desktop.lan.offer", peerId = session.Id, sdp = offer })) return;
-            var answer = await session.Answer.Task.WaitAsync(TimeSpan.FromSeconds(10), token);
-            if (answer == null || !IsCurrent(session) || !peer.Answer(answer)) return;
+                !await TrySendAsync(new { type = "desktop.lan.offer", peerId = session.Id, sdp = offer }))
+            {
+                AppService.Log($"LAN: offer-failed peer={session.Id} hasOffer={offer != null} current={IsCurrent(session)}");
+                return;
+            }
+            AppService.Log($"LAN: offer-sent peer={session.Id} bytes={offer.Length} candidates={offer.Split("a=candidate:").Length - 1}");
+            string? answer;
+            try { answer = await session.Answer.Task.WaitAsync(TimeSpan.FromSeconds(10), token); }
+            catch (TimeoutException) { AppService.Log($"LAN: answer-timeout peer={session.Id}"); throw; }
+            if (answer == null || !IsCurrent(session) || !peer.Answer(answer))
+            {
+                AppService.Log($"LAN: answer-rejected peer={session.Id} null={answer == null} current={IsCurrent(session)}");
+                return;
+            }
+            AppService.Log($"LAN: answer-applied peer={session.Id}");
 
             // Native peer handle stays exclusive to this loop. Commands run on a separate consumer.
             consumer = RunLanConsumerAsync(session);
 
             long lastPing = Environment.TickCount64, window = lastPing;
             int commands = 0;
+            long connectStarted = Environment.TickCount64;
             while (IsCurrent(session) && Environment.TickCount64 - lastPing < 8000)
             {
-                if (peer.Closed) return;
+                if (peer.Closed)
+                {
+                    AppService.Log($"LAN: peer-closed peer={session.Id} paired={session.Paired} elapsedMs={Environment.TickCount64 - connectStarted}");
+                    return;
+                }
                 if (!peer.Open)
                 {
                     await session.WaitWakeAsync(25, token);
                     continue;
                 }
-                if (!peer.PrivatePeer()) return;
+                if (!session.Paired)
+                    AppService.Log($"LAN: peer-open peer={session.Id} elapsedMs={Environment.TickCount64 - connectStarted} private={peer.PrivatePeer()}");
+                if (!peer.PrivatePeer())
+                {
+                    AppService.Log($"LAN: non-private-peer peer={session.Id}");
+                    return;
+                }
                 // Network addresses only establish reachability. No control during a stale cloud session.
                 if (Environment.TickCount64 - Interlocked.Read(ref _lastReceived) > 35000) return;
 
@@ -239,6 +266,7 @@ public sealed partial class RelayClient
         catch (Exception ex)
         {
             // An unavailable native library or an unsupported network must never tear down cloud control.
+            AppService.Log($"LAN: task-error peer={session.Id} {ex.GetType().Name}: {ex.Message}");
             Debug.WriteLine("LAN unavailable: " + ex.GetType().Name);
         }
         finally
