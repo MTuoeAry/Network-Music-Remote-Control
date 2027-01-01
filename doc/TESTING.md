@@ -1,5 +1,16 @@
 # 测试与实测记录
 
+## 2027-01-01 局域网直连回执、网络切换与授权回归（本地未发布）
+
+环境：`H:\OrangeRemote-0.4.5`，Windows x64、Node 22.23.5、.NET SDK 10.0.405、无界面 Chrome；使用本机私有 IPv4 网卡、回环信令替身和固定模拟播放器，未操作真实播放器、用户桌面、防火墙或已安装客户端，未部署/推送。分支 `codex/mobile-remote-review`，提交 `f9d2827`（回执解耦）、`018278b`（网络/授权）、`c6e1953`（原自动登记文档按路径保存）。
+
+- P0 慢速读回诊断（`NMRC_LAN_TEST_READBACK_MS=1500`）连续 5 次：首条回执 36、52、50、53、52 ms；首条真实状态 1548、1568、1567、1561、1570 ms；每次均只有一次 `next`，回执早于状态均超过 1000ms，且首条状态不早于模拟读回。自动断言已加入 `tools/check-lan-integration.mjs`，并验证慢读回期间手动 ping 能得到 pong、状态尚未到达。日志 `.temp/lan-proof/slow-runs.log`。
+- 直连集成常规条件 10 项通过（`.temp/lan-proof/integration.log`）：双向 WebRTC ping/pong 与私有候选、直连下一首与真实状态回读、同 epoch 低序号云端副本不覆盖、重复指令不重复执行、断开后下一指令仅走云端、丢回执不补发不确认、隐藏关闭直连/回前台重新协商、LAN 掉线约 1.5 秒退避后单次重连、实时 pong 失效后下一指令及时回云、撤销后旧通道及已排队 `next` 均不执行。长时保活 `NMRC_LAN_TEST_HOLD_MS=36000` 通过，LAN 跨 36 秒云端新鲜度边界保持可用（`.temp/lan-proof/hold.log`）。
+- 手机端 `node tools/check-mobile-session.mjs` 6 项通过（`.temp/lan-proof/check-mobile-session.log`）：同 epoch 低序号/非法 epoch 拒绝；电脑 A epoch 9 经撤销重绑电脑 B epoch 1 接受并显示真实状态；同一连接更高 epoch 重置状态且后续更低 epoch 拒绝；旧 socket 与旧直连迟到帧不能改状态；拒绝局域网权限后不反复重连，临时失败按约 1.5 秒退避重试。
+- 缺原生库：`node tools/check-lan-nodll.mjs` 将直连夹具复制到 `.temp/lan-proof/nodll` 并移除 `datachannel.dll`，确认不发送 `desktop.lan.ready`/LAN 信令，云端指令仍完成（`.temp/lan-proof/check-lan-nodll.log`）。
+- 其余回归：`tsc --noEmit` 手机/云端通过；协议 53、云端 44（含新增待开协商无 peerId 取消）、队列 32、手机会话/权限 6、云端重连 8、云端桌面原生传输、授权恢复 8、绑定恢复、缺库检查通过；桌面普通与直连构建各 81 条 PASS。日志均在 `.temp/lan-proof/`（P0 旧日志保留为历史，以本轮文件时间为准）。
+- 未测/限制：未部署、未推送，未替换安装包；未串接真实云端/网易云/iPhone/Safari，也未做真实多网卡/VPN 物理网络切换与锁屏 1/5 分钟真机复测。云端 44 项为新版手机/桌面逻辑的单测替身；原生库许可与单文件安装沿用既有配置，本轮未重打安装包。
+
 ## 0.4.5 正式验收（2026-12-26）
 
 [发布记录](RELEASE_0.4.5.md)包含正式登记与重试、旧身份兼容、四附件摘要、匿名下载、原生更新器整包校验和官网回归结果。下方为正式部署之前的本地测试。
