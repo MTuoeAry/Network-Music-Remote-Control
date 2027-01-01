@@ -71,6 +71,8 @@ public sealed partial class RelayClient : IAsyncDisposable
     private readonly CancellationTokenSource _workerCts = new();
     private readonly object _cloudWorkerGate = new();
     private Task? _cloudWorkerTask;
+    private long _connectionSequence;
+    private long _liveConnection;
     private readonly Dictionary<string, (bool Ok, string? Error, long At)> _cloudResults = new();
     private readonly Dictionary<string, TaskCompletionSource<(bool Ok, string? Error, long At)>> _cloudPending = new();
     private Task? _playQueueTask;
@@ -95,6 +97,7 @@ public sealed partial class RelayClient : IAsyncDisposable
         internal object? Peer { get; init; }
         internal ClientWebSocket? Socket { get; init; }
         internal string? BindingId { get; init; }
+        internal long ConnectionGeneration { get; init; }
     }
 
     private sealed record CloudCommand(string Json, long Deadline, CommandOrigin Origin);
@@ -184,6 +187,14 @@ public sealed partial class RelayClient : IAsyncDisposable
 
     private async Task ConnectAndPumpAsync(CancellationToken cancellationToken)
     {
+        long generation = Interlocked.Increment(ref _connectionSequence);
+        Volatile.Write(ref _liveConnection, generation);
+        try { await ConnectAndPumpCoreAsync(generation, cancellationToken); }
+        finally { Interlocked.CompareExchange(ref _liveConnection, 0, generation); }
+    }
+
+    private async Task ConnectAndPumpCoreAsync(long connectionGeneration, CancellationToken cancellationToken)
+    {
         _socket = new ClientWebSocket();
         _socket.Options.AddSubProtocol(SubProtocol);
         _socket.Options.SetRequestHeader("Authorization", "Bearer " + _deviceToken);
@@ -229,6 +240,8 @@ public sealed partial class RelayClient : IAsyncDisposable
         }
         finally
         {
+            // Invalidate queued commands and LAN peers before any cleanup await.
+            Interlocked.CompareExchange(ref _liveConnection, 0, connectionGeneration);
             _cts.Cancel();
 #if LAN_DIRECT
             _lanEnabled = false;
@@ -337,7 +350,11 @@ public sealed partial class RelayClient : IAsyncDisposable
             string? bindingId = r.TryGetProperty("bindingId", out var bindingElement) &&
                 bindingElement.ValueKind == JsonValueKind.String && bindingElement.GetString() is { Length: > 0 and <= 64 } bound
                 ? bound : null;
-            var origin = new CommandOrigin { IsLan = false, CommandId = id, Epoch = _cloudEpoch, Socket = _socket, BindingId = bindingId };
+            var origin = new CommandOrigin
+            {
+                IsLan = false, CommandId = id, Epoch = _cloudEpoch, Socket = _socket, BindingId = bindingId,
+                ConnectionGeneration = Volatile.Read(ref _liveConnection),
+            };
             long now = CloudNow();
             if (!r.TryGetProperty("epoch", out var epoch) || epoch.ValueKind != JsonValueKind.Number ||
                 !epoch.TryGetInt64(out var epochValue) || epochValue != _cloudEpoch ||
@@ -524,6 +541,8 @@ public sealed partial class RelayClient : IAsyncDisposable
         {
             var origin = work.Origin;
             bool sameConnection = IsCloud && State == ConnectionState.Connected && _cloudEpoch == origin.Epoch &&
+                origin.ConnectionGeneration != 0 &&
+                origin.ConnectionGeneration == Volatile.Read(ref _liveConnection) &&
                 ReferenceEquals(_socket, origin.Socket);
             if (!sameConnection) return;
 #if LAN_DIRECT
@@ -554,6 +573,8 @@ public sealed partial class RelayClient : IAsyncDisposable
         try
         {
             if (!IsCloud || State != ConnectionState.Connected || _cloudEpoch != origin.Epoch ||
+                origin.ConnectionGeneration == 0 ||
+                origin.ConnectionGeneration != Volatile.Read(ref _liveConnection) ||
                 !ReferenceEquals(_socket, origin.Socket)) return;
             await ExecuteWithOriginAsync(origin, json);
         }
@@ -713,6 +734,8 @@ public sealed partial class RelayClient : IAsyncDisposable
         {
             // A late receipt must not be sent on a replaced connection or a newer epoch.
             if (bound.CommandId != commandId || IsCloud == false || bound.Epoch != _cloudEpoch ||
+                bound.ConnectionGeneration == 0 ||
+                bound.ConnectionGeneration != Volatile.Read(ref _liveConnection) ||
                 State != ConnectionState.Connected || !ReferenceEquals(bound.Socket, _socket))
                 return Task.FromResult(false);
         }

@@ -116,6 +116,7 @@ public sealed partial class RelayClient
 
     private bool IsBound(LanSession peer) =>
         !peer.Closed && _lanEnabled && IsCloud && _cloudEpoch == peer.Epoch &&
+        Volatile.Read(ref _liveConnection) != 0 &&
         _socket?.State == WebSocketState.Open && State == ConnectionState.Connected &&
         _lan.TryGetValue(peer.Id, out var active) && active == peer;
 
