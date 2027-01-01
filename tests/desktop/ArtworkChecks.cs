@@ -105,6 +105,67 @@ internal static class ArtworkChecks
         cancelled.Cancel();
         Require(await source.TryGetAsync("Test", "Artist", small, cancelled.Token) is null, "cancelled old track must not upgrade");
         Console.WriteLine("PASS: wrong/oversized/cancelled image requests retain native artwork");
+
+        // A single path on trusted pN hosts is one picture. Never relax the image check.
+        string current = Path.Combine(cache, "playingList"), previous = Path.Combine(cache, "lastTimePlayingList");
+        const string mirror = "https://p4.music.126.net/example/123.jpg?param=135y135";
+        File.WriteAllText(current, Playlist(("Test", "Artist", mirror)));
+        File.WriteAllText(previous, Playlist(("Test", "Artist", url)));
+        var mirrors = new ImageHandler(high);
+        using var verified = new NetEaseArtworkSource(cache, mirrors);
+        var first = await verified.TryGetAsync("Test", "Artist", small, default);
+        Require(first != null && mirrors.Calls == 1 && mirrors.LastHost == "p4.music.126.net",
+            "current CDN mirror must win over the previous list");
+        File.WriteAllText(current, Playlist(("Test", "Artist", url)));
+        var again = await verified.TryGetAsync("Test", "Artist", small, default);
+        Require(again != null && again.SequenceEqual(first!) && mirrors.Calls == 1, "verified mirror was redownloaded");
+        Require(await verified.TryGetAsync("Test", "Artist", Image(135, true), default) is null && mirrors.Calls == 2,
+            "a different thumbnail must never reuse a verified image");
+        File.WriteAllText(previous, Playlist(("Test", "Artist", "https://p4.music.126.net/Example/123.jpg")));
+        Require(await verified.TryGetAsync("Test", "Artist", small, default) is null && mirrors.Calls == 2,
+            "a cache hit must not bypass distinct case-sensitive paths");
+        Console.WriteLine("PASS: CDN mirror deduplication, current list preference and safe reuse of verified covers");
+
+        File.WriteAllText(previous, "{}");
+        File.WriteAllText(current, "{partial write");
+        var late = new ImageHandler(high);
+        using var lookup = new NetEaseArtworkSource(cache, late);
+        var messages = new List<string>();
+        var resolving = lookup.ResolveAsync("Test", "Artist", small, default, message =>
+        {
+            messages.Add(message);
+            if (messages.Count == 1) File.WriteAllText(current, Playlist(("Test", "Artist", url)));
+        });
+        Require(await resolving is not null && messages.Count == 2 && messages[0].Contains("playlist-unavailable") &&
+            messages[1].Contains("verified") && late.Calls == 1, "late metadata must recover on the next attempt");
+        Console.WriteLine("PASS: incomplete playlist recovers on the first scheduled retry without duplicate downloads");
+
+        File.WriteAllText(current, Playlist(("Test", "Artist", mirror)));
+        File.WriteAllText(previous, Playlist(("Test", "Artist", url)));
+        var flaky = new ImageHandler(high) { FailFirst = true };
+        await using var adapter = new SmtcPlayerAdapter(null, new NetEaseArtworkSource(cache, flaky));
+        (string? Id, bool Pending) Poll(string title = "Test") =>
+            adapter.ResolveCover(small, "image/jpeg", "cloudmusic.exe", title, "Artist");
+        var native = adapter.ResolveCover(small, "image/jpeg", "other.exe", "Test", "Artist");
+        Require(native.Id != null && !native.Pending, "other players must keep immediate native artwork");
+        Require(Poll() == (null, true), "pending cover must be advertised without a thumbnail");
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        while (Poll().Pending && clock.ElapsedMilliseconds < 5000) await Task.Delay(25);
+        var final = Poll();
+        Require(final.Id != null && final.Id != native.Id && flaky.Calls == 2 && flaky.LastHost == "p3.music.126.net",
+            "transient failure must not publish the native cover before switching to a verified mirror");
+        Require(Poll("Missing") == (null, true), "a new song must clear old artwork");
+        await Task.Delay(80);
+        Require(Poll() == (null, true), "returning track must revalidate its source");
+        await Task.Delay(600);
+        Require(Poll() == final && flaky.Calls == 2, "late completion must not replace the active song or re-download");
+        Console.WriteLine("PASS: no transient thumbnail, alternate CDN retry, rapid A-B-A cancellation and cache hit");
+
+        clock.Restart();
+        while (Poll("Missing").Pending && clock.ElapsedMilliseconds < 5500) await Task.Delay(40);
+        Require(Poll("Missing") == native && clock.ElapsedMilliseconds >= 2900 && flaky.Calls == 2,
+            "no source must settle once on the native cover after bounded retries");
+        Console.WriteLine("PASS: no match settles on native artwork after the three-second retry window");
     }
 
     private static byte[] Image(int size, bool different)
@@ -128,9 +189,13 @@ internal static class ArtworkChecks
     private sealed class ImageHandler(byte[] bytes) : HttpMessageHandler
     {
         public int Calls { get; private set; }
+        public string? LastHost { get; private set; }
+        public bool FailFirst { get; init; }
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
         {
             Calls++;
+            LastHost = request.RequestUri?.Host;
+            if (FailFirst && Calls == 1) return Task.FromResult(new HttpResponseMessage(HttpStatusCode.ServiceUnavailable));
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(bytes) });
         }
     }

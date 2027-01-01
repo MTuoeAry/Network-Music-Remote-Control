@@ -194,6 +194,7 @@ body {
 
 .cover-wrap {
   position: relative;
+  isolation: isolate;
   /* 同时受宽度与高度约束：小屏不挤占控制区，大屏不留下大片空白 */
   margin: clamp(8px, calc(var(--usable) * .07 - 32px), 32px) auto 0;
   width: min(91%, max(110px, calc(var(--usable) * .53 - 110px)), 354px);
@@ -220,6 +221,7 @@ body {
   opacity: 0;
   transition: opacity 200ms ease;
 }
+.cover-wrap img:first-of-type { z-index: 1; }
 .cover-wrap img.is-ready { opacity: 1; }
 
 .cover-wrap img.cover-with-sleeve {

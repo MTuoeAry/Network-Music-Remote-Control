@@ -260,6 +260,7 @@ export function createMainView(handlers: RenderHandlers): MainView {
   let current: RemoteState;
   let disposed = false;
   let coverKey: string | null = null;
+  let coverRevision = 0;
   let coverLoadingTimer: number | undefined;
   let coverPlaceholderKey = '';
   let coverPendingImage: HTMLImageElement | null = null;
@@ -268,6 +269,7 @@ export function createMainView(handlers: RenderHandlers): MainView {
   const setCoverPlaceholder = (loading: boolean, key: string): void => {
     coverPendingImage?.remove();
     coverPendingImage = null;
+    cover.querySelectorAll('img').forEach(node => node.remove());
     cover.setAttribute('data-empty', 'true');
     if (coverLoadingTimer !== undefined) {
       window.clearTimeout(coverLoadingTimer);
@@ -522,12 +524,16 @@ export function createMainView(handlers: RenderHandlers): MainView {
         (playback?.status === 'playing' || playback?.status === 'paused');
       const loadCover = (source: string, attempt: number): void => {
         const targetKey = nextCover;
+        const revision = coverRevision;
         const image = h('img', { alt: '歌曲封面', loading: 'eager' }) as HTMLImageElement;
         if (coverId && sleeveCoverIds.has(coverId)) image.classList.add('cover-with-sleeve');
         image.classList.add('cover-pending');
         let settled = false;
-        const current = () => !disposed && coverKey === targetKey;
-        image.addEventListener('load', () => {
+        const current = () => !disposed && coverRevision === revision && coverKey === targetKey;
+        image.addEventListener('load', async () => {
+          if (settled || !current()) return;
+          // 部分浏览器 load 早于解码完成。旧请求即使回到同一首也不能接管当前封面。
+          if (image.decode) await image.decode().catch(() => {});
           if (settled || !current()) return;
           settled = true;
           if (coverPendingImage === image) coverPendingImage = null;
@@ -536,21 +542,18 @@ export function createMainView(handlers: RenderHandlers): MainView {
             coverLoadingTimer = undefined;
           }
           cover.removeAttribute('data-loading');
-          // 旧封面/占位保持到新图真正解码完成后再淡入替换，避免中间出现空白帧。
-          for (const node of Array.from(cover.querySelectorAll('img'))) if (node !== image) node.remove();
-          if (!image.parentNode) cover.append(image);
+          // 淡入期间保留底图，避免新图仍为透明时露出空白帧。
           window.requestAnimationFrame(() => {
-            if (!disposed && coverKey === targetKey && image.parentNode === cover) {
-              image.classList.remove('cover-pending');
-              image.classList.add('is-ready');
-            }
+            if (!current() || image.parentNode !== cover) return;
+            image.classList.remove('cover-pending');
+            image.classList.add('is-ready');
+            window.setTimeout(() => {
+              if (!current()) return;
+              for (const node of Array.from(cover.children)) if (node !== image) node.remove();
+              cover.removeAttribute('data-empty');
+              coverPlaceholderKey = '';
+            }, 220);
           });
-          window.setTimeout(() => {
-            if (disposed || coverKey !== targetKey || !image.classList.contains('is-ready')) return;
-            cover.querySelector('.placeholder')?.remove();
-            cover.removeAttribute('data-empty');
-            coverPlaceholderKey = '';
-          }, 220);
         });
         image.addEventListener('error', () => {
           if (settled || !current()) return;
@@ -563,7 +566,7 @@ export function createMainView(handlers: RenderHandlers): MainView {
           setCoverPlaceholder(retry, coverTrackKey);
           if (retry) {
             window.setTimeout(() => {
-              if (!disposed && coverKey === targetKey) loadCover(targetKey + '?retry=' + (attempt + 1), attempt + 1);
+              if (current()) loadCover(targetKey + '?retry=' + (attempt + 1), attempt + 1);
             }, (attempt + 1) * 1000);
           }
         });
@@ -572,17 +575,18 @@ export function createMainView(handlers: RenderHandlers): MainView {
           setCoverPlaceholder(coverLoading, coverTrackKey);
           coverPendingImage = image;
         }
-        cover.append(image);
+        cover.prepend(image);
         image.src = source;
       };
       if (coverKey !== nextCover) {
+        coverRevision++;
         coverKey = nextCover;
+        coverPendingImage?.remove();
+        coverPendingImage = null;
+        // 快速切歌时仅保留上一张可见底图。
+        const previous = cover.querySelector('img.is-ready');
+        cover.querySelectorAll('img').forEach(node => { if (node !== previous) node.remove(); });
         if (nextCover) {
-          if (coverLoadingTimer !== undefined) {
-            window.clearTimeout(coverLoadingTimer);
-            coverLoadingTimer = undefined;
-          }
-          cover.removeAttribute('data-loading');
           coverPlaceholderKey = '';
           loadCover(nextCover, 0);
         } else setCoverPlaceholder(coverLoading, coverTrackKey);
@@ -746,6 +750,7 @@ export function createMainView(handlers: RenderHandlers): MainView {
     },
     dispose() {
       disposed = true;
+      window.clearTimeout(coverLoadingTimer);
       window.removeEventListener('pagehide', closeDevice);
       document.removeEventListener('visibilitychange', hideDevice);
       closeDevice();

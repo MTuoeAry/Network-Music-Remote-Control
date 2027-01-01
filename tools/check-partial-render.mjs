@@ -529,6 +529,42 @@ try {
     assert.ok(coverId === 'cover-one' ? crop.top === 0 : crop.top >= 0.14 && crop.top < 0.15);
   }
   console.log('PASS: only the two sleeve covers are reframed, including after a track change');
+  // Hold the first decode, switch away, then revisit the same URL before releasing it.
+  // The old callback must not win even though the URL matches the current selection.
+  await waitFor(page, () => document.querySelectorAll('.cover-wrap img').length === 1 &&
+    document.querySelector('.cover-wrap img.is-ready')?.src.endsWith('/cover-one'));
+  await page.evaluate(() => {
+    const decode = HTMLImageElement.prototype.decode;
+    window.delayed = [];
+    HTMLImageElement.prototype.decode = async function () {
+      await decode.call(this);
+      if (this.closest('.cover-wrap') && this.src.endsWith('/cover-two')) {
+        await new Promise(resolve => window.delayed.push({ image: this, resolve }));
+      }
+    };
+    window.restoreDecode = () => { HTMLImageElement.prototype.decode = decode; };
+  });
+  const updateCover = coverId => report({ track: { ...state.track, coverId } });
+  updateCover('cover-two');
+  await waitFor(page, () => window.delayed.length === 1);
+  assert.equal(await page.evaluate(() => document.querySelector('.cover-wrap img.is-ready')?.src.endsWith('/cover-one')), true);
+  updateCover(null);
+  await waitFor(page, () => !!document.querySelector('.cover-wrap[data-loading] .placeholder'));
+  updateCover('cover-two');
+  await waitFor(page, () => window.delayed.length === 2);
+  await page.evaluate(() => window.delayed[0].resolve());
+  await sleep(300);
+  assert.equal(await page.evaluate(() => !window.delayed[0].image.isConnected &&
+    !!document.querySelector('.cover-wrap[data-loading] .placeholder') &&
+    !!document.querySelector('.cover-wrap img.cover-pending')), true);
+  await page.evaluate(() => { window.restoreDecode(); window.delayed[1].resolve(); });
+  await waitFor(page, () => {
+    const frame = document.querySelector('.cover-wrap');
+    const active = frame.querySelector('img.is-ready');
+    return active === window.delayed[1].image && frame.childElementCount === 1 &&
+      getComputedStyle(active).opacity === '1' && !frame.hasAttribute('data-loading');
+  });
+  console.log('PASS: slow decode retains the previous cover or placeholder and late same-URL frames cannot replace it');
   // 用浏览器时钟跳变模拟长时间挂起。回前台的一刻，失活连接上的旧控件必须立即禁用。
   const sentBeforeResume = commands.length;
   const suspended = await page.evaluate(() => {

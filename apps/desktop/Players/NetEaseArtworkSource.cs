@@ -1,3 +1,5 @@
+using System.Diagnostics;
+using System.Security.Cryptography;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -35,27 +37,99 @@ public sealed class NetEaseArtworkSource : IDisposable
         };
     }
 
-    public async Task<byte[]?> TryGetAsync(string title, string artist, byte[] thumbnail, CancellationToken token)
+    // Only keep verified, upload-sized images in memory. Use the exact system image
+    // as part of the key so a late thumbnail or a different edition cannot hit it.
+    private readonly Dictionary<(string Path, string Thumb), byte[]> _verified = new();
+    private readonly Queue<(string Path, string Thumb)> _order = new();
+    private const int CacheCapacity = 48;
+    private static readonly int[] AttemptTimesMs = { 0, 400, 1200, 3000 };
+
+    internal async Task<byte[]?> ResolveAsync(string title, string artist, byte[] thumbnail,
+        CancellationToken token, Action<string> log)
     {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+        deadline.CancelAfter(TimeSpan.FromSeconds(4));
+        var clock = Stopwatch.StartNew();
         try
         {
-            var urls = new HashSet<string>(StringComparer.Ordinal);
+            for (int i = 0; i < AttemptTimesMs.Length; i++)
+            {
+                // Absolute offsets from the track change. Skip missed retry slots after a slow request.
+                if (i > 0 && i + 1 < AttemptTimesMs.Length && clock.ElapsedMilliseconds >= AttemptTimesMs[i + 1])
+                    continue;
+                var wait = AttemptTimesMs[i] - (int)clock.ElapsedMilliseconds;
+                if (wait > 0) await Task.Delay(wait, deadline.Token);
+                var result = await FetchAsync(title, artist, thumbnail, i, deadline.Token);
+                deadline.Token.ThrowIfCancellationRequested();
+                log($"Cover: attempt={i + 1} result={result.Reason} elapsedMs={clock.ElapsedMilliseconds}");
+                if (result.Data is not null) return result.Data;
+                if (!result.Retry)
+                {
+                    // SMTC may publish the new title before updating the thumbnail.
+                    int settle = 400 - (int)clock.ElapsedMilliseconds;
+                    if (settle > 0)
+                        await Task.Delay(settle, deadline.Token);
+                    return null;
+                }
+            }
+        }
+        catch (OperationCanceledException) when (deadline.IsCancellationRequested)
+        {
+            if (!token.IsCancellationRequested) log("Cover: result=timeout");
+        }
+        return null;
+    }
+
+    public async Task<byte[]?> TryGetAsync(string title, string artist, byte[] thumbnail, CancellationToken token)
+    {
+        try { return (await FetchAsync(title, artist, thumbnail, 0, token)).Data; }
+        catch (OperationCanceledException) { return null; }
+    }
+
+    private readonly record struct Lookup(byte[]? Data, string Reason, bool Retry = false);
+
+    private async Task<Lookup> FetchAsync(string title, string artist, byte[] thumbnail,
+        int attempt, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
+        try
+        {
+            // Both files may contain the same artwork on different trusted CDN hosts.
+            // Prefer the current list. Never collapse different (case-sensitive) paths.
+            var mirrors = new List<Uri>();
+            bool unreadable = false;
             foreach (string name in new[] { "playingList", "lastTimePlayingList" })
             {
                 string path = Path.Combine(_cacheDirectory, name);
                 try
                 {
                     using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                    if (file.Length > 8 * 1024 * 1024) continue;
+                    if (file.Length > 8 * 1024 * 1024) { unreadable = true; continue; }
                     using var json = await JsonDocument.ParseAsync(file, cancellationToken: token);
-                    foreach (var url in FindArtworkUrls(json.RootElement, title, artist)) urls.Add(url.AbsoluteUri);
+                    foreach (var url in FindArtworkUrls(json.RootElement, title, artist))
+                    {
+                        if (mirrors.Count > 0 && mirrors[0].AbsolutePath != url.AbsolutePath)
+                            return new(null, "ambiguous-path", true);
+                        if (!mirrors.Contains(url)) mirrors.Add(url);
+                    }
                 }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+                { unreadable = true; }
             }
-            if (urls.Count != 1) return null;
+            if (mirrors.Count == 0) return new(null, unreadable ? "playlist-unavailable" : "no-match", true);
+            var urlToFetch = mirrors[attempt % mirrors.Count];
+            var key = (urlToFetch.AbsolutePath, Convert.ToHexString(SHA256.HashData(thumbnail)));
+            token.ThrowIfCancellationRequested();
+            lock (_verified)
+                if (_verified.TryGetValue(key, out var cached)) return new(cached.ToArray(), "cache-hit");
 
-            using var response = await _http.GetAsync(urls.Single(), HttpCompletionOption.ResponseHeadersRead, token);
-            if (!response.IsSuccessStatusCode || response.Content.Headers.ContentLength > MaxDownloadBytes) return null;
+            using var response = await _http.GetAsync(urlToFetch, HttpCompletionOption.ResponseHeadersRead, token);
+            if (!response.IsSuccessStatusCode)
+            {
+                int code = (int)response.StatusCode;
+                return new(null, $"http-{code}", code >= 500 || code == 408 || (mirrors.Count > 1 && code == 404));
+            }
+            if (response.Content.Headers.ContentLength > MaxDownloadBytes) return new(null, "too-large");
             using var input = await response.Content.ReadAsStreamAsync(token);
             using var output = new MemoryStream();
             var buffer = new byte[16 * 1024];
@@ -64,16 +138,27 @@ public sealed class NetEaseArtworkSource : IDisposable
             int read;
             while ((read = await input.ReadAsync(buffer, timeout.Token)) > 0)
             {
-                if (output.Length + read > MaxDownloadBytes) return null;
+                if (output.Length + read > MaxDownloadBytes) return new(null, "too-large");
                 output.Write(buffer, 0, read);
             }
-            return VerifyAndEncode(thumbnail, output.ToArray());
+            var hd = VerifyAndEncode(thumbnail, output.ToArray());
+            token.ThrowIfCancellationRequested();
+            if (hd is null) return new(null, "image-rejected");
+            lock (_verified)
+            {
+                if (!_verified.ContainsKey(key))
+                {
+                    if (_order.Count == CacheCapacity) _verified.Remove(_order.Dequeue());
+                    _order.Enqueue(key);
+                    _verified.Add(key, hd.ToArray());
+                }
+            }
+            return new(hd, "verified");
         }
-        catch (Exception ex) when (ex is IOException or HttpRequestException or OperationCanceledException
-            or NotSupportedException or ArgumentException or InvalidOperationException or FormatException)
-        {
-            return null;
-        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested) { return new(null, "timeout", true); }
+        catch (Exception ex) when (ex is IOException or HttpRequestException) { return new(null, "read-failed", true); }
+        catch (Exception ex) when (ex is NotSupportedException or ArgumentException or InvalidOperationException or FormatException)
+        { return new(null, "invalid-image"); }
     }
 
     public static IReadOnlyList<Uri> FindArtworkUrls(JsonElement root, string title, string artist)

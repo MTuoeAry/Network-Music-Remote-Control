@@ -39,7 +39,13 @@ public sealed partial class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
     private string? _preferredSourceId;
     private long _selectionRevision;
 
-    public SmtcPlayerAdapter(string? preferredSourceId = null) => _preferredSourceId = preferredSourceId;
+    public SmtcPlayerAdapter(string? preferredSourceId = null) : this(preferredSourceId, new NetEaseArtworkSource()) { }
+
+    internal SmtcPlayerAdapter(string? preferredSourceId, NetEaseArtworkSource artworkSource)
+    {
+        _preferredSourceId = preferredSourceId;
+        _artworkSource = artworkSource;
+    }
 
     public IReadOnlyList<PlayerOption> GetPlayerOptions()
     {
@@ -79,15 +85,13 @@ public sealed partial class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
     private string? _progressLogState;
     private string? _lastFingerprint;
     private bool _disposed;
-    private readonly NetEaseArtworkSource _artworkSource = new();
+    private readonly NetEaseArtworkSource _artworkSource;
     private readonly object _coverGate = new();
     private string? _coverKey;
     private (byte[] Data, string MimeType)? _cover;
     private CancellationTokenSource? _coverCts;
-    // 高清封面首次尝试完成前先不公布 135px 系统缩略图，避免手机先显示模糊图再切高清。
+    // 高清查询及短暂重试期间不公布 135px 系统缩略图，避免手机先显示模糊图再切高清。
     private bool _coverWaitingForHighRes;
-    private long _coverWaitDeadline;
-    private const long CoverHighResGraceMs = 3000;
 
     /// <summary>
     /// 轮询间隔。SMTC 事件在部分播放器上不可靠，故以轮询兜底。
@@ -267,6 +271,7 @@ public sealed partial class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
         string artist = string.Empty;
         string? album = null;
         string? coverId = null;
+        bool coverPending = false;
 
         try
         {
@@ -278,7 +283,7 @@ public sealed partial class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
                 album = string.IsNullOrWhiteSpace(props.AlbumTitle) ? null : props.AlbumTitle;
                 hasMetadata = !string.IsNullOrWhiteSpace(title);
                 if (revision != Interlocked.Read(ref _selectionRevision)) return null;
-                coverId = await ResolveCoverIdAsync(props, session.SourceAppUserModelId, title, artist);
+                (coverId, coverPending) = await ResolveCoverIdAsync(props, session.SourceAppUserModelId, title, artist);
             }
         }
         catch
@@ -348,7 +353,7 @@ public sealed partial class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
             Shuffle = canShuffle || mode.HasValue,
             ExclusivePlayMode = mode.HasValue,
             PlayerVolume = app.HasValue,
-            Cover = coverId is not null,
+            Cover = coverId is not null || coverPending,
             Metadata = hasMetadata,
             // 专辑能力以实际是否上报为准
             Album = album is not null,
@@ -403,88 +408,82 @@ public sealed partial class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
     }
 
     /// <summary>读取封面并计算内容寻址 ID。封面不可用时返回 null。</summary>
-    private async Task<string?> ResolveCoverIdAsync(
+    private async Task<(string? Id, bool Pending)> ResolveCoverIdAsync(
         GlobalSystemMediaTransportControlsSessionMediaProperties props, string playerId, string title, string artist)
     {
         try
         {
-            if (props.Thumbnail is null) { ClearCover(); return null; }
+            if (props.Thumbnail is null) { ClearCover(); return default; }
 
             using var stream = await props.Thumbnail.OpenReadAsync();
             if (stream is null || stream.Size == 0 || stream.Size > 4 * 1024 * 1024)
-            { ClearCover(); return null; }
+            { ClearCover(); return default; }
 
             using var reader = new DataReader(stream);
             uint loaded = await reader.LoadAsync((uint)stream.Size);
-            if (loaded == 0) return null;
+            if (loaded == 0) return default;
 
             var bytes = new byte[loaded];
             reader.ReadBytes(bytes);
 
             // 内容寻址：同一封面得到同一 ID，便于服务端与客户端缓存去重
-            string key = string.Join('\n', playerId, title, artist, CoverId(bytes));
-            lock (_coverGate)
-            {
-                if (_coverKey != key)
-                {
-                    _coverCts?.Cancel();
-                    _coverCts?.Dispose();
-                    _coverCts = new CancellationTokenSource();
-                    _coverKey = key;
-                    _coverWaitingForHighRes = false;
-                    if (bytes.Length <= NetEaseArtworkSource.MaxUploadBytes)
-                        _cover = (bytes, NormalizeMimeType(stream.ContentType ?? ""));
-                    else
-                    {
-                        var bounded = NetEaseArtworkSource.EncodeForUpload(bytes);
-                        _cover = bounded is not null ? (bounded, "image/jpeg") : null;
-                    }
-                    if (ResolvePlayerId(playerId) == "cloudmusic")
-                    {
-                        // 网易云 SMTC 只有 135px 缩略图。先暂缓公布封面，等高清原图首次尝试结束
-                        //（成功给高清、失败回退缩略图）；超过宽限时间仍未结束则先用缩略图，避免长时间空封面。
-                        _coverWaitingForHighRes = true;
-                        _coverWaitDeadline = Environment.TickCount64 + CoverHighResGraceMs;
-                        var token = _coverCts.Token;
-                        // 原图下载/核对不阻塞状态轮询和控制指令。完成后下一次快照会自然带上新内容 ID。
-                        _ = Task.Run(async () =>
-                        {
-                            try
-                            {
-                                // 首次网络/缓存瞬时失败后仅重试一次，绝不按 300ms 轮询重复下载。
-                                for (int attempt = 0; attempt < 2; attempt++)
-                                {
-                                    if (attempt > 0) await Task.Delay(TimeSpan.FromSeconds(10), token);
-                                    var hd = await _artworkSource.TryGetAsync(title, artist, bytes, token);
-                                    lock (_coverGate)
-                                    {
-                                        if (_coverKey != key || token.IsCancellationRequested) return;
-                                        if (hd is not null) _cover = (hd, "image/jpeg");
-                                        if (attempt == 0) _coverWaitingForHighRes = false;
-                                        if (hd is not null) break;
-                                    }
-                                }
-                            }
-                            catch
-                            {
-                                lock (_coverGate)
-                                {
-                                    if (_coverKey == key) _coverWaitingForHighRes = false;
-                                }
-                            }
-                        });
-                    }
-                }
-                if (_coverWaitingForHighRes && Environment.TickCount64 >= _coverWaitDeadline)
-                    _coverWaitingForHighRes = false;
-                if (_coverWaitingForHighRes) return null;
-                return _cover is { } cover ? CoverId(cover.Data) : null;
-            }
+            return ResolveCover(bytes, stream.ContentType ?? "", playerId, title, artist);
         }
         catch
         {
             ClearCover();
-            return null;
+            return default;
+        }
+    }
+
+    internal (string? Id, bool Pending) ResolveCover(byte[] bytes, string mime, string playerId, string title, string artist)
+    {
+        string key = string.Join('\n', playerId, title, artist, CoverId(bytes));
+        lock (_coverGate)
+        {
+            if (_coverKey != key)
+            {
+                _coverCts?.Cancel();
+                _coverCts?.Dispose();
+                _coverCts = new CancellationTokenSource();
+                _coverKey = key;
+                _coverWaitingForHighRes = false;
+                if (bytes.Length <= NetEaseArtworkSource.MaxUploadBytes)
+                    _cover = (bytes, NormalizeMimeType(mime));
+                else
+                {
+                    var bounded = NetEaseArtworkSource.EncodeForUpload(bytes);
+                    _cover = bounded is not null ? (bounded, "image/jpeg") : null;
+                }
+                if (ResolvePlayerId(playerId) == "cloudmusic")
+                {
+                    _coverWaitingForHighRes = true;
+                    var token = _coverCts.Token;
+                    _ = Task.Run(() => UpgradeCoverAsync(key, title, artist, bytes, token));
+                }
+            }
+            if (_coverWaitingForHighRes) return (null, true);
+            return (_cover is { } cover ? CoverId(cover.Data) : null, false);
+        }
+    }
+
+    private async Task UpgradeCoverAsync(string key, string title, string artist, byte[] bytes, CancellationToken token)
+    {
+        byte[]? hd = null;
+        try
+        {
+            hd = await _artworkSource.ResolveAsync(title, artist, bytes, token, AppService.Log);
+        }
+        catch (Exception ex)
+        {
+            if (!token.IsCancellationRequested) AppService.Log("Cover: error=" + ex.GetType().Name);
+        }
+        lock (_coverGate)
+        {
+            // A -> B -> A may have the same key, but the original request is no longer current.
+            if (token.IsCancellationRequested || _coverKey != key) return;
+            if (hd is not null) _cover = (hd, "image/jpeg");
+            _coverWaitingForHighRes = false;
         }
     }
 

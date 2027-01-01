@@ -1,5 +1,13 @@
 # 测试与实测记录
 
+## 2027-01-01 网易云封面镜像匹配、回退与慢解码复测（本地）
+
+- 已改进下方旧版首次尝试即回退的行为。先读取当前队列，再读上次队列。只比较通过原有可信主机校验的图片路径，区分大小写。不同路径仍拒绝猜测。保留曲名、歌手和图像一致性检查。仅缓存最近写入的 48 份核验通过的封面，按可信路径和缩略图内容哈希复用，进程退出后清空。
+- 首次请求后，瞬时失败可在起始后约 0.4、1.2、3 秒串行重试，跳过过时轮次。合计 4 秒取消预算。等待时向手机报告封面能力，暂不提供小图 ID。成功后给高清，最终失败保留系统缩略图。日志 Cover: attempt 只记录尝试、原因和时长。手机等待解码后淡入，快速切回同一地址时取消旧回调。
+- Windows x64、.NET 10、Node 22、无界面 Chrome。在 .temp/artwork-qa/ 内隔离验证。tests/desktop 的 EnableLanDirect=false 和 true 各 86 条 PASS（checks-false.log、checks-true.log）。合成图片、模拟 HTTP 验证镜像优先级、缓存隔离、错图和歧义拒绝、503 换源、列表迟到、无图回退、快速切回。
+- 手机 TypeScript、Vite 普通及 cloud 两种构建通过。tools/check-partial-render.mjs 共 20 条 PASS（render-extended.log），含人工延迟解码和同 URL 过期回调。模拟云端网页从动态占位切换为单张可见 512px 测试图（cloud-artwork.log）。
+- 用本机 playingList 每项的首位歌手和曲名，读取当前与上一份队列，模拟 HTTP 层统计 99 条候选从 86 增至 99（candidates.log）。没有对外发送请求。真实 SMTC 元数据、网络下载、图像校验成功率及 iPhone 实际画面待复验。未安装、部署或推送。
+
 ## 2027-01-01 真机直连 P2 核心场景通过；封面二次刷新与进度占位修复（本地未发布）
 
 环境：iPhone Safari + 测试 Worker（`orange-remote-dev`）+ 测试桌面端（`desktop-lanlog`，`EnableLanDirect=true`，Windows 防火墙已放行测试程序入站 UDP）+ 同 Wi‑Fi 真实网易云。
