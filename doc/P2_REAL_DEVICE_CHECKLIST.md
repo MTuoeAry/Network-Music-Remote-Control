@@ -53,6 +53,14 @@ dotnet publish apps/desktop/Nmrc.Desktop.csproj -c Release -r win-x64 --self-con
 
 先完全退出正在使用的正式客户端（托盘 → 设置 → 退出客户端），避免两个客户端争用同一播放器会话；验证结束再启动正式客户端。
 
+> **Windows 防火墙（必需）**：直连需要手机向电脑的 UDP 端口发起连接。若测试程序没有入站放行规则，且当前网络为公用，入站包会被丢弃，表现为交换了 offer/answer 但通道永不打开、手机一直显示「云端」。实测加临时规则后 125ms 即建立直连。以管理员终端执行（路径换成本次测试版目录）：
+>
+> ```powershell
+> New-NetFirewallRule -DisplayName "OrangeRemote LAN Test" -Direction Inbound -Program "<测试版目录>\Nmrc.Desktop.exe" -Action Allow -Profile Any
+> ```
+>
+> 验证完删除：`Remove-NetFirewallRule -DisplayName "OrangeRemote LAN Test"`。换测试版目录后规则按路径匹配，需要重新添加。手机侧开着代理也能建立直连（已实测），但云端信令仍需要手机能访问测试站或正式域名。
+
 为测试进度准备独立配置目录（只写服务地址，不复制任何真实配置、备份或授权文件）：
 
 ```powershell

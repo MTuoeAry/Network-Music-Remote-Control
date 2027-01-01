@@ -1,5 +1,14 @@
 # 测试与实测记录
 
+## 2027-01-01 真机直连建立排查（Windows 防火墙）与诊断日志（本地未发布）
+
+真机（iPhone Safari + 测试 Worker + 测试桌面端）切回家中 Wi‑Fi 后仍显示「云端」；`LAN:` 诊断日志显示直连已启用（`enabled=True lanVersion=1 native=True epoch=5`）、手机发起 `lan.open`、桌面发出 offer（1 个候选）、手机返回 answer 并被应用，但 8 秒内数据通道始终未打开（无 `peer-open`，`drop ... paired=False`，之后按退避反复重试），随后手机多次重试同样停在 answer-applied 后超时。
+
+原因：Windows 防火墙开启（公用网络）且测试程序没有任何入站放行规则，手机到电脑 `192.168.1.5` 的 UDP 入站包被丢弃；同机回环测试不经过真实网络，所以之前自动化全部通过。以管理员添加临时入站规则放行测试版 `Nmrc.Desktop.exe` 后，下一轮协商在 125ms 内 `peer-open ... private=True`，状态栏与排查面板显示直连（手机开着代理也能建立直连）。
+
+- 桌面端补充 `LAN:` 诊断日志（`RelayClient.cs`、`RelayClient.Lan.cs`）：启用条件与原生库可用性、open/offer/answer/timeout/peer-open/drop，不改变直连逻辑；普通/直连构建各 82 项检查通过。
+- 待办：此前 A–H 场景实际均在云端路径完成，直连建立后需按清单重做 S0–S10（尤其是 S1/S2 性能对比、S3/S4 路径切换、S6 重启）；正式安装包若默认启用直连，需考虑安装或首次使用时的防火墙放行引导。
+
 ## 2027-01-01 P2 真机排查修复、通道徽标与换网提示（本地未发布）
 
 真机（网易云 3.1.46.205697、Windows、iPhone Safari、测试 Worker）与隔离测试环境；未部署、未推送。
