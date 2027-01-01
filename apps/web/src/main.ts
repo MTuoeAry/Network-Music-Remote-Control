@@ -179,7 +179,7 @@ function render(): void {
             render();
           },
           error: bindError,
-          notice: __CLOUD_RELAY__ && bindBusy ? client.getState().error : null,
+          notice: __CLOUD_RELAY__ && bindBusy && !client.getState().revoked ? client.getState().error : null,
           cloud: __CLOUD_RELAY__,
           busy: bindBusy,
           onScan: () => goScan(),

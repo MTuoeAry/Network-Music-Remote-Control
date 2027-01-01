@@ -45,7 +45,7 @@ public enum ConnectionState
 public sealed class RelayClient : IAsyncDisposable
 {
     private const string SubProtocol = "nmrc.v1";
-    private const int MaxMessageBytes = 256 * 1024;
+    internal const int MaxMessageBytes = 256 * 1024;
 
     private readonly Uri _serverUri;
     private readonly string _deviceId;
@@ -102,6 +102,10 @@ public sealed class RelayClient : IAsyncDisposable
         _clientVersion = clientVersion;
     }
 
+    // 一次已完成握手的连接结束时，又是新一轮重试；仅连续握手失败才累积退避。
+    internal static int NextReconnectAttempt(int previous, ConnectionState state)
+        => state == ConnectionState.Connected ? 1 : previous + 1;
+
     /// <summary>启动连接并保持重连，直到取消或遇到致命错误。</summary>
     public async Task RunAsync(CancellationToken cancellationToken)
     {
@@ -113,7 +117,6 @@ public sealed class RelayClient : IAsyncDisposable
             {
                 SetState(attempt == 0 ? ConnectionState.Connecting : ConnectionState.Reconnecting);
                 await ConnectAndPumpAsync(cancellationToken);
-                attempt = 0;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -128,10 +131,10 @@ public sealed class RelayClient : IAsyncDisposable
             }
             catch (Exception ex)
             {
+                attempt = NextReconnectAttempt(attempt, State);
                 LastError = DescribeFailure(ex);
                 SetState(ConnectionState.Reconnecting);
                 StateChanged?.Invoke(this, State);
-                attempt++;
             }
 
             if (cancellationToken.IsCancellationRequested) break;
@@ -186,7 +189,7 @@ public sealed class RelayClient : IAsyncDisposable
         _cts?.Dispose();
         _cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
 
-        _receiveTask = ReceiveLoopAsync(_cts.Token);
+        _receiveTask = ReceiveLoopAsync(_socket, HandleMessageAsync, _cts.Token);
         _heartbeatTask = HeartbeatLoopAsync(_cts.Token);
 
         try
@@ -222,35 +225,24 @@ public sealed class RelayClient : IAsyncDisposable
         }
     }
 
-    private async Task ReceiveLoopAsync(CancellationToken token)
+    internal static async Task ReceiveLoopAsync(WebSocket socket, Func<string, Task> handleMessage, CancellationToken token)
     {
-        var buffer = new byte[MaxMessageBytes];
-        var socket = _socket!;
-
+        // 一个 UTF-8 字符可以跨多帧。保留一个额外字节，区分刚好达到上限的空尾帧与越界。
+        var buffer = new byte[MaxMessageBytes + 1];
         while (!token.IsCancellationRequested && socket.State == WebSocketState.Open)
         {
-            var builder = new StringBuilder();
-            WebSocketReceiveResult result;
-
+            int count = 0;
+            ValueWebSocketReceiveResult result;
             do
             {
-                result = await socket.ReceiveAsync(new ArraySegment<byte>(buffer), token);
-
-                if (result.MessageType == WebSocketMessageType.Close)
-                {
-                    return;
-                }
-
-                if (builder.Length + result.Count > MaxMessageBytes)
-                {
-                    throw new InvalidOperationException("服务端消息过大");
-                }
-
-                builder.Append(Encoding.UTF8.GetString(buffer, 0, result.Count));
+                result = await socket.ReceiveAsync(buffer.AsMemory(count), token);
+                if (result.MessageType == WebSocketMessageType.Close) return;
+                count += result.Count;
+                if (count > MaxMessageBytes) throw new InvalidOperationException("服务端消息过大");
             }
             while (!result.EndOfMessage);
 
-            await HandleMessageAsync(builder.ToString());
+            await handleMessage(Encoding.UTF8.GetString(buffer, 0, count));
         }
     }
 

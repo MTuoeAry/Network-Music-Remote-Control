@@ -111,6 +111,7 @@ export class RemoteClient {
   private socket: WebSocket | null = null;
   /** 当前 socket 的创建时间，用于判断握手是否卡死。 */
   private socketCreatedAt = 0;
+  private socketGeneration = 0;
   private reconnectAttempt = 0;
   private reconnectTimer: number | null = null;
   private pendingTimer: number | null = null;
@@ -227,8 +228,12 @@ export class RemoteClient {
   /** 凭扫码取得的绑定码完成绑定。 */
   async bind(pairingCode: string, clientName: string): Promise<{ ok: boolean; error?: string }> {
     if (this.cloud) {
-      const result = await pairCloud(this.serverBase, pairingCode, clientName, message => this.update({ error: message }));
+      // 收到新一轮核对码时移除上一轮撤销提示，仍需等待电脑确认才能连接。
+      const result = await pairCloud(this.serverBase, pairingCode, clientName, message => {
+        this.update({ error: message, revoked: false });
+      });
       if (result.ok) { this.update({ error: null, revoked: false }); this.connect(); }
+      else if (!this.state.revoked) this.update({ error: null });
       return result;
     }
     return new Promise((resolve) => {
@@ -352,9 +357,12 @@ export class RemoteClient {
   private adoptSocket(ws: WebSocket, token?: string, authenticated = false): void {
     this.socket = ws;
     this.socketCreatedAt = Date.now();
+    const generation = ++this.socketGeneration;
+    let upgraded = authenticated;
     const bindingToken = token ?? loadBinding()?.token;
 
     const sendHello = () => {
+      upgraded = true;
       this.lastMessageAt = Date.now();
       if (bindingToken) {
         ws.send(
@@ -412,7 +420,35 @@ export class RemoteClient {
       }
       this.update({ link: 'reconnecting' });
       this.scheduleReconnect();
+      if (this.cloud && !upgraded && navigator.onLine) void this.checkRejectedUpgrade(generation);
     };
+  }
+
+  // 浏览器不向 WebSocket 暴露握手失败的 HTTP 状态。断网时可能错过撤销通知，
+  // 因此并行核对会话；网络故障仍走原有退避，不等待这个请求才重连。
+  private async checkRejectedUpgrade(generation: number): Promise<void> {
+    try {
+      await cloudRequest(this.serverBase, '/api/session');
+    } catch (error: unknown) {
+      if (!(error instanceof Error) || !('status' in error) || error.status !== 401 ||
+          !('code' in error) || error.code !== 'INVALID_TOKEN') return;
+      // 旧请求的迟到响应不能清除用户已恢复或重新绑定的会话。
+      if (this.destroyed || this.socketGeneration !== generation || this.state.link !== 'reconnecting' ||
+          this.state.revoked || !this.isBound()) return;
+      this.authorizationLost('授权已失效，请重新扫码绑定');
+    }
+  }
+
+  private authorizationLost(reason: string): void {
+    if (this.errorTimer !== null) window.clearTimeout(this.errorTimer);
+    this.errorTimer = null;
+    if (this.reconnectTimer !== null) window.clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = null;
+    if (this.cloudHeartbeat !== null) window.clearInterval(this.cloudHeartbeat);
+    this.cloudHeartbeat = null;
+    clearBinding();
+    this.clearPending();
+    this.update({ revoked: true, link: 'idle', playback: null, deviceOnline: false, error: reason });
   }
 
   private handleMessage(msg: ServerMessage): void {
@@ -489,15 +525,7 @@ export class RemoteClient {
       }
 
       case 'revoked':
-        clearBinding();
-        this.clearPending();
-        this.update({
-          revoked: true,
-          link: 'idle',
-          playback: null,
-          deviceOnline: false,
-          error: msg.reason,
-        });
+        this.authorizationLost(msg.reason);
         return;
 
       case 'ping':
@@ -507,8 +535,7 @@ export class RemoteClient {
       case 'error':
         if (msg.fatal) {
           // 致命错误：凭证失效，清除并回到绑定引导
-          clearBinding();
-          this.update({ revoked: true, link: 'idle', deviceOnline: false, playback: null, error: msg.message });
+          this.authorizationLost(msg.message);
           return;
         }
         // 中继拒绝指令时可能没有 commandId。并发时不能误取消另一条请求。
