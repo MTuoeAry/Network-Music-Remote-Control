@@ -3,7 +3,7 @@
 > 状态：2027-01-01 发行准备与全量回归已完成；**未推送 Git、未部署云端或官网、未发布 GitHub Release**。
 > 已创建未发布的 GitHub Release 草稿 `v0.5.0`（ID `506370681`），四个附件已上传并核对大小；**草稿当前 `target_commitish=main`，不可直接发布**，本地标签 `v0.5.0` 指向最终发行提交。
 > 当前线上稳定版仍为 [v0.4.5](RELEASE_0.4.5.md)（GitHub Latest），正式中转 `orange-remote-staging` 为 `bd8ff460-3ac5-48dd-a628-79d50120af5d`，官网 `orange-remote-site` 为 `0fd1cc09-7d04-463d-85ec-97bba2dcda8b`。
-> **待所有者决定**：本机 0.4.5 安装目录的卸载入口（注册表中的卸载记录与 `unins000.exe`）仍需恢复；未经同意不再运行安装器。
+> **本机客户端状态（2027-01-01 所有者确认「直接卸载」）**：已结束正式目录 0.4.5 客户端进程（PID 14156），将 `Nmrc.Desktop.exe`、`Nmrc.Desktop.exe.previous-49755396c29f4caa9a5fa980410279e6` 与桌面快捷方式送入回收站；完整备份在忽略目录 `.temp/uninstall-backup-20270101/`（哈希与原件一致）。`%APPDATA%\Nmrc` 的设备身份与手机授权原样保留；隔离测试客户端（`.temp/p2-test/desktop-v2`）未触碰。如需恢复正式客户端，可从备份或 0.5.0 安装包重装并直接续用原授权。
 
 ## 本轮源码与构建
 
