@@ -24,6 +24,7 @@ public static class MessageTypes
     public const string BindingsList = "bindings.list";
     public const string PresenceUpdate = "presence.update";
     public const string Revoked = "revoked";
+    public const string BindingRevoked = "binding.revoked";
     public const string Ping = "ping";
     public const string Error = "error";
 }
@@ -75,6 +76,8 @@ public sealed partial class RelayClient : IAsyncDisposable
     private long _liveConnection;
     private readonly Dictionary<string, (bool Ok, string? Error, long At)> _cloudResults = new();
     private readonly Dictionary<string, TaskCompletionSource<(bool Ok, string? Error, long At)>> _cloudPending = new();
+    // Revoked binding IDs apply to every build, not only the optional LAN build.
+    private readonly ConcurrentDictionary<string, byte> _revokedBindings = new();
     private Task? _playQueueTask;
     internal CancellationToken ConnectionToken => _cts?.Token ?? new CancellationToken(true);
     private readonly HashSet<string> _cloudReceived = new();
@@ -308,6 +311,24 @@ public sealed partial class RelayClient : IAsyncDisposable
     {
         string? type = TryReadType(json);
         if (type == "cloud.pong") return;
+        if (type == MessageTypes.BindingRevoked)
+        {
+            try
+            {
+                using var revoked = JsonDocument.Parse(json);
+                if (revoked.RootElement.TryGetProperty("bindingId", out var bindingElement) &&
+                    bindingElement.ValueKind == JsonValueKind.String &&
+                    bindingElement.GetString() is { Length: > 0 and <= 64 } bindingId)
+                {
+                    _revokedBindings[bindingId] = 0;
+#if LAN_DIRECT
+                    CloseLan(bindingId);
+#endif
+                }
+            }
+            catch (JsonException) { }
+            return;
+        }
         if (type == "pair.confirmed")
         {
             using var confirmation = JsonDocument.Parse(json);
@@ -545,19 +566,11 @@ public sealed partial class RelayClient : IAsyncDisposable
                 origin.ConnectionGeneration == Volatile.Read(ref _liveConnection) &&
                 ReferenceEquals(_socket, origin.Socket);
             if (!sameConnection) return;
-#if LAN_DIRECT
-            if (origin.BindingId is { Length: > 0 } revokedBinding &&
-                _revokedBindings.ContainsKey(revokedBinding))
+            if (IsBindingRevoked(origin.BindingId))
             {
-                lock (_cloudResults)
-                {
-                    var skipped = (false, (string?)"授权已撤销", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-                    _cloudResults[origin.CommandId] = skipped;
-                    if (_cloudPending.Remove(origin.CommandId, out var waiting)) waiting.TrySetResult(skipped);
-                }
+                CompleteSkippedCommand(origin);
                 return;
             }
-#endif
             if (work.Deadline < CloudNow())
             {
                 await ReportBoundResultAsync(origin, origin.CommandId, false, "指令已过期或连接已变更", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
@@ -582,11 +595,30 @@ public sealed partial class RelayClient : IAsyncDisposable
         catch (Exception ex) { Debug.WriteLine("Cloud queue play failed: " + ex.GetType().Name); }
     }
 
+    private bool IsBindingRevoked(string? bindingId) =>
+        bindingId is { Length: > 0 } id && _revokedBindings.ContainsKey(id);
+
+    private void CompleteSkippedCommand(CommandOrigin origin)
+    {
+        var skipped = (false, (string?)"授权已撤销", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        lock (_cloudResults)
+        {
+            _cloudResults[origin.CommandId] = skipped;
+            if (_cloudPending.Remove(origin.CommandId, out var waiting)) waiting.TrySetResult(skipped);
+        }
+    }
+
     // 只把回执路由到发起该指令的原始连接/直连对端，迟到回执不能流入新连接。
     private async Task ExecuteWithOriginAsync(CommandOrigin origin, string json)
     {
         var receiver = MessageReceived;
         if (receiver is null) return;
+        // Re-check right before execution; queued and queue-play shortcuts share this gate.
+        if (IsBindingRevoked(origin.BindingId))
+        {
+            CompleteSkippedCommand(origin);
+            return;
+        }
         if (!_activeOrigins.TryAdd(origin.CommandId, origin)) return;
         try { await receiver(json); }
         finally
@@ -779,9 +811,10 @@ public sealed partial class RelayClient : IAsyncDisposable
     /// <summary>撤销某个移动端授权。</summary>
     public Task<bool> RevokeBindingAsync(string bindingId)
     {
+        // Record in all builds; only closing active LAN peers is build-specific.
+        if (!string.IsNullOrEmpty(bindingId)) _revokedBindings[bindingId] = 0;
 #if LAN_DIRECT
         // Reject renegotiation for a revoked binding even before the phone learns about revocation.
-        _revokedBindings[bindingId] = 0;
         CloseLan(bindingId);
 #endif
         return TrySendAsync(new { type = "desktop.revoke", bindingId });

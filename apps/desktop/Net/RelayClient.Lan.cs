@@ -15,7 +15,6 @@ public sealed partial class RelayClient
 {
     // A peer belongs to one authenticated mobile socket, not just to an IP address.
     private readonly ConcurrentDictionary<string, LanSession> _lan = new();
-    private readonly ConcurrentDictionary<string, byte> _revokedBindings = new();
     private bool _lanEnabled;
 
     private sealed class LanSession

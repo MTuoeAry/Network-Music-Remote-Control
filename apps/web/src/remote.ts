@@ -129,11 +129,40 @@ export class RemoteClient {
   private playbackEpoch: number | null = null;
   private playbackDeviceId: string | null = null;
   private currentDeviceId: string | null = null;
+  private lanReady = false;
   private lan?: LanLink;
 
-  private resetLan(): void {
+  private resetLan(clearReady = true): void {
     this.lan?.close();
     this.lan = undefined;
+    if (clearReady) this.lanReady = false;
+  }
+
+  private openLan(): void {
+    if (!this.lanReady || this.cloudEpoch === null || document.hidden) return;
+    if (!this.lan) {
+      const link = new LanLink(frame => this.send(frame), data => this.receiveLan(link, data));
+      this.lan = link;
+    }
+    this.lan.handle({ type: 'lan.available' });
+  }
+
+  private acceptLanAvailable(raw: { epoch?: unknown }): void {
+    if (raw.epoch !== undefined) {
+      if (typeof raw.epoch !== 'number' || !Number.isSafeInteger(raw.epoch) || raw.epoch < 1) return;
+      // A ready notice for an older desktop epoch must not re-open direct control.
+      if (this.cloudEpoch !== null && raw.epoch < this.cloudEpoch) return;
+      this.lanReady = true;
+      if (this.cloudEpoch !== raw.epoch) {
+        this.applyConnectionEpoch(raw.epoch);
+        return;
+      }
+    } else {
+      this.lanReady = true;
+      // Without an epoch on the notice, wait for the first valid snapshot before opening.
+      if (this.cloudEpoch === null) return;
+    }
+    this.openLan();
   }
 
   private receiveLan(link: LanLink, data: string): void {
@@ -151,13 +180,17 @@ export class RemoteClient {
 
   private applyConnectionEpoch(epoch: number): void {
     if (this.cloudEpoch === epoch) return;
-    // A freshly authenticated connection may belong to another computer with a lower epoch.
-    this.resetLan();
-    this.clearPending();
-    this.playbackEpoch = null;
-    this.playbackDeviceId = null;
+    if (this.cloudEpoch !== null) {
+      // A real desktop-session change invalidates the old snapshot, pending command and channel.
+      this.resetLan(false);
+      this.clearPending();
+      this.playbackEpoch = null;
+      this.playbackDeviceId = null;
+      this.update({ playback: null });
+    }
+    // First valid initialization (null -> epoch) must keep a ready notice that arrived earlier.
     this.cloudEpoch = epoch;
-    this.update({ playback: null });
+    if (this.lanReady) this.openLan();
   }
 
   private acceptCloudStateEpoch(raw: { epoch?: unknown }): boolean {
@@ -431,6 +464,7 @@ export class RemoteClient {
     this.playbackEpoch = null;
     this.playbackDeviceId = null;
     this.currentDeviceId = null;
+    this.resetLan();
     let upgraded = authenticated;
     const bindingToken = token ?? loadBinding()?.token;
 
@@ -468,11 +502,11 @@ export class RemoteClient {
           const raw = JSON.parse(event.data);
           if (raw.type === 'cloud.pong') return;
           if (typeof raw.type === 'string' && raw.type.startsWith('lan.')) {
-            if (raw.type !== 'lan.available' && !this.lan) return;
-            if (!this.lan) {
-              const link = new LanLink(frame => this.send(frame), data => this.receiveLan(link, data));
-              this.lan = link;
+            if (raw.type === 'lan.available') {
+              this.acceptLanAvailable(raw);
+              return;
             }
+            if (!this.lan) return;
             this.lan.handle(raw);
             return;
           }

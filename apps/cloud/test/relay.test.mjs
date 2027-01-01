@@ -618,6 +618,31 @@ test('revocation disconnects every window and prevents future sessions', async (
     401,
   );
 });
+test('mobile unbind and session delete notify the desktop of binding revocation', async (t) => {
+  for (const mode of ['unbind', 'delete']) {
+    const h = await harness(t);
+    const pc = await h.socket(true),
+      phone = await h.socket();
+    if (mode === 'unbind') {
+      phone.send({ type: 'mobile.unbind' });
+      await phone.take('revoked');
+    } else {
+      const response = await h.api('/api/session', {
+        method: 'DELETE',
+        cookie: '__Host-orange_session=' + h.mobileToken,
+      });
+      assert.equal(response.status, 200);
+    }
+    assert.deepEqual(await pc.take('binding.revoked'), {
+      type: 'binding.revoked',
+      bindingId: 'phone',
+    });
+    assert.equal(
+      (await h.api('/api/session', { cookie: '__Host-orange_session=' + h.mobileToken })).status,
+      401,
+    );
+  }
+});
 test('new desktop connection fences old state and starts a fresh sequence', async (t) => {
   const h = await harness(t);
   const pc = await h.socket(true),
@@ -1067,6 +1092,18 @@ test('LAN ready and open before authentication do not grant a peer', async (t) =
     pc.messages.some((m) => m.type === 'lan.open'),
     false,
   );
+});
+
+test('LAN ready notices carry the active desktop epoch', async (t) => {
+  const h = await harness(t),
+    pc = await h.socket(true),
+    phone = await h.socket();
+  pc.send({ type: 'desktop.lan.ready' });
+  assert.equal((await phone.take('lan.available')).epoch, pc.hello.epoch);
+  const replacement = await h.socket(true);
+  assert.ok(replacement.hello.epoch > pc.hello.epoch);
+  replacement.send({ type: 'desktop.lan.ready' });
+  assert.equal((await phone.take('lan.available')).epoch, replacement.hello.epoch);
 });
 
 test('LAN ready is opt-in, advertised to visible tabs once and again after a return to foreground', async (t) => {

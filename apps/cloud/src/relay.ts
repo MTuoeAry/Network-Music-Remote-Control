@@ -418,6 +418,7 @@ export class RelayHub extends DurableObject<Env> {
             return;
           case 'mobile.unbind':
             this.store.revoke(a.bindingId!, a.deviceId, Date.now());
+            this.notifyBindingRevoked(a.deviceId, a.bindingId!);
             this.terminate(a.bindingId!);
             return;
         }
@@ -460,7 +461,17 @@ export class RelayHub extends DurableObject<Env> {
   private advertiseLan(ws: WebSocket, a: Attachment): void {
     if (!a.visible || !a.hello || a.lan) return;
     const desktop = this.desktop(a.deviceId);
-    if (desktop && this.identity(desktop).lanReady) this.send(ws, { type: 'lan.available' });
+    if (desktop) {
+      const target = this.identity(desktop);
+      if (target.lanReady) this.send(ws, { type: 'lan.available', epoch: target.epoch });
+    }
+  }
+  private notifyBindingRevoked(deviceId: string, bindingId: string): void {
+    for (const ws of this.ctx.getWebSockets('desktop:' + deviceId)) {
+      const desktop = this.identity(ws);
+      if (desktop.role === 'desktop' && desktop.hello)
+        this.send(ws, { type: 'binding.revoked', bindingId });
+    }
   }
   private releaseLan(
     ws: WebSocket,
@@ -498,7 +509,7 @@ export class RelayHub extends DurableObject<Env> {
         for (const phone of this.ctx.getWebSockets('device:' + a.deviceId)) {
           const m = this.identity(phone);
           if (m.role === 'mobile' && m.hello && m.visible && this.alive(phone))
-            this.send(phone, { type: 'lan.available' });
+            this.send(phone, { type: 'lan.available', epoch: a.epoch });
         }
         return;
       }
@@ -805,6 +816,7 @@ export class RelayHub extends DurableObject<Env> {
       const b = this.mobile(req);
       if (b) {
         this.store.revoke(b.id, b.device_id, Date.now());
+        this.notifyBindingRevoked(b.device_id, b.id);
         this.terminate(b.id);
       }
       return json({ ok: true }, 200, { 'Set-Cookie': setCookie(SESSION_COOKIE, '', 0) });
