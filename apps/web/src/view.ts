@@ -262,8 +262,12 @@ export function createMainView(handlers: RenderHandlers): MainView {
   let coverKey: string | null = null;
   let coverLoadingTimer: number | undefined;
   let coverPlaceholderKey = '';
-  /** 封面占位：加载中（高清封面尚未就绪）显示轻微动效，否则静态图标；最迟 4 秒停止动效。 */
+  let coverPendingImage: HTMLImageElement | null = null;
+  /** 封面占位：加载中（高清封面尚未就绪）显示轻微动效，否则静态图标；最迟 4 秒停止动效。
+   *  复用已有占位节点，避免同一等待过程被重绘导致动效从头闪一下。 */
   const setCoverPlaceholder = (loading: boolean, key: string): void => {
+    coverPendingImage?.remove();
+    coverPendingImage = null;
     cover.setAttribute('data-empty', 'true');
     if (coverLoadingTimer !== undefined) {
       window.clearTimeout(coverLoadingTimer);
@@ -276,7 +280,9 @@ export function createMainView(handlers: RenderHandlers): MainView {
         cover.removeAttribute('data-loading');
       }, 4000);
     } else cover.removeAttribute('data-loading');
-    cover.replaceChildren(h('span', { class: 'placeholder', html: ICON_MUSIC }));
+    if (!cover.querySelector('.placeholder')) {
+      cover.replaceChildren(h('span', { class: 'placeholder', html: ICON_MUSIC }));
+    }
     coverPlaceholderKey = key;
   };
   let playing = false;
@@ -514,36 +520,71 @@ export function createMainView(handlers: RenderHandlers): MainView {
       // 有曲目且播放器支持封面时，空封面代表高清封面仍在准备：显示加载动效。
       const coverLoading = Boolean(playback?.track?.title) && caps?.cover === true &&
         (playback?.status === 'playing' || playback?.status === 'paused');
-      if (coverKey !== nextCover) {
-        coverKey = nextCover;
-        if (nextCover) {
-          cover.removeAttribute('data-empty');
-          cover.removeAttribute('data-loading');
+      const loadCover = (source: string, attempt: number): void => {
+        const targetKey = nextCover;
+        const image = h('img', { alt: '歌曲封面', loading: 'eager' }) as HTMLImageElement;
+        if (coverId && sleeveCoverIds.has(coverId)) image.classList.add('cover-with-sleeve');
+        image.classList.add('cover-pending');
+        let settled = false;
+        const current = () => !disposed && coverKey === targetKey;
+        image.addEventListener('load', () => {
+          if (settled || !current()) return;
+          settled = true;
+          if (coverPendingImage === image) coverPendingImage = null;
           if (coverLoadingTimer !== undefined) {
             window.clearTimeout(coverLoadingTimer);
             coverLoadingTimer = undefined;
           }
-          coverPlaceholderKey = '';
-          const image = h('img', { alt: '歌曲封面', loading: 'eager', src: nextCover });
-          if (coverId && sleeveCoverIds.has(coverId)) image.classList.add('cover-with-sleeve');
-          let retries = 0;
-          image.addEventListener('error', () => {
-            if (disposed || coverKey !== nextCover) return;
-            // 失败重试期间继续显示加载动效；重试耗尽后回到静态占位。
-            setCoverPlaceholder(handlers.cloud === true && retries < 3, coverTrackKey);
-            if (handlers.cloud && retries < 3) {
-              retries++;
-              window.setTimeout(() => {
-                if (disposed || coverKey !== nextCover) return;
-                cover.removeAttribute('data-empty');
-                cover.removeAttribute('data-loading');
-                coverPlaceholderKey = '';
-                cover.replaceChildren(image);
-                (image as HTMLImageElement).src = nextCover + '?retry=' + retries;
-              }, retries * 1000);
+          cover.removeAttribute('data-loading');
+          // 旧封面/占位保持到新图真正解码完成后再淡入替换，避免中间出现空白帧。
+          for (const node of Array.from(cover.querySelectorAll('img'))) if (node !== image) node.remove();
+          if (!image.parentNode) cover.append(image);
+          window.requestAnimationFrame(() => {
+            if (!disposed && coverKey === targetKey && image.parentNode === cover) {
+              image.classList.remove('cover-pending');
+              image.classList.add('is-ready');
             }
           });
-          cover.replaceChildren(image);
+          window.setTimeout(() => {
+            if (disposed || coverKey !== targetKey || !image.classList.contains('is-ready')) return;
+            cover.querySelector('.placeholder')?.remove();
+            cover.removeAttribute('data-empty');
+            coverPlaceholderKey = '';
+          }, 220);
+        });
+        image.addEventListener('error', () => {
+          if (settled || !current()) return;
+          settled = true;
+          if (coverPendingImage === image) coverPendingImage = null;
+          image.remove();
+          if (disposed) return;
+          // 加载失败：保留/恢复占位并继续显示动效；重试耗尽后停止动效。
+          const retry = handlers.cloud === true && attempt < 3;
+          setCoverPlaceholder(retry, coverTrackKey);
+          if (retry) {
+            window.setTimeout(() => {
+              if (!disposed && coverKey === targetKey) loadCover(targetKey + '?retry=' + (attempt + 1), attempt + 1);
+            }, (attempt + 1) * 1000);
+          }
+        });
+        coverPendingImage = image;
+        if (!cover.querySelector('.placeholder') && !cover.querySelector('img')) {
+          setCoverPlaceholder(coverLoading, coverTrackKey);
+          coverPendingImage = image;
+        }
+        cover.append(image);
+        image.src = source;
+      };
+      if (coverKey !== nextCover) {
+        coverKey = nextCover;
+        if (nextCover) {
+          if (coverLoadingTimer !== undefined) {
+            window.clearTimeout(coverLoadingTimer);
+            coverLoadingTimer = undefined;
+          }
+          cover.removeAttribute('data-loading');
+          coverPlaceholderKey = '';
+          loadCover(nextCover, 0);
         } else setCoverPlaceholder(coverLoading, coverTrackKey);
       } else if (!nextCover && coverPlaceholderKey !== coverTrackKey) {
         setCoverPlaceholder(coverLoading, coverTrackKey);
