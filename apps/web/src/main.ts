@@ -11,6 +11,7 @@
  * 因此检测到微信时引导用户跳转系统浏览器。
  */
 
+import { DiagRecorder, mountDiagPanel } from './diag';
 import { RemoteClient } from './remote';
 import './queue.css';
 import { createScanner } from './scanner';
@@ -58,6 +59,34 @@ function readPairingCode(): string | null {
 
 const serverBase = resolveServerBase();
 const client = new RemoteClient(serverBase, __CLOUD_RELAY__);
+
+const DIAG_KEY = 'nmrc.diag';
+/** 排查面板开关：?diag=1 打开并记住（同一浏览器上下文），?diag=0 关闭；默认不挂载任何界面。 */
+function diagEnabled(): boolean {
+  const flag = new URLSearchParams(window.location.search).get('diag');
+  if (flag === '1' || flag === '0') {
+    try {
+      if (flag === '1') localStorage.setItem(DIAG_KEY, '1');
+      else localStorage.removeItem(DIAG_KEY);
+    } catch { /* 存储受限时仍按本次参数生效 */ }
+    return flag === '1';
+  }
+  try {
+    return localStorage.getItem(DIAG_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+if (diagEnabled()) {
+  const recorder = new DiagRecorder();
+  client.attachDiagnostics(recorder);
+  mountDiagPanel({
+    recorder,
+    status: () => client.diagnosticsStatus(),
+    subscribe: listener => client.subscribe(() => listener()),
+  });
+}
 
 // 订阅时会同步收到 idle。等云端会话核对完再决定是连接还是配对。
 let screen: Screen = __CLOUD_RELAY__ ? 'restoring' : 'loading';

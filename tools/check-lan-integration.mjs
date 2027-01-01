@@ -27,10 +27,14 @@ const script = (await build({
   stdin: {
     contents: `
       import { RemoteClient } from './apps/web/src/remote';
+      import { DiagRecorder } from './apps/web/src/diag';
       import { enableCloudStorage } from './apps/web/src/storage';
       enableCloudStorage();
       const client = new RemoteClient(location.origin, true);
+      const diag = new DiagRecorder();
+      client.attachDiagnostics(diag);
       window.client = client;
+      window.diag = diag;
       client.restoreSession().then(() => client.connect());
     `,
     resolveDir: process.cwd(),
@@ -243,6 +247,16 @@ try {
   assert.deepEqual(executed.map(c=>c.name),['next']);
   assert.ok(frames.some(f=>f.type==='command.result' && f.id===executed[0].commandId));
   assert.deepEqual(cloudCommands,[]);
+  const directReport = await page.evaluate(()=>window.diag.report(client.diagnosticsStatus()));
+  const directNext = directReport.traces.find(t=>t.name==='next');
+  assert.equal(directNext?.path,'lan','direct command must be recorded as LAN');
+  assert.equal(directNext.outcome,'confirmed');
+  assert.equal(directNext.confirmedBy,'state');
+  assert.ok(directNext.resultMs !== null && directNext.confirmMs !== null &&
+    directNext.confirmMs >= directNext.resultMs,'diag keeps receipt before real-state confirmation');
+  assert.equal(directReport.status.lan.connected,true,
+    'diag status must report direct only for the open channel with fresh pong');
+  assert.equal(directReport.groups.find(g=>g.name==='next' && g.path==='lan')?.count,1);
   console.log('PASS next executed once; receipt and new track returned over LAN in',elapsed,'ms');
   // A slower cloud copy of the same epoch must not roll back the newer direct snapshot.
   send(phone,{type:'state.update',epoch,state:{
@@ -271,6 +285,11 @@ try {
   if (failure) throw failure;
   assert.deepEqual(executed.map(c=>c.name),['next','previous']);
   assert.deepEqual(cloudCommands,['previous']);
+  const fallbackReport = await page.evaluate(()=>window.diag.report(client.diagnosticsStatus()));
+  const fallbackPrev = fallbackReport.traces.find(t=>t.name==='previous');
+  assert.equal(fallbackPrev?.path,'cloud','fallback command must be recorded as cloud');
+  assert.equal(fallbackPrev.outcome,'confirmed');
+  assert.equal(fallbackReport.status.lan.connected,false,'closed channel must not be reported as direct');
   console.log('PASS LAN closed; only the following command fell back through the relay');
 
   fallback=false;
@@ -290,6 +309,10 @@ try {
   assert.equal(await page.evaluate(()=>client.getState().playback.volume),61);
   assert.deepEqual(cloudCommands,['previous']);
   assert.deepEqual(executed.map(c=>c.name),['next','previous','setVolume']);
+  const timedOut = await page.evaluate(()=>window.diag.report(client.diagnosticsStatus())
+    .traces.filter(t=>t.name==='setVolume').at(-1));
+  assert.equal(timedOut?.outcome,'timeout','lost receipt without state change must end as timeout');
+  assert.equal(timedOut.confirmMs,null);
   console.log('PASS losing the receipt and LAN link never replayed or confirmed a pending command');
 
   // Backgrounding closes the direct channel; foregrounding negotiates a fresh one.

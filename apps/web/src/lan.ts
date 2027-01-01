@@ -135,14 +135,22 @@ export class LanLink {
     }
   }
 
+  /**
+   * 发包与排查面板共用的可用性判定：通道已打开、连接完成，且最近的 pong 足够新。
+   * 仅协商成功但没有近期 pong 的通道不算可用，也不会在面板里显示为直连。
+   */
+  health(): { connected: boolean; pongAgeMs: number | null } {
+    const pongAgeMs = this.lastPong ? performance.now() - this.lastPong : null;
+    const connected = !document.hidden && this.channel?.readyState === 'open' &&
+      this.pc?.connectionState === 'connected' && pongAgeMs !== null && pongAgeMs <= PONG_FRESH_MS;
+    return { connected, pongAgeMs };
+  }
+
   // Never replay a command after the data channel accepted it: a dropped
   // confirmation must not turn one tap on Next into two skips.
   tryCommand(command: Command): boolean {
     const channel = this.channel;
-    const pc = this.pc;
-    if (!basic.has(command.name) || !channel || channel.readyState !== 'open' || !pc ||
-        pc.connectionState !== 'connected' || document.hidden || !this.lastPong ||
-        performance.now() - this.lastPong > PONG_FRESH_MS) return false;
+    if (!basic.has(command.name) || !channel || !this.health().connected) return false;
     try {
       channel.send(JSON.stringify({type:'mobile.command',command}));
       return true;

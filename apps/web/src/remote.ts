@@ -25,6 +25,7 @@ import { loadBinding, saveBinding, clearBinding, persistBindingCookie } from './
 import { LanLink } from './lan';
 import { saveTimerMinutes } from './timer-preferences';
 import { cloudRequest, pairCloud, restoreCloudSession } from './cloud-session';
+import type { ClearReason, DiagnosticsStatus, DiagRecorder } from './diag';
 
 // 手机通过局域网 HTTP 打开本地中继时，浏览器可能只提供 getRandomValues。
 // 协议只要求独立的非空指令编号；此处不生成或存储绑定凭证。
@@ -131,6 +132,22 @@ export class RemoteClient {
   private currentDeviceId: string | null = null;
   private lanReady = false;
   private lan?: LanLink;
+  private diag?: DiagRecorder;
+
+  /** 仅用于 ?diag=1 的排查面板；不参与控制、授权或连接判断。 */
+  attachDiagnostics(diag: DiagRecorder | undefined): void {
+    this.diag = diag;
+  }
+
+  /** 排查面板用：当前连接与直连可用性，直连口径与发包判定一致。 */
+  diagnosticsStatus(): DiagnosticsStatus {
+    const health = this.lan?.health();
+    return {
+      link: this.state.link,
+      deviceOnline: this.state.deviceOnline,
+      lan: { connected: health?.connected ?? false, pongAgeMs: health?.pongAgeMs ?? null },
+    };
+  }
 
   private resetLan(clearReady = true): void {
     this.lan?.close();
@@ -286,6 +303,7 @@ export class RemoteClient {
       }
     }
     if (invalidated || (disconnected && (pending?.name === 'seek' || isQueuePlayback(pending?.name)))) {
+      if (pending) this.diag?.cleared(pending.commandId, 'cancelled');
       if (this.pendingTimer !== null) window.clearTimeout(this.pendingTimer);
       this.pendingTimer = null;
       patch.pending = null;
@@ -636,6 +654,7 @@ export class RemoteClient {
 
       case 'command.result': {
         const { result } = msg;
+        this.diag?.result(result.commandId, result.ok);
         const request = this.queueRequest;
         if (request?.commandId === result.commandId) {
           this.clearQueueRequest();
@@ -652,7 +671,7 @@ export class RemoteClient {
         const pending = this.state.pending;
         if (pending?.commandId !== result.commandId) return;
         if (!result.ok || result.queue) {
-          this.clearPending();
+          this.clearPending('failed');
           this.setError(result.error ?? '操作失败');
           return;
         }
@@ -662,7 +681,7 @@ export class RemoteClient {
           this.clearPendingIfConfirmed();
         }
         if (pending.name === 'setSleepTimer' && pending.minutes !== undefined) saveTimerMinutes(pending.minutes);
-        if (['setSleepTimer', 'extendSleepTimer', 'cancelSleepTimer'].includes(pending.name)) this.clearPending();
+        if (['setSleepTimer', 'extendSleepTimer', 'cancelSleepTimer'].includes(pending.name)) this.clearPending('confirmed-result');
         return;
       }
 
@@ -686,7 +705,7 @@ export class RemoteClient {
           this.update({ queueLoading: false, queueError: msg.message });
           return;
         }
-        if (!this.queueRequest && isQueuePlayback(this.state.pending?.name)) this.clearPending();
+        if (!this.queueRequest && isQueuePlayback(this.state.pending?.name)) this.clearPending('failed');
         this.setError(msg.message);
         return;
     }
@@ -796,7 +815,7 @@ export class RemoteClient {
 
     // 允许连续操作：新指令覆盖上一个等待态。
     // 旧实现直接 return，快速连点会表现为“按钮失灵”。
-    if (this.state.pending) this.clearPending();
+    if (this.state.pending) this.clearPending('superseded');
 
     const volume = params?.volume;
     const minutes = params?.minutes;
@@ -827,6 +846,7 @@ export class RemoteClient {
       this.reconnectNow();
       return;
     }
+    this.diag?.sent(command.commandId, name, direct ? 'lan' : 'cloud');
 
     this.setError(null);
     this.update({
@@ -857,7 +877,7 @@ export class RemoteClient {
       this.cloud || name === 'seek' || name === 'setRepeatMode' || name === 'setShuffle' ? 5000 : COMMAND_CONFIRM_TIMEOUT_MS;
     this.pendingTimer = window.setTimeout(() => {
       if (this.state.pending?.commandId === command.commandId) {
-        this.clearPending();
+        this.clearPending('timeout');
         this.setError(isQueuePlayback(name) ? '电脑尚未确认点歌，请查看当前播放状态' :
           this.cloud ? '执行结果尚未确认，请查看当前状态' : '操作未确认，请重试');
       }
@@ -902,15 +922,18 @@ export class RemoteClient {
     if (pending.name === 'setRepeatMode' && (playback?.repeatMode !== pending.repeatMode ||
         (playback?.capabilities.exclusivePlayMode && playback.shuffleEnabled))) return;
     if (pending.name === 'setShuffle' && playback?.shuffleEnabled !== pending.shuffleEnabled) return;
-    this.clearPending();
+    this.clearPending('confirmed-state');
   }
 
-  private clearPending(): void {
+  private clearPending(reason: ClearReason = 'cancelled'): void {
     if (this.pendingTimer !== null) {
       window.clearTimeout(this.pendingTimer);
       this.pendingTimer = null;
     }
-    if (this.state.pending) this.update({ pending: null });
+    if (this.state.pending) {
+      this.diag?.cleared(this.state.pending.commandId, reason);
+      this.update({ pending: null });
+    }
   }
 
   /** 主动解绑。区别于被电脑端撤销：这里应回到首次引导，而不是「授权已失效」。 */
