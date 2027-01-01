@@ -18,27 +18,48 @@ function localOffer(sdp: string): boolean {
 }
 
 const basic = new Set(['play','pause','playPause','next','previous','toggleMute','setVolume']);
+const OPEN_TIMEOUT_MS = 6_000;
+const PING_INTERVAL_MS = 2_000;
+const PONG_FRESH_MS = 4_000;
+const PONG_STALE_MS = 4_500;
+const RETRY_BASE_MS = 1_500;
+const RETRY_MAX_MS = 30_000;
 
 export class LanLink {
   private pc?: RTCPeerConnection;
   private channel?: RTCDataChannel;
   private id?: string;
-  private timer?: number;
+  private openTimer?: number;
+  private pingTimer?: number;
+  private retryTimer?: number;
   private requested = false;
   private lastPong = 0;
+  private retryAttempt = 0;
 
   constructor(private signal: (message: unknown) => boolean,
               private receive: (data: string) => void) {}
 
   handle(msg: { type: string; peerId?: string; sdp?: string }): void {
     if (msg.type === 'lan.close') {
-      if (!this.id || msg.peerId === this.id) this.close(false);
+      if (!this.id || msg.peerId === this.id) {
+        // The desktop or relay closed this channel. Retry with backoff while cloud stays online.
+        if (this.requested || this.pc || this.channel) this.fail(false);
+        else if (!document.hidden) this.scheduleRetry();
+      }
       return;
     }
     if (document.hidden || typeof RTCPeerConnection === 'undefined') return;
-    if (msg.type === 'lan.available' && !this.requested && !this.pc) {
-      this.requested = this.signal({type:'mobile.lan.open'});
-      if (this.requested) this.timer = window.setTimeout(() => this.close(), 12000);
+    if (msg.type === 'lan.available') {
+      if (this.pc) return;
+      this.cancelRetry();
+      if (this.requested) {
+        // The relay advertises availability only when it has no pending offer for us.
+        window.clearTimeout(this.openTimer);
+        this.openTimer = undefined;
+        this.requested = false;
+      }
+      this.retryAttempt = 0;
+      this.open();
     } else if (msg.type === 'lan.offer' && this.requested && !this.pc &&
                typeof msg.peerId === 'string' && typeof msg.sdp === 'string') {
       this.id = msg.peerId;
@@ -46,74 +67,137 @@ export class LanLink {
     }
   }
 
+  private open(): void {
+    if (document.hidden || typeof RTCPeerConnection === 'undefined' ||
+        this.requested || this.pc || this.channel) return;
+    if (!this.signal({type:'mobile.lan.open'})) return;
+    this.requested = true;
+    this.openTimer = window.setTimeout(() => {
+      this.openTimer = undefined;
+      if (this.requested && !this.pc) this.fail();
+    }, OPEN_TIMEOUT_MS);
+  }
+
   private async answer(sdp: string): Promise<void> {
-    const peerId = this.id;
+    let pc: RTCPeerConnection | undefined;
     try {
-      if (!localOffer(sdp)) return this.close();
-      const pc = this.pc = new RTCPeerConnection({iceServers: []});
-      pc.onconnectionstatechange = () => {
-        if (pc === this.pc && ['failed','disconnected','closed'].includes(pc.connectionState)) this.close();
+      if (!localOffer(sdp)) return this.fail();
+      pc = this.pc = new RTCPeerConnection({iceServers: []});
+      const connection = pc;
+      connection.onconnectionstatechange = () => {
+        if (connection === this.pc && ['failed','disconnected','closed'].includes(connection.connectionState)) this.fail();
       };
-      pc.ondatachannel = ({channel}) => {
-        if (pc !== this.pc || channel.label !== 'orange.lan.v1' || this.channel) {
+      connection.ondatachannel = ({channel}) => {
+        if (connection !== this.pc || channel.label !== 'orange.lan.v1' || this.channel) {
           channel.close();
+          if (connection === this.pc) this.fail(false);
           return;
         }
         this.channel = channel;
-        channel.onerror = channel.onclose = () => { if (pc === this.pc) this.close(); };
+        channel.onerror = channel.onclose = () => { if (connection === this.pc) this.fail(); };
         channel.onmessage = event => {
-          if (pc !== this.pc || document.hidden || typeof event.data !== 'string' || event.data.length > 16384) return;
+          if (connection !== this.pc || document.hidden || typeof event.data !== 'string' || event.data.length > 16384) return;
           if (event.data === 'pong') this.lastPong = performance.now();
           else if (this.lastPong) this.receive(event.data);
         };
         channel.onopen = () => {
-          if (pc !== this.pc) return;
-          window.clearTimeout(this.timer);
+          if (connection !== this.pc) return;
+          window.clearTimeout(this.openTimer);
+          this.openTimer = undefined;
           const opened = performance.now();
           const ping = () => {
-            if (pc !== this.pc) return;
-            if (document.hidden || performance.now() - (this.lastPong || opened) > 4500) return this.close();
-            try { channel.send('ping'); } catch { return this.close(); }
-            this.timer = window.setTimeout(ping, 2000);
+            if (connection !== this.pc) return;
+            if (document.hidden || performance.now() - (this.lastPong || opened) > PONG_STALE_MS) return this.fail();
+            if (this.lastPong && performance.now() - opened > 8_000) this.retryAttempt = 0;
+            try { channel.send('ping'); } catch { return this.fail(); }
+            this.pingTimer = window.setTimeout(ping, PING_INTERVAL_MS);
           };
           ping();
         };
       };
-      await pc.setRemoteDescription({type:'offer',sdp});
-      const answer = await pc.createAnswer();
-      if (this.pc !== pc) return;
-      await pc.setLocalDescription(answer);
-      if (this.pc !== pc) return;
+      await connection.setRemoteDescription({type:'offer',sdp});
+      if (this.pc !== connection) return;
+      const answer = await connection.createAnswer();
+      if (this.pc !== connection) return;
+      await connection.setLocalDescription(answer);
+      if (this.pc !== connection) return;
       // The browser initiates connectivity checks. Do not copy any phone addresses to signaling.
       const safe = answer.sdp?.split(/\r?\n/).filter(l => !l.startsWith('a=candidate:'))
         .map(l => l.startsWith('c=') ? 'c=IN IP4 0.0.0.0' : l).join('\r\n');
-      if (!safe || !this.signal({type:'mobile.lan.answer',peerId,sdp:safe})) this.close();
-    } catch { if (peerId === this.id) this.close(); }
+      if (!safe || !this.signal({type:'mobile.lan.answer',peerId:this.id,sdp:safe})) this.fail();
+    } catch (error) {
+      if (!this.pc || this.pc === pc) {
+        const denied = (error instanceof DOMException &&
+          ['NotAllowedError', 'SecurityError'].includes(error.name)) ||
+          (error instanceof Error && /permission|not allowed/i.test(error.message));
+        this.fail(true, !denied);
+      }
+    }
   }
 
   // Never replay a command after the data channel accepted it: a dropped
   // confirmation must not turn one tap on Next into two skips.
   tryCommand(command: Command): boolean {
     const channel = this.channel;
-    if (!basic.has(command.name) || !channel || channel.readyState !== 'open' ||
-        document.hidden || !this.lastPong || performance.now() - this.lastPong > 4000) return false;
+    const pc = this.pc;
+    if (!basic.has(command.name) || !channel || channel.readyState !== 'open' || !pc ||
+        pc.connectionState !== 'connected' || document.hidden || !this.lastPong ||
+        performance.now() - this.lastPong > PONG_FRESH_MS) return false;
     try {
       channel.send(JSON.stringify({type:'mobile.command',command}));
       return true;
     } catch {
-      this.close();
+      this.fail();
       return false;
     }
   }
 
-  close(notify = true): void {
-    window.clearTimeout(this.timer);
-    const {pc, channel, id} = this;
+  private reset(): void {
+    window.clearTimeout(this.openTimer);
+    window.clearTimeout(this.pingTimer);
+    this.openTimer = undefined;
+    this.pingTimer = undefined;
+    const {pc, channel} = this;
     this.pc = this.channel = this.id = undefined;
     this.requested = false;
     this.lastPong = 0;
     channel?.close();
-    pc?.close();
-    if (notify && id) this.signal({type:'mobile.lan.close',peerId:id});
+    try { pc?.close(); } catch {}
+  }
+
+  private cancelRetry(): void {
+    if (this.retryTimer === undefined) return;
+    window.clearTimeout(this.retryTimer);
+    this.retryTimer = undefined;
+  }
+
+  private scheduleRetry(): void {
+    if (document.hidden || this.retryTimer !== undefined || this.retryAttempt >= 5) return;
+    const delay = Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** Math.min(this.retryAttempt, 5));
+    this.retryAttempt++;
+    this.retryTimer = window.setTimeout(() => {
+      this.retryTimer = undefined;
+      if (!document.hidden && !this.requested && !this.pc && !this.channel) this.open();
+    }, delay);
+  }
+
+  // Internal failure: release any relay-side reservation, then retry with backoff.
+  private fail(notify = true, retry = true): void {
+    if (!this.requested && !this.pc && !this.channel) return;
+    const id = this.id;
+    this.reset();
+    if (notify) this.signal({type:'mobile.lan.close', ...(id ? {peerId:id} : {})});
+    if (retry) this.scheduleRetry();
+    else this.cancelRetry();
+  }
+
+  // External close (hidden, revoked, offline, unbind): stop retrying until a fresh offer arrives.
+  close(notify = true): void {
+    this.cancelRetry();
+    this.retryAttempt = 0;
+    const active = this.requested || !!this.pc || !!this.channel;
+    const id = this.id;
+    this.reset();
+    if (notify && active) this.signal({type:'mobile.lan.close', ...(id ? {peerId:id} : {})});
   }
 }

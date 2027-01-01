@@ -1142,6 +1142,21 @@ test('LAN signals are ordered, scoped to one socket, and cannot be replayed by a
   assert.ok(!one.messages.some((m) => m.type === 'lan.offer'));
 });
 
+test('LAN pending open can be cancelled before the offer arrives', async (t) => {
+  const h = await harness(t),
+    pc = await h.socket(true),
+    phone = await h.socket();
+  pc.send({ type: 'desktop.lan.ready' });
+  await phone.take('lan.available');
+  const pending = await openLan(pc, phone);
+  phone.send({ type: 'mobile.lan.close', peerId: 'peer_not_the_pending_one' });
+  phone.send({ type: 'mobile.lan.open' });
+  phone.send({ type: 'mobile.lan.close' });
+  assert.equal((await pc.take('lan.close')).peerId, pending);
+  const next = await openLan(pc, phone);
+  assert.notEqual(next, pending);
+});
+
 test('LAN negotiation closes on unsafe SDP and cloud commands remain usable', async (t) => {
   const h = await harness(t),
     pc = await h.socket(true),

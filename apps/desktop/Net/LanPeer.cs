@@ -17,6 +17,23 @@ internal sealed class LanPeer : IDisposable
     private readonly byte[] _input = new byte[16384];
     private bool _disposed;
 
+    // Probe once before advertising LAN support so a missing native library never
+    // invites repeated failed negotiations on the phone.
+    internal static bool Available { get; } = Probe();
+
+    private static bool Probe()
+    {
+        try
+        {
+            using var peer = new LanPeer();
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
     public LanPeer()
     {
         rtcInitLogger(0, IntPtr.Zero);

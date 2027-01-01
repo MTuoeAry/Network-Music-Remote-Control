@@ -72,6 +72,7 @@ public sealed partial class RelayClient : IAsyncDisposable
     private readonly object _cloudWorkerGate = new();
     private Task? _cloudWorkerTask;
     private readonly Dictionary<string, (bool Ok, string? Error, long At)> _cloudResults = new();
+    private readonly Dictionary<string, TaskCompletionSource<(bool Ok, string? Error, long At)>> _cloudPending = new();
     private Task? _playQueueTask;
     internal CancellationToken ConnectionToken => _cts?.Token ?? new CancellationToken(true);
     private readonly HashSet<string> _cloudReceived = new();
@@ -93,6 +94,7 @@ public sealed partial class RelayClient : IAsyncDisposable
         internal required long Epoch { get; init; }
         internal object? Peer { get; init; }
         internal ClientWebSocket? Socket { get; init; }
+        internal string? BindingId { get; init; }
     }
 
     private sealed record CloudCommand(string Json, long Deadline, CommandOrigin Origin);
@@ -332,7 +334,10 @@ public sealed partial class RelayClient : IAsyncDisposable
             var commandElement = r.GetProperty("command");
             string id = commandElement.GetProperty("commandId").GetString()!;
             string? commandName = commandElement.TryGetProperty("name", out var nameElement) ? nameElement.GetString() : null;
-            var origin = new CommandOrigin { IsLan = false, CommandId = id, Epoch = _cloudEpoch, Socket = _socket };
+            string? bindingId = r.TryGetProperty("bindingId", out var bindingElement) &&
+                bindingElement.ValueKind == JsonValueKind.String && bindingElement.GetString() is { Length: > 0 and <= 64 } bound
+                ? bound : null;
+            var origin = new CommandOrigin { IsLan = false, CommandId = id, Epoch = _cloudEpoch, Socket = _socket, BindingId = bindingId };
             long now = CloudNow();
             if (!r.TryGetProperty("epoch", out var epoch) || epoch.ValueKind != JsonValueKind.Number ||
                 !epoch.TryGetInt64(out var epochValue) || epochValue != _cloudEpoch ||
@@ -343,17 +348,27 @@ public sealed partial class RelayClient : IAsyncDisposable
                 return;
             }
             (bool Ok, string? Error, long At) completed = default;
-            bool duplicate;
+            bool duplicate, hasResult = false;
+            TaskCompletionSource<(bool Ok, string? Error, long At)>? pending = null;
             lock (_cloudResults)
             {
                 duplicate = !_cloudReceived.Add(id);
-                if (duplicate && !_cloudResults.TryGetValue(id, out completed)) return;
+                if (duplicate)
+                {
+                    hasResult = _cloudResults.TryGetValue(id, out completed);
+                    if (!hasResult) _cloudPending.TryGetValue(id, out pending);
+                }
             }
             if (duplicate)
             {
-                await ReportBoundResultAsync(origin, id, completed.Ok, completed.Error, completed.At);
+                if (pending is not null) ReportDuplicateWhenReady(origin, id, pending);
+                else if (hasResult)
+                    await ReportBoundResultAsync(origin, id, completed.Ok, completed.Error, completed.At);
                 return;
             }
+            lock (_cloudResults)
+                _cloudPending[id] = new TaskCompletionSource<(bool Ok, string? Error, long At)>(
+                    TaskCreationOptions.RunContinuationsAsynchronously);
             if (commandName is "playQueueItem" or "insertQueueItem")
             {
                 if (_playQueueTask is { IsCompleted: false })
@@ -384,9 +399,17 @@ public sealed partial class RelayClient : IAsyncDisposable
                         // Use a conservative RTT bound, not an untrusted local UTC clock.
                         _cloudServerTime = hello.RootElement.GetProperty("serverTime").GetInt64() + _helloClock.ElapsedMilliseconds;
                         _cloudClock.Restart();
-                        lock (_cloudResults) { _cloudReceived.Clear(); _cloudResults.Clear(); }
+                        lock (_cloudResults)
+                        {
+                            _cloudReceived.Clear();
+                            _cloudResults.Clear();
+                            foreach (var waiting in _cloudPending.Values)
+                                waiting.TrySetCanceled();
+                            _cloudPending.Clear();
+                        }
 #if LAN_DIRECT
-                        _lanEnabled = hello.RootElement.TryGetProperty("lanVersion", out var lan) && lan.GetInt32() == 1;
+                        _lanEnabled = hello.RootElement.TryGetProperty("lanVersion", out var lan) && lan.GetInt32() == 1 &&
+                            LanPeer.Available;
 #endif
                     }
                 }
@@ -478,6 +501,22 @@ public sealed partial class RelayClient : IAsyncDisposable
         catch (OperationCanceledException) { }
     }
 
+    private void ReportDuplicateWhenReady(CommandOrigin origin, string commandId,
+        TaskCompletionSource<(bool Ok, string? Error, long At)> pending)
+    {
+        // Never block the receive loop on a slow command; the duplicate answers once its result exists.
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                var completed = await pending.Task.WaitAsync(_workerCts.Token);
+                await ReportBoundResultAsync(origin, commandId, completed.Ok, completed.Error, completed.At);
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) { Debug.WriteLine("Duplicate receipt failed: " + ex.GetType().Name); }
+        });
+    }
+
     private async Task ExecuteCloudCommandAsync(CloudCommand work, CancellationToken token)
     {
         await _commandGate.WaitAsync(token);
@@ -487,6 +526,19 @@ public sealed partial class RelayClient : IAsyncDisposable
             bool sameConnection = IsCloud && State == ConnectionState.Connected && _cloudEpoch == origin.Epoch &&
                 ReferenceEquals(_socket, origin.Socket);
             if (!sameConnection) return;
+#if LAN_DIRECT
+            if (origin.BindingId is { Length: > 0 } revokedBinding &&
+                _revokedBindings.ContainsKey(revokedBinding))
+            {
+                lock (_cloudResults)
+                {
+                    var skipped = (false, (string?)"授权已撤销", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                    _cloudResults[origin.CommandId] = skipped;
+                    if (_cloudPending.Remove(origin.CommandId, out var waiting)) waiting.TrySetResult(skipped);
+                }
+                return;
+            }
+#endif
             if (work.Deadline < CloudNow())
             {
                 await ReportBoundResultAsync(origin, origin.CommandId, false, "指令已过期或连接已变更", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
@@ -563,6 +615,10 @@ public sealed partial class RelayClient : IAsyncDisposable
         // a hibernating object, so clients initiate their application heartbeat.
         await Task.Delay(TimeSpan.FromSeconds(10), token);
         if (State != ConnectionState.Connected) throw new InvalidOperationException("中转授权握手超时");
+        // Confirm the cloud session early so the 35s LAN freshness gate is never
+        // crossed while waiting for the first periodic heartbeat.
+        if (IsCloud && !await TrySendAsync(new { type = "cloud.ping" }))
+            throw new InvalidOperationException("云端心跳发送失败");
         while (!token.IsCancellationRequested)
         {
             await Task.Delay(TimeSpan.FromSeconds(25), token);
@@ -634,7 +690,9 @@ public sealed partial class RelayClient : IAsyncDisposable
             {
                 if (_cloudResults.Count > 4096) { _cloudResults.Clear(); _cloudReceived.Clear(); }
                 // 去重表只保存指令结果，不保留用户的歌单。
-                _cloudResults[commandId] = queue is null ? (ok, error, executedAt) : (false, "请重新读取队列", executedAt);
+                var stored = queue is null ? (ok, error, executedAt) : (false, "请重新读取队列", executedAt);
+                _cloudResults[commandId] = stored;
+                if (_cloudPending.Remove(commandId, out var waiting)) waiting.TrySetResult(stored);
             }
         }
         object result = queue is null ? new { commandId, ok, error, executedAt }
@@ -699,6 +757,8 @@ public sealed partial class RelayClient : IAsyncDisposable
     public Task<bool> RevokeBindingAsync(string bindingId)
     {
 #if LAN_DIRECT
+        // Reject renegotiation for a revoked binding even before the phone learns about revocation.
+        _revokedBindings[bindingId] = 0;
         CloseLan(bindingId);
 #endif
         return TrySendAsync(new { type = "desktop.revoke", bindingId });

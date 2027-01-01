@@ -4,7 +4,7 @@ using Nmrc.Desktop.Net;
 
 if (args.Length != 1 || !ushort.TryParse(args[0], out ushort port) || port == 0) return 2;
 
-using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(55));
+using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(90));
 await using var client = new RelayClient(new Uri($"ws://127.0.0.1:{port}/ws"), "test_desktop",
     "lan-test-fixture-no-real-token", "Test desktop", "0.0.0");
 var releaseCommand = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

@@ -554,8 +554,13 @@ export class RelayHub extends DurableObject<Env> {
       return;
     }
     const peer = a.lan;
+    if (msg.type === 'mobile.lan.close') {
+      // Allow cancelling a pending open before the phone learned its peerId.
+      if (!peer || msg.peerId === undefined || msg.peerId === peer.peerId)
+        return this.releaseLan(ws, a, desktop, 'mobile');
+      return;
+    }
     if (!peer || peer.peerId !== msg.peerId) return;
-    if (msg.type === 'mobile.lan.close') return this.releaseLan(ws, a, desktop, 'mobile');
     if (msg.type !== 'mobile.lan.answer' || peer.phase !== 'offered') return;
     if (!isLanSdp(msg.sdp, 'answer')) return this.releaseLan(ws, a, desktop);
     peer.phase = 'answered';
@@ -643,7 +648,7 @@ export class RelayHub extends DurableObject<Env> {
       now,
     );
     if (
-      !this.send(desktop, { type: 'command.relay', command: c, epoch, deadline, serverTime: now })
+      !this.send(desktop, { type: 'command.relay', command: c, epoch, deadline, serverTime: now, bindingId: a.bindingId })
     ) {
       this.error(ws, 'DEVICE_OFFLINE', '电脑连接已断开，执行结果未确认');
       return;

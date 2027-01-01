@@ -125,18 +125,64 @@ export class RemoteClient {
   private destroyed = false;
   private cloudHeartbeat: number | null = null;
   private cloudEpoch: number | null = null;
+  /** Epoch/device that produced the current playback snapshot, for seq comparisons. */
+  private playbackEpoch: number | null = null;
+  private playbackDeviceId: string | null = null;
+  private currentDeviceId: string | null = null;
   private lan?: LanLink;
 
-  private receiveLan(data: string): void {
+  private resetLan(): void {
+    this.lan?.close();
+    this.lan = undefined;
+  }
+
+  private receiveLan(link: LanLink, data: string): void {
     if (this.destroyed || this.state.revoked || !this.state.deviceOnline ||
-        this.state.link !== 'online' || this.socket?.readyState !== WebSocket.OPEN) return;
+        this.state.link !== 'online' || this.lan !== link ||
+        this.socket?.readyState !== WebSocket.OPEN) return;
     try {
       const frame = JSON.parse(data);
       if (this.cloudEpoch === null || frame.epoch !== this.cloudEpoch ||
           (frame.type !== 'command.result' && frame.type !== 'state.update')) return;
       const message = this.parse(data);
-      if (message) this.handleMessage(message);
+      if (message) this.handleMessage(message, this.cloudEpoch);
     } catch { /* A malformed data channel message cannot affect the relay. */ }
+  }
+
+  private applyConnectionEpoch(epoch: number): void {
+    if (this.cloudEpoch === epoch) return;
+    // A freshly authenticated connection may belong to another computer with a lower epoch.
+    this.resetLan();
+    this.clearPending();
+    this.playbackEpoch = null;
+    this.playbackDeviceId = null;
+    this.cloudEpoch = epoch;
+    this.update({ playback: null });
+  }
+
+  private acceptCloudStateEpoch(raw: { epoch?: unknown }): boolean {
+    if (raw.epoch === undefined) return true;
+    if (typeof raw.epoch !== 'number' || !Number.isSafeInteger(raw.epoch) || raw.epoch < 1) return false;
+    if (this.cloudEpoch === null || raw.epoch > this.cloudEpoch) {
+      // Legacy relays may announce the epoch with the first state; a desktop reconnect
+      // increments the epoch on the same phone socket and resets the previous snapshot.
+      this.applyConnectionEpoch(raw.epoch);
+      return true;
+    }
+    return this.cloudEpoch === raw.epoch;
+  }
+
+  private applyDevice(deviceId: string): void {
+    if (this.currentDeviceId === deviceId) return;
+    if (this.currentDeviceId !== null) {
+      // Another computer: never compare its snapshots, queue or pending command with the old one.
+      this.resetLan();
+      this.clearPending();
+      this.playbackEpoch = null;
+      this.playbackDeviceId = null;
+      this.update({ playback: null });
+    }
+    this.currentDeviceId = deviceId;
   }
 
   private cloudClockOffset = 0;
@@ -171,7 +217,7 @@ export class RemoteClient {
 
   private update(patch: Partial<RemoteState>): void {
     if ((patch.link && patch.link !== 'online') || patch.deviceOnline === false || patch.revoked)
-      this.lan?.close();
+      this.resetLan();
     const disconnected = (patch.link !== undefined && patch.link !== 'online') ||
       patch.deviceOnline === false || patch.revoked || patch.playback === null;
     const queue = this.state.playback?.queue;
@@ -210,6 +256,10 @@ export class RemoteClient {
       if (this.pendingTimer !== null) window.clearTimeout(this.pendingTimer);
       this.pendingTimer = null;
       patch.pending = null;
+    }
+    if (patch.playback === null) {
+      this.playbackEpoch = null;
+      this.playbackDeviceId = null;
     }
     this.state = { ...this.state, ...patch };
     for (const listener of this.listeners) listener(this.state);
@@ -359,7 +409,7 @@ export class RemoteClient {
 
   /** 丢弃当前连接（不触发 onclose 的重连调度，由调用方决定下一步）。 */
   private discardSocket(): void {
-    this.lan?.close();
+    this.resetLan();
     const socket = this.socket;
     this.socket = null;
     this.socketCreatedAt = 0;
@@ -376,6 +426,11 @@ export class RemoteClient {
     this.socket = ws;
     this.socketCreatedAt = Date.now();
     const generation = ++this.socketGeneration;
+    // Session-scoped identity: a newly authenticated socket declares its own epoch/device.
+    this.cloudEpoch = null;
+    this.playbackEpoch = null;
+    this.playbackDeviceId = null;
+    this.currentDeviceId = null;
     let upgraded = authenticated;
     const bindingToken = token ?? loadBinding()?.token;
 
@@ -404,26 +459,37 @@ export class RemoteClient {
     }
 
     ws.onmessage = (event) => {
-      if (this.destroyed || this.socket !== ws || this.state.revoked) return;
+      if (this.destroyed || this.socket !== ws || this.socketGeneration !== generation ||
+          this.state.revoked) return;
       this.lastMessageAt = Date.now();
+      let epoch: number | null | undefined;
       if (this.cloud && typeof event.data === 'string') {
         try {
           const raw = JSON.parse(event.data);
           if (raw.type === 'cloud.pong') return;
           if (typeof raw.type === 'string' && raw.type.startsWith('lan.')) {
-            this.lan ??= new LanLink(frame => this.send(frame), data => this.receiveLan(data));
+            if (raw.type !== 'lan.available' && !this.lan) return;
+            if (!this.lan) {
+              const link = new LanLink(frame => this.send(frame), data => this.receiveLan(link, data));
+              this.lan = link;
+            }
             this.lan.handle(raw);
             return;
           }
-          if (raw.type === 'state.update' && typeof raw.epoch === 'number') {
-            if (this.cloudEpoch !== null && raw.epoch < this.cloudEpoch) return;
-            if (this.cloudEpoch !== null && this.cloudEpoch !== raw.epoch) this.lan?.close();
-            if (this.cloudEpoch !== raw.epoch) { this.cloudEpoch = raw.epoch; this.clearPending(); this.update({ playback: null }); }
+          if (raw.type === 'hello.ack') {
+            if (typeof raw.epoch === 'number' && Number.isSafeInteger(raw.epoch) && raw.epoch >= 1) {
+              this.applyConnectionEpoch(raw.epoch);
+            }
+          } else if (raw.type === 'presence.update' && typeof raw.deviceId === 'string') {
+            this.applyDevice(raw.deviceId);
+          } else if (raw.type === 'state.update') {
+            if (!this.acceptCloudStateEpoch(raw)) return;
+            epoch = this.cloudEpoch;
           }
         } catch { return; }
       }
       const msg = this.parse(event.data);
-      if (msg) this.handleMessage(msg);
+      if (msg) this.handleMessage(msg, epoch);
     };
 
     ws.onerror = () => {
@@ -471,12 +537,17 @@ export class RemoteClient {
     this.reconnectTimer = null;
     if (this.cloudHeartbeat !== null) window.clearInterval(this.cloudHeartbeat);
     this.cloudHeartbeat = null;
+    this.resetLan();
+    const ws = this.socket;
+    this.socket = null;
+    this.socketCreatedAt = 0;
+    try { ws?.close(); } catch { /* socket already gone */ }
     clearBinding();
     this.clearPending();
     this.update({ revoked: true, link: 'idle', playback: null, deviceOnline: false, error: reason });
   }
 
-  private handleMessage(msg: ServerMessage): void {
+  private handleMessage(msg: ServerMessage, epoch?: number | null): void {
     switch (msg.type) {
       case 'hello.ack':
         this.reconnectAttempt = 0;
@@ -500,8 +571,18 @@ export class RemoteClient {
         return;
 
       case 'state.update': {
-        // 同一桌面会话内，较慢的云端副本不能覆盖刚收到的直连快照。
-        if (this.cloud && this.state.playback && msg.state.seq < this.state.playback.seq) return;
+        if (this.cloud) {
+          const incomingEpoch = epoch ?? this.cloudEpoch;
+          // Compare sequence numbers only within the same connection epoch and device.
+          if (this.state.playback && this.playbackEpoch !== null &&
+              incomingEpoch !== null && incomingEpoch !== this.playbackEpoch) return;
+          if (this.currentDeviceId !== null && this.playbackDeviceId !== null &&
+              this.currentDeviceId !== this.playbackDeviceId) return;
+          // A slower cloud copy must not overwrite a newer LAN or cloud snapshot.
+          if (this.state.playback && msg.state.seq < this.state.playback.seq) return;
+          this.playbackEpoch = incomingEpoch;
+          this.playbackDeviceId = this.currentDeviceId;
+        }
         const pending = this.state.pending;
         this.update({ playback: msg.state, link: 'online' });
         if (isQueuePlayback(pending?.name) && !this.state.pending) {
@@ -809,7 +890,7 @@ export class RemoteClient {
   }
 
   private async unbindCloud(): Promise<void> {
-    this.lan?.close();
+    this.resetLan();
     try {
       await cloudRequest(this.serverBase, '/api/session', { method: 'DELETE' });
       clearBinding(); this.clearPending();
@@ -916,7 +997,7 @@ export class RemoteClient {
     });
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) kick();
-      else this.lan?.close();
+      else this.resetLan();
       if (this.cloud && this.state.link === 'online' && this.socket?.readyState === WebSocket.OPEN) {
         this.send({ type: 'cloud.ping' });
         this.send({ type: 'cloud.presence', visible: !document.hidden });
@@ -957,7 +1038,7 @@ export class RemoteClient {
 
   destroy(): void {
     this.destroyed = true;
-    this.lan?.close();
+    this.resetLan();
     this.clearQueueRequest();
     if (this.errorTimer !== null) window.clearTimeout(this.errorTimer);
     if (this.reconnectTimer !== null) window.clearTimeout(this.reconnectTimer);

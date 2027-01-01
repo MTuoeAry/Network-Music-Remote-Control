@@ -15,6 +15,7 @@ public sealed partial class RelayClient
 {
     // A peer belongs to one authenticated mobile socket, not just to an IP address.
     private readonly ConcurrentDictionary<string, LanSession> _lan = new();
+    private readonly ConcurrentDictionary<string, byte> _revokedBindings = new();
     private bool _lanEnabled;
 
     private sealed class LanSession
@@ -113,10 +114,15 @@ public sealed partial class RelayClient
 
     private sealed record LanCommand(string WireJson, string CommandId, long IssuedAt, CommandOrigin Origin);
 
-    private bool IsCurrent(LanSession peer) =>
+    private bool IsBound(LanSession peer) =>
         !peer.Closed && _lanEnabled && IsCloud && _cloudEpoch == peer.Epoch &&
         _socket?.State == WebSocketState.Open && State == ConnectionState.Connected &&
         _lan.TryGetValue(peer.Id, out var active) && active == peer;
+
+    // Direct control also requires fresh cloud contact: a blocked/revoked cloud session cannot
+    // keep authorizing LAN commands just because the two hosts share a network.
+    private bool IsCurrent(LanSession peer) =>
+        IsBound(peer) && Environment.TickCount64 - Interlocked.Read(ref _lastReceived) <= 35000;
 
     private void CloseLan(string? bindingId = null)
     {
@@ -142,7 +148,7 @@ public sealed partial class RelayClient
         {
             case "lan.open" when _lan.Count < 4:
                 var binding = root.GetProperty("bindingId").GetString();
-                if (string.IsNullOrEmpty(binding)) return;
+                if (string.IsNullOrEmpty(binding) || _revokedBindings.ContainsKey(binding)) return;
                 var peer = new LanSession(id, binding, _cloudEpoch, ConnectionToken);
                 if (_lan.TryAdd(id, peer)) _ = Task.Run(() => RunLanAsync(peer));
                 else peer.Dispose();
@@ -158,6 +164,12 @@ public sealed partial class RelayClient
     }
 
     private async Task RunLanAsync(LanSession session)
+    {
+        try { await RunLanCoreAsync(session); }
+        catch (Exception ex) { Debug.WriteLine("LAN task failed: " + ex.GetType().Name); }
+    }
+
+    private async Task RunLanCoreAsync(LanSession session)
     {
         var token = session.Token;
         LanPeer? peer = null;
@@ -228,11 +240,10 @@ public sealed partial class RelayClient
         }
         finally
         {
-            bool notify = IsCurrent(session);
+            bool notify = IsBound(session);
             if (notify)
             {
                 DropLan(session.Id);
-                await TrySendAsync(new { type = "desktop.lan.close", peerId = session.Id });
             }
             else if (_lan.TryGetValue(session.Id, out var active) && ReferenceEquals(active, session))
             {
@@ -241,7 +252,10 @@ public sealed partial class RelayClient
             session.Cancel();
             // Dispose only on the owning loop, before waiting for an in-flight slow command to finish.
             peer?.Dispose();
+            Task? closeTask = notify
+                ? TrySendAsync(new { type = "desktop.lan.close", peerId = session.Id }) : null;
             if (consumer is not null) await SafeAwait(consumer);
+            if (closeTask is not null) await SafeAwait(closeTask);
             session.Dispose();
         }
     }
@@ -276,16 +290,28 @@ public sealed partial class RelayClient
         }
 
         (bool Ok, string? Error, long At) completed = default;
-        bool duplicate;
+        bool duplicate, hasResult = false;
+        TaskCompletionSource<(bool Ok, string? Error, long At)>? pending = null;
         lock (_cloudResults)
         {
             duplicate = !_cloudReceived.Add(id);
-            if (duplicate && !_cloudResults.TryGetValue(id, out completed)) return true;
+            if (duplicate)
+            {
+                hasResult = _cloudResults.TryGetValue(id, out completed);
+                if (!hasResult) _cloudPending.TryGetValue(id, out pending);
+            }
+            else
+            {
+                _cloudPending[id] = new TaskCompletionSource<(bool Ok, string? Error, long At)>(
+                    TaskCreationOptions.RunContinuationsAsynchronously);
+            }
         }
-        var origin = new CommandOrigin { IsLan = true, Peer = session, Epoch = session.Epoch, CommandId = id };
+        var origin = new CommandOrigin { IsLan = true, Peer = session, Epoch = session.Epoch, CommandId = id, BindingId = session.Binding };
         if (duplicate)
         {
-            await ReportBoundResultAsync(origin, id, completed.Ok, completed.Error, completed.At);
+            if (pending is not null) ReportDuplicateWhenReady(origin, id, pending);
+            else if (hasResult)
+                await ReportBoundResultAsync(origin, id, completed.Ok, completed.Error, completed.At);
             return true;
         }
 

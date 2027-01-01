@@ -59,8 +59,8 @@ const sockets = new WebSocketServer({
 });
 let peerId = 'peer_11111111111111111111111111111111';
 const epoch = 1;
-const events = [], executed = [], cloudCommands = [], cloudReceipts = [];
-let desktop, phone, ready = false, announced = false, fallback = false, failure;
+const events = [], executed = [], cloudCommands = [], cloudReceipts = [], lanOpens = [];
+let desktop, phone, ready = false, announced = false, phoneLanPending = false, fallback = false, failure;
 const send = (ws, data) => ws.send(JSON.stringify(data));
 function announce() {
   if (ready && phone && !announced) {
@@ -123,8 +123,17 @@ function onFrame(ws, msg) {
   }
   if (ws === phone) {
     switch(type) {
+      case 'cloud.presence':
+        if (msg.visible && ready && !phoneLanPending) send(phone,{type:'lan.available'});
+        break;
       case 'mobile.lan.open':
+        phoneLanPending = true;
+        lanOpens.push({at:Date.now()});
         send(desktop,{type:'lan.open',peerId,bindingId:'binding_fixture'});
+        break;
+      case 'mobile.lan.close':
+        phoneLanPending = false;
+        send(desktop,{type:'lan.close',peerId:msg.peerId ?? peerId});
         break;
       case 'mobile.lan.answer':
         assert.equal(msg.peerId,peerId);
@@ -178,6 +187,16 @@ try {
   await wait(()=>window.client?.getState().playback?.track?.title==='Fixture 0','initial state');
   await wait(()=>Boolean(client.lan?.lastPong),'WebRTC pong',16000);
   console.log('PASS loopback signaling and private WebRTC ping/pong');
+  const holdMs = Number(process.env.NMRC_LAN_TEST_HOLD_MS) || 0;
+  if (holdMs > 0) {
+    // Long enough to cross the 35s cloud-freshness gate and the first desktop heartbeat.
+    await page.evaluate(()=>{ window.__holdPong = client.lan.lastPong; });
+    await sleep(holdMs);
+    await wait(()=>Boolean(client.lan?.channel) && Boolean(client.lan?.lastPong) &&
+      client.lan.lastPong > window.__holdPong &&
+      performance.now() - client.lan.lastPong < 2500,'LAN stayed fresh across heartbeat boundary',5000);
+    console.log('PASS LAN stayed connected for %d ms across the cloud freshness boundary', holdMs);
+  }
   const start = performance.now();
   const readbackMs = Number(process.env.NMRC_LAN_TEST_READBACK_MS) || 0;
   await page.evaluate(()=>{
@@ -225,6 +244,15 @@ try {
   assert.ok(frames.some(f=>f.type==='command.result' && f.id===executed[0].commandId));
   assert.deepEqual(cloudCommands,[]);
   console.log('PASS next executed once; receipt and new track returned over LAN in',elapsed,'ms');
+  // A slower cloud copy of the same epoch must not roll back the newer direct snapshot.
+  send(phone,{type:'state.update',epoch,state:{
+    seq:1,status:'playing',updatedAt:Date.now(),volume:61,muted:false,position:1,duration:180,
+    player:{id:'fixture',name:'Fixture'},track:{id:'stale',title:'Stale Cloud',artist:'Test',album:'Example',coverId:null,duration:180},
+    capabilities:{...NO_CAPABILITIES,playPause:true,next:true,previous:true,metadata:true,album:true},
+  }});
+  await sleep(150);
+  assert.equal(await page.evaluate(()=>client.getState().playback?.track?.title),'Fixture 1');
+  console.log('PASS same-epoch lower-seq cloud copy does not overwrite the newer LAN state');
   // A delayed relay copy of the same command should return the original result.
   const {command, executedAt} = executed[0];
   assert.deepEqual(cloudReceipts,[]);
@@ -257,15 +285,77 @@ try {
   assert.equal(executed[2]?.command.volume,42);
   send(desktop,{type:'lan.close',peerId});
   send(phone,{type:'lan.close',peerId});
-  await wait(()=>!client.lan?.channel && !client.getState().pending &&
+  await wait(()=>!client.getState().pending &&
     client.getState().error?.includes('未确认'),'unconfirmed timeout after LAN loss',7500);
   assert.equal(await page.evaluate(()=>client.getState().playback.volume),61);
   assert.deepEqual(cloudCommands,['previous']);
   assert.deepEqual(executed.map(c=>c.name),['next','previous','setVolume']);
   console.log('PASS losing the receipt and LAN link never replayed or confirmed a pending command');
 
-  await reopen('3');
-  await page.evaluate(()=>client.sendCommand('pause'));
+  // Backgrounding closes the direct channel; foregrounding negotiates a fresh one.
+  await wait(()=>Boolean(client.lan?.channel) && Boolean(client.lan?.lastPong),'LAN automatic recovery',8000);
+  await page.evaluate(()=>{ window.__pongBeforeHide = client.lan.lastPong; });
+  await page.evaluate(()=>{
+    Object.defineProperty(document,'hidden',{configurable:true,get:()=>true});
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await wait(()=>!client.lan,'LAN closed while hidden');
+  await page.evaluate(()=>{
+    Object.defineProperty(document,'hidden',{configurable:true,get:()=>false});
+    document.dispatchEvent(new Event('visibilitychange'));
+  });
+  await wait(()=>Boolean(client.lan?.lastPong) && client.lan.lastPong > window.__pongBeforeHide,
+    'WebRTC renegotiation after returning to foreground',16000);
+  await page.evaluate(()=>client.sendCommand('next'));
+  await wait(()=>client.getState().playback?.track?.title==='Fixture 4' && !client.getState().pending,
+    'direct command after foreground recovery');
+  assert.deepEqual(cloudCommands,['previous']);
+  assert.deepEqual(executed.map(c=>c.name),['next','previous','setVolume','next']);
+  console.log('PASS hidden closes LAN; foreground renegotiates and keeps commands off the relay');
+
+  // A dropped direct link is renegotiated with a delayed retry instead of an immediate storm.
+  await page.evaluate(()=>{ window.__pongBeforeBackoff = client.lan.lastPong; });
+  const opensBeforeBackoff = lanOpens.length;
+  const closeAt = Date.now();
+  send(desktop,{type:'lan.close',peerId});
+  send(phone,{type:'lan.close',peerId});
+  await wait(()=>!client.lan?.channel,'LAN dropped for backoff');
+  const backoffUntil = Date.now() + 8000;
+  while (Date.now() < backoffUntil && lanOpens.length === opensBeforeBackoff) await sleep(25);
+  assert.ok(lanOpens.length > opensBeforeBackoff, 'phone must retry direct negotiation after a failure');
+  const retryDelay = lanOpens[opensBeforeBackoff].at - closeAt;
+  assert.ok(retryDelay >= 1000 && retryDelay <= 6000, 'direct retry must be delayed with backoff: ' + retryDelay + 'ms');
+  await wait(()=>Boolean(client.lan?.lastPong) && client.lan.lastPong > window.__pongBeforeBackoff,
+    'WebRTC reconnect after backoff',16000);
+  assert.equal(lanOpens.length - opensBeforeBackoff, 1, 'a single delayed retry reconnects without duplicates');
+  console.log('PASS dropped LAN retries after %dms backoff and reconnects once', retryDelay);
+
+  // A stale direct path (no recent pong) sends the next command over the still-open cloud link.
+  const nextBeforeFallback = executed.filter(c=>c.name==='next').length;
+  const cloudBeforeFallback = cloudCommands.length;
+  fallback = true;
+  await page.evaluate(()=>{
+    client.lan.lastPong = performance.now() - 4100;
+    client.sendCommand('next');
+  });
+  const fallbackUntil = Date.now() + 4000;
+  while (Date.now() < fallbackUntil && cloudCommands.length === cloudBeforeFallback) await sleep(25);
+  assert.equal(cloudCommands.length, cloudBeforeFallback + 1);
+  assert.equal(cloudCommands.at(-1), 'next');
+  await wait(()=>client.getState().playback?.track?.title==='Fixture 5' && !client.getState().pending,
+    'cloud fallback after broken LAN path');
+  assert.equal(executed.filter(c=>c.name==='next').length, nextBeforeFallback + 1);
+  fallback = false;
+  await page.evaluate(()=>{
+    if (client.lan?.channel?.readyState === 'open') client.lan.channel.send('ping');
+  });
+  await wait(()=>Boolean(client.lan?.lastPong) &&
+    performance.now() - client.lan.lastPong < 2500,'LAN heartbeat after fallback',8000);
+  console.log('PASS stale direct path sends the next command to the cloud without duplication');
+
+  await wait(()=>Boolean(client.lan?.channel) && Boolean(client.lan?.lastPong),'direct channel for revocation',8000);
+  // Queue a second command behind the blocking pause; revocation must cancel it too.
+  await page.evaluate(()=>{ client.sendCommand('pause'); client.sendCommand('next'); });
   for (let i=0;i<80 && !events.includes('desktop.revoke');i++) await sleep(25);
   assert.ok(events.includes('desktop.revoke'));
   // The desktop dropped its binding but the phone has not received any revocation message.
@@ -283,11 +373,11 @@ try {
   await page.evaluate(()=>client.sendCommand('next'));
   await sleep(300);
   if (failure) throw failure;
-  assert.deepEqual(executed.map(c=>c.name),['next','previous','setVolume','pause']);
-  assert.deepEqual(cloudCommands,['previous']);
-  assert.equal(executed.filter(c=>c.name==='next').length,1,
+  assert.deepEqual(executed.map(c=>c.name),['next','previous','setVolume','next','next','pause']);
+  assert.deepEqual(cloudCommands,['previous','next']);
+  assert.equal(executed.filter(c=>c.name==='next').length,3,
     'a revoked old channel must never execute another next');
-  console.log('PASS desktop revocation stopped an old-channel next before the phone received notice (%s)',
+  console.log('PASS desktop revocation cancelled the queued next and old-channel reads before notice (%s)',
     acceptedByChannel ? 'stale send accepted before close' : 'channel already closed');
 } catch (error) {
   console.error('Signaling sequence',events.join(', '));
