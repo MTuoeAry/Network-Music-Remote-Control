@@ -29,6 +29,14 @@ client.MessageReceived += async json =>
         return;
     }
     await client.ReportCommandResultAsync(id, true, null, now);
+    if (name == "next" && Environment.GetEnvironmentVariable("NMRC_REVOCATION_BLOCK_NEXT") == "1")
+    {
+        await release.Task.WaitAsync(stop.Token);
+        return;
+    }
+    if (name == "next" && int.TryParse(Environment.GetEnvironmentVariable("NMRC_LAN_TEST_READBACK_MS"),
+        out int delay) && delay is > 0 and <= 3000)
+        await Task.Delay(delay, stop.Token);
 };
 _ = Task.Run(async () =>
 {
@@ -36,7 +44,8 @@ _ = Task.Run(async () =>
     {
         if (line == "release") release.TrySetResult();
         else if (line.StartsWith("revoke ", StringComparison.Ordinal))
-            await client.RevokeBindingAsync(line["revoke ".Length..].Trim());
+            Console.WriteLine("sent " + await client.RevokeBindingAsync(line["revoke ".Length..].Trim()));
+        else if (line == "inspect") Console.WriteLine("CHECK " + client.ProbeJson());
     }
     stop.Cancel();
 });

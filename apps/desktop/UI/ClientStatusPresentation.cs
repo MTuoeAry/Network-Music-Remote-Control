@@ -76,6 +76,14 @@ public static class ClientStatusPresentation
             : !current ? "上次读取的授权列表为空，等待重新确认。"
             : "暂无手机授权，扫码绑定后会显示在这里。";
 
+    public static string RevocationPendingState => "等待联网后完成撤销";
+
+    public static string RevocationNotice(RevocationOutcome outcome) => outcome == RevocationOutcome.Confirmed
+        ? "服务器已确认撤销授权。"
+        : "已暂停该入口的控制权限，等待联网后完成撤销。";
+
+    public static string RevocationRetryNotice => "撤销尚未完成，稍后会自动重试。";
+
     public static string PairingValidity(long expiresAt, long now)
     {
         if (expiresAt == 0) return "不会自动过期 · 绑定一次或换码后失效";

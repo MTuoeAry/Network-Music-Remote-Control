@@ -23,6 +23,13 @@ public sealed record BoundClient(
     long BoundAt,
     long? LastSeenAt);
 
+/// <summary>撤销操作结果：只有云端确认移除后才算完成。</summary>
+public enum RevocationOutcome
+{
+    Confirmed,
+    Pending,
+}
+
 /// <summary>
 /// 应用核心服务：串联播放器适配器与中转后端。
 /// </summary>
@@ -50,6 +57,14 @@ public sealed class AppService : IAsyncDisposable
     private readonly SemaphoreSlim _bindingsGate = new(1, 1);
     private TaskCompletionSource<IReadOnlyList<BoundClient>>? _bindingsReply;
     private bool _bindingsQueryUncertain;
+    private readonly object _pendingRevocationFileGate = new();
+    internal const string PendingRevocationsFileName = "pending-revocations.json";
+    private string PendingRevocationsPath => Path.Combine(_stateDirectory, PendingRevocationsFileName);
+
+    /// <summary>本机已暂停但尚未得到云端确认的撤销绑定。</summary>
+    public IReadOnlyList<string> PendingRevocations => _relay?.GetPendingRevocations() ?? Array.Empty<string>();
+    public bool IsRevocationPending(string bindingId) => _relay?.IsRevocationPending(bindingId) ?? false;
+    public event EventHandler? RevocationsChanged;
 
     /// <summary>最近一次状态快照，用于界面展示与重连后补发。</summary>
     public PlaybackSnapshot? LatestSnapshot { get; private set; }
@@ -140,6 +155,9 @@ public sealed class AppService : IAsyncDisposable
         _relay.PairOfferReceived += (_, offer) => PairOfferReceived?.Invoke(this, offer);
         _relay.PairConfirmationRequested += (_, request) => PairConfirmationRequested?.Invoke(this, request);
         _relay.FatalError += (_, message) => ErrorOccurred?.Invoke(this, $"连接被拒绝：{message}");
+        _relay.RevocationsChanged += OnRelayRevocationsChanged;
+        var restoredRevocations = LoadPendingRevocations();
+        if (restoredRevocations.Count > 0) _relay.RestorePendingRevocations(restoredRevocations);
 
         _runTask = _relay.RunAsync(token);
 
@@ -882,14 +900,80 @@ public sealed class AppService : IAsyncDisposable
         await GetBindingsAsync();
     }
 
-    /// <summary>撤销某个移动端授权。</summary>
-    public async Task RevokeAsync(string bindingId)
+    /// <summary>
+    /// 撤销某个移动端授权。发送失败或云端尚未确认时保留待确认撤销，并立即停止该设备的控制权限。
+    /// </summary>
+    public async Task<RevocationOutcome> RevokeAsync(string bindingId)
     {
-        if (_relay is null) return;
-        if (!await _relay.RevokeBindingAsync(bindingId)) throw new IOException("撤销请求未发送，请检查客户端连接。");
-        // 撤销后刷新列表以反映最新状态
-        var confirmed = await GetBindingsAsync();
-        if (confirmed.Any(b => b.BindingId == bindingId)) throw new IOException("服务器尚未确认撤销，请刷新授权列表后重试。");
+        if (_relay is null) return RevocationOutcome.Pending;
+        await _relay.RevokeBindingAsync(bindingId);
+        if (_relay.IsRevocationConfirmed(bindingId)) return RevocationOutcome.Confirmed;
+        if (_relay.State != ConnectionState.Connected) return RevocationOutcome.Pending;
+        try
+        {
+            // 云端返回的授权列表是确认依据；超时或断网时继续保留待确认状态，稍后自动补发。
+            var list = await GetBindingsAsync();
+            if (!list.Any(b => b.BindingId == bindingId) || !_relay.IsRevocationPending(bindingId))
+                return RevocationOutcome.Confirmed;
+            return RevocationOutcome.Pending;
+        }
+        catch (Exception ex) when (ex is IOException or TimeoutException)
+        {
+            Log($"Revoke: pending confirmation ({ex.GetType().Name})");
+            return _relay.IsRevocationPending(bindingId) ? RevocationOutcome.Pending : RevocationOutcome.Confirmed;
+        }
+    }
+
+    private void OnRelayRevocationsChanged(object? sender, EventArgs e)
+    {
+        SavePendingRevocations();
+        RevocationsChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private IReadOnlyList<string> LoadPendingRevocations()
+    {
+        try
+        {
+            if (!File.Exists(PendingRevocationsPath)) return Array.Empty<string>();
+            using var doc = JsonDocument.Parse(File.ReadAllText(PendingRevocationsPath));
+            if (!doc.RootElement.TryGetProperty("bindingIds", out var items) || items.ValueKind != JsonValueKind.Array)
+                return Array.Empty<string>();
+            var ids = new List<string>();
+            foreach (var item in items.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.String) continue;
+                string id = item.GetString() ?? "";
+                if (id.Length is > 0 and <= 64 && !ids.Contains(id)) ids.Add(id);
+            }
+            return ids;
+        }
+        catch (Exception ex)
+        {
+            Log($"PendingRevocations load failed: {ex.GetType().Name}");
+            return Array.Empty<string>();
+        }
+    }
+
+    private void SavePendingRevocations()
+    {
+        lock (_pendingRevocationFileGate)
+        {
+            try
+            {
+                Directory.CreateDirectory(_stateDirectory);
+                string temp = PendingRevocationsPath + ".tmp";
+                File.WriteAllText(temp, JsonSerializer.Serialize(new
+                {
+                    format = 1,
+                    bindingIds = _relay?.GetPendingRevocations() ?? Array.Empty<string>(),
+                }));
+                File.Move(temp, PendingRevocationsPath, true);
+            }
+            catch (Exception ex)
+            {
+                Log($"PendingRevocations save failed: {ex.GetType().Name}");
+            }
+        }
     }
 
     /// <summary>刷新已绑定设备列表。</summary>
@@ -985,6 +1069,7 @@ public sealed class AppService : IAsyncDisposable
         if (_relay is not null)
         {
             _relay.MessageReceived -= OnRelayMessageAsync;
+            _relay.RevocationsChanged -= OnRelayRevocationsChanged;
             await _relay.DisposeAsync();
         }
 

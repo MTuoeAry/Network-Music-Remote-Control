@@ -618,6 +618,21 @@ test('revocation disconnects every window and prevents future sessions', async (
     401,
   );
 });
+test('repeated desktop revoke is idempotent and returns the current binding list', async (t) => {
+  const h = await harness(t);
+  const pc = await h.socket(true),
+    one = await h.socket(),
+    two = await h.socket();
+  pc.send({ type: 'desktop.revoke', bindingId: 'phone' });
+  await one.take('revoked');
+  await two.take('revoked');
+  const first = await pc.take('bindings.list');
+  assert.equal(first.bindings.some(b => b.bindingId === 'phone'), false);
+  pc.send({ type: 'desktop.revoke', bindingId: 'phone' });
+  const second = await pc.take('bindings.list');
+  assert.equal(second.bindings.some(b => b.bindingId === 'phone'), false);
+  assert.equal(pc.messages.some(m => m.type === 'error'), false);
+});
 test('mobile unbind and session delete notify the desktop of binding revocation', async (t) => {
   for (const mode of ['unbind', 'delete']) {
     const h = await harness(t);

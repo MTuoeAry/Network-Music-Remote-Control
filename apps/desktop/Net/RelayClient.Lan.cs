@@ -3,6 +3,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Net.WebSockets;
 using System.Text.Json;
 using System.Threading;
@@ -136,6 +137,8 @@ public sealed partial class RelayClient
         peer.Paired = false;
         peer.Answer.TrySetResult(null);
         peer.Cancel();
+        CancelPendingForSession(peer, IsBindingRevoked(peer.Binding) ? "授权已撤销" : "直连已关闭");
+        while (peer.Commands.Reader.TryRead(out _)) { }
     }
 
     private void SignalLan(string json)
@@ -250,6 +253,8 @@ public sealed partial class RelayClient
                 DropLan(session.Id);
             }
             session.Cancel();
+            CancelPendingForSession(session, IsBindingRevoked(session.Binding) ? "授权已撤销" : "直连已关闭");
+            while (session.Commands.Reader.TryRead(out _)) { }
             // Dispose only on the owning loop, before waiting for an in-flight slow command to finish.
             peer?.Dispose();
             Task? closeTask = notify
@@ -292,21 +297,29 @@ public sealed partial class RelayClient
         (bool Ok, string? Error, long At) completed = default;
         bool duplicate, hasResult = false;
         TaskCompletionSource<(bool Ok, string? Error, long At)>? pending = null;
+        var origin = new CommandOrigin { IsLan = true, Peer = session, Epoch = session.Epoch, CommandId = id, BindingId = session.Binding };
         lock (_cloudResults)
         {
             duplicate = !_cloudReceived.Add(id);
             if (duplicate)
             {
                 hasResult = _cloudResults.TryGetValue(id, out completed);
-                if (!hasResult) _cloudPending.TryGetValue(id, out pending);
+                if (!hasResult && _cloudPending.TryGetValue(id, out var pendingEntry))
+                    pending = pendingEntry.Completion;
             }
             else
             {
-                _cloudPending[id] = new TaskCompletionSource<(bool Ok, string? Error, long At)>(
-                    TaskCreationOptions.RunContinuationsAsynchronously);
+                if (_cloudPending.TryGetValue(id, out var stalePending))
+                    FinalizePendingLocked(id, stalePending,
+                        (false, "指令已取消", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+                _cloudPending[id] = new PendingCommand
+                {
+                    CommandId = id, Origin = origin,
+                    DeadlineTick = Environment.TickCount64 + 5000 + PendingCommandGraceMs,
+                };
             }
         }
-        var origin = new CommandOrigin { IsLan = true, Peer = session, Epoch = session.Epoch, CommandId = id, BindingId = session.Binding };
+        if (!duplicate) EnsureMaintenance();
         if (duplicate)
         {
             if (pending is not null) ReportDuplicateWhenReady(origin, id, pending);
@@ -357,8 +370,16 @@ public sealed partial class RelayClient
         await _commandGate.WaitAsync(token);
         try
         {
-            if (!IsCurrent(session) || session.Closed || !session.Paired) return;
-            if (Environment.TickCount64 - Interlocked.Read(ref _lastReceived) > 35000) return;
+            if (!IsCurrent(session) || session.Closed || !session.Paired)
+            {
+                CompletePendingFailure(command.Origin, "授权已失效");
+                return;
+            }
+            if (Environment.TickCount64 - Interlocked.Read(ref _lastReceived) > 35000)
+            {
+                CompletePendingFailure(command.Origin, "云端连接已失效");
+                return;
+            }
             long now = CloudNow();
             if (command.IssuedAt < now - 5000 || command.IssuedAt > now + 5000)
             {
@@ -369,6 +390,21 @@ public sealed partial class RelayClient
             await ExecuteWithOriginAsync(command.Origin, command.WireJson);
         }
         finally { _commandGate.Release(); }
+    }
+
+    private void CancelPendingForSession(LanSession session, string reason)
+    {
+        long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        lock (_cloudResults)
+        {
+            foreach (var pair in _cloudPending.ToArray())
+            {
+                var entry = pair.Value;
+                if (entry.Started || entry.Origin is not { IsLan: true } origin ||
+                    !ReferenceEquals(origin.Peer, session)) continue;
+                FinalizePendingLocked(pair.Key, entry, (false, reason, nowMs));
+            }
+        }
     }
 
     private void PublishLanState(object state)

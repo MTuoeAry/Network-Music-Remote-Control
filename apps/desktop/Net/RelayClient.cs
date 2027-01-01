@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
@@ -75,10 +76,22 @@ public sealed partial class RelayClient : IAsyncDisposable
     private long _connectionSequence;
     private long _liveConnection;
     private readonly Dictionary<string, (bool Ok, string? Error, long At)> _cloudResults = new();
-    private readonly Dictionary<string, TaskCompletionSource<(bool Ok, string? Error, long At)>> _cloudPending = new();
-    // Revoked binding IDs apply to every build, not only the optional LAN build.
-    private readonly ConcurrentDictionary<string, byte> _revokedBindings = new();
+    private readonly Dictionary<string, PendingCommand> _cloudPending = new();
+    // Pending and confirmed revocations apply to every build, not only the optional LAN build.
+    private readonly ConcurrentDictionary<string, RevocationRecord> _revokedBindings = new();
+    private readonly object _revocationGate = new();
+    private readonly object _maintenanceGate = new();
+    private Task? _maintenanceTask;
     private Task? _playQueueTask;
+    private const int RevocationMaxAttemptsPerConnection = 4;
+    private const long RevocationQueryWaitMs = 1500;
+    private const long RevocationConfirmWaitMs = 1200;
+    private const long RevocationResendMinMs = 1000;
+    private const long ConfirmedTombstoneTtlMs = 30_000;
+    private const int MaxConfirmedTombstones = 128;
+    private const long PendingCommandGraceMs = 500;
+    private const long StartedCommandSafetyMs = 10_000;
+    private const long StartedQueueSafetyMs = 30_000;
     internal CancellationToken ConnectionToken => _cts?.Token ?? new CancellationToken(true);
     private readonly HashSet<string> _cloudReceived = new();
     private readonly object _pairGate = new();
@@ -105,7 +118,90 @@ public sealed partial class RelayClient : IAsyncDisposable
 
     private sealed record CloudCommand(string Json, long Deadline, CommandOrigin Origin);
 
+    private sealed class PendingCommand
+    {
+        internal required string CommandId { get; init; }
+        internal CommandOrigin? Origin { get; init; }
+        internal TaskCompletionSource<(bool Ok, string? Error, long At)> Completion { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+        internal long DeadlineTick { get; init; }
+        internal long StartedSafetyMs { get; init; } = StartedCommandSafetyMs;
+        internal long StartedSafetyTick;
+        internal volatile bool Started;
+    }
+
+    private enum RevocationMark { Pending, Confirmed }
+
+    private enum RevocationPhase { NeedQuery, WaitingQuery, WaitingConfirm, Exhausted }
+
+    private sealed class RevocationRecord
+    {
+        internal required string BindingId { get; init; }
+        internal volatile RevocationMark Mark;
+        internal long RequestedAt;
+        internal long UpdatedAt;
+        internal long ConfirmedAt;
+        internal int Attempts;
+        internal RevocationPhase Phase;
+        internal long NextActionTick;
+        internal long LastSendTick;
+    }
+
     private long CloudNow() => _cloudServerTime + _cloudClock.ElapsedMilliseconds;
+
+    private bool CanSendControl() =>
+        State == ConnectionState.Connected && Volatile.Read(ref _liveConnection) != 0 &&
+        _socket?.State == WebSocketState.Open;
+
+    /// <summary>待云端确认的撤销绑定列表（已确认的不再包含）。</summary>
+    public IReadOnlyList<string> GetPendingRevocations()
+    {
+        return _revokedBindings.Values
+            .Where(record => record.Mark == RevocationMark.Pending)
+            .Select(record => record.BindingId)
+            .OrderBy(id => id, StringComparer.Ordinal)
+            .ToArray();
+    }
+
+    public bool IsRevocationPending(string bindingId) =>
+        _revokedBindings.TryGetValue(bindingId, out var record) && record.Mark == RevocationMark.Pending;
+
+    public bool IsRevocationConfirmed(string bindingId) =>
+        _revokedBindings.TryGetValue(bindingId, out var record) && record.Mark == RevocationMark.Confirmed;
+
+    /// <summary>加载上次进程退出前尚未确认的撤销意图。</summary>
+    public void RestorePendingRevocations(IEnumerable<string> bindingIds)
+    {
+        bool changed = false;
+        long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        long nowTick = Environment.TickCount64;
+        lock (_revocationGate)
+        {
+            foreach (string raw in bindingIds)
+            {
+                string id = raw.Trim();
+                if (id.Length is 0 or > 64 || _revokedBindings.ContainsKey(id)) continue;
+                if (_revokedBindings.TryAdd(id, new RevocationRecord
+                {
+                    BindingId = id, Mark = RevocationMark.Pending, RequestedAt = nowMs, UpdatedAt = nowMs,
+                    Phase = RevocationPhase.NeedQuery, NextActionTick = nowTick,
+                })) changed = true;
+            }
+        }
+        if (changed)
+        {
+            EnsureMaintenance();
+            RaiseRevocationsChanged();
+        }
+    }
+
+    private void RaiseRevocationsChanged()
+    {
+        var handler = RevocationsChanged;
+        if (handler is null) return;
+        try { handler(this, EventArgs.Empty); }
+        catch (Exception ex) { Debug.WriteLine("Revocation change observer failed: " + ex.GetType().Name); }
+    }
 
     /// <summary>重连退避上限。</summary>
     private static readonly TimeSpan MaxReconnectDelay = TimeSpan.FromSeconds(30);
@@ -126,6 +222,9 @@ public sealed partial class RelayClient : IAsyncDisposable
 
     /// <summary>发生致命错误（凭证失效等），不应继续重连。</summary>
     public event EventHandler<string>? FatalError;
+
+    /// <summary>待确认撤销集合变化（新增、云端确认或恢复加载）。</summary>
+    public event EventHandler? RevocationsChanged;
 
     public RelayClient(Uri serverUri, string deviceId, string deviceToken, string deviceName, string clientVersion)
     {
@@ -250,6 +349,7 @@ public sealed partial class RelayClient : IAsyncDisposable
             _lanEnabled = false;
             CloseLan();
 #endif
+            CancelPendingForConnection(connectionGeneration, "连接已断开");
             await SafeAwait(_receiveTask);
             await SafeAwait(_playQueueTask);
             _playQueueTask = null;
@@ -319,15 +419,37 @@ public sealed partial class RelayClient : IAsyncDisposable
                 if (revoked.RootElement.TryGetProperty("bindingId", out var bindingElement) &&
                     bindingElement.ValueKind == JsonValueKind.String &&
                     bindingElement.GetString() is { Length: > 0 and <= 64 } bindingId)
-                {
-                    _revokedBindings[bindingId] = 0;
-#if LAN_DIRECT
-                    CloseLan(bindingId);
-#endif
-                }
+                    ConfirmRevocationByServer(bindingId);
             }
             catch (JsonException) { }
             return;
+        }
+        if (type == MessageTypes.BindingsList)
+        {
+            try
+            {
+                using var list = JsonDocument.Parse(json);
+                if (list.RootElement.TryGetProperty("bindings", out var entries) &&
+                    entries.ValueKind == JsonValueKind.Array)
+                {
+                    var ids = new HashSet<string>(StringComparer.Ordinal);
+                    bool valid = true;
+                    foreach (var item in entries.EnumerateArray())
+                    {
+                        if (item.ValueKind != JsonValueKind.Object ||
+                            !item.TryGetProperty("bindingId", out var value) ||
+                            value.ValueKind != JsonValueKind.String ||
+                            value.GetString() is not { Length: > 0 and <= 64 } bindingId)
+                        {
+                            valid = false;
+                            break;
+                        }
+                        ids.Add(bindingId);
+                    }
+                    if (valid) await ApplyBindingsSnapshotAsync(ids);
+                }
+            }
+            catch (JsonException) { }
         }
         if (type == "pair.confirmed")
         {
@@ -387,26 +509,39 @@ public sealed partial class RelayClient : IAsyncDisposable
             }
             (bool Ok, string? Error, long At) completed = default;
             bool duplicate, hasResult = false;
-            TaskCompletionSource<(bool Ok, string? Error, long At)>? pending = null;
+            TaskCompletionSource<(bool Ok, string? Error, long At)>? pendingCompletion = null;
             lock (_cloudResults)
             {
                 duplicate = !_cloudReceived.Add(id);
                 if (duplicate)
                 {
                     hasResult = _cloudResults.TryGetValue(id, out completed);
-                    if (!hasResult) _cloudPending.TryGetValue(id, out pending);
+                    if (!hasResult && _cloudPending.TryGetValue(id, out var pendingEntry))
+                        pendingCompletion = pendingEntry.Completion;
                 }
             }
             if (duplicate)
             {
-                if (pending is not null) ReportDuplicateWhenReady(origin, id, pending);
+                if (pendingCompletion is not null) ReportDuplicateWhenReady(origin, id, pendingCompletion);
                 else if (hasResult)
                     await ReportBoundResultAsync(origin, id, completed.Ok, completed.Error, completed.At);
                 return;
             }
+            long expiryTick = Environment.TickCount64 +
+                Math.Clamp(deadline - now, 0, 5000) + PendingCommandGraceMs;
             lock (_cloudResults)
-                _cloudPending[id] = new TaskCompletionSource<(bool Ok, string? Error, long At)>(
-                    TaskCreationOptions.RunContinuationsAsynchronously);
+            {
+                if (_cloudPending.TryGetValue(id, out var stalePending))
+                    FinalizePendingLocked(id, stalePending,
+                        (false, "指令已取消", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()));
+                _cloudPending[id] = new PendingCommand
+                {
+                    CommandId = id, Origin = origin, DeadlineTick = expiryTick,
+                    StartedSafetyMs = commandName is "playQueueItem" or "insertQueueItem"
+                        ? StartedQueueSafetyMs : StartedCommandSafetyMs,
+                };
+            }
+            EnsureMaintenance();
             if (commandName is "playQueueItem" or "insertQueueItem")
             {
                 if (_playQueueTask is { IsCompleted: false })
@@ -439,11 +574,13 @@ public sealed partial class RelayClient : IAsyncDisposable
                         _cloudClock.Restart();
                         lock (_cloudResults)
                         {
+                            // Not-yet-started commands from the replaced connection end with a terminal state.
+                            long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                            foreach (var pair in _cloudPending.ToArray())
+                                if (!pair.Value.Started)
+                                    FinalizePendingLocked(pair.Key, pair.Value, (false, "连接已变更", nowMs));
                             _cloudReceived.Clear();
                             _cloudResults.Clear();
-                            foreach (var waiting in _cloudPending.Values)
-                                waiting.TrySetCanceled();
-                            _cloudPending.Clear();
                         }
 #if LAN_DIRECT
                         _lanEnabled = hello.RootElement.TryGetProperty("lanVersion", out var lan) && lan.GetInt32() == 1 &&
@@ -457,6 +594,7 @@ public sealed partial class RelayClient : IAsyncDisposable
 #if LAN_DIRECT
                 if (IsCloud && _lanEnabled) await TrySendAsync(new { type = "desktop.lan.ready" });
 #endif
+                await ReconcileRevocationsOnConnectAsync();
                 break;
             case MessageTypes.Ping:
                 await TrySendAsync(new { type = "pong", ts = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
@@ -565,7 +703,11 @@ public sealed partial class RelayClient : IAsyncDisposable
                 origin.ConnectionGeneration != 0 &&
                 origin.ConnectionGeneration == Volatile.Read(ref _liveConnection) &&
                 ReferenceEquals(_socket, origin.Socket);
-            if (!sameConnection) return;
+            if (!sameConnection)
+            {
+                CancelPendingForOrigin(origin, "连接已变更");
+                return;
+            }
             if (IsBindingRevoked(origin.BindingId))
             {
                 CompleteSkippedCommand(origin);
@@ -588,23 +730,104 @@ public sealed partial class RelayClient : IAsyncDisposable
             if (!IsCloud || State != ConnectionState.Connected || _cloudEpoch != origin.Epoch ||
                 origin.ConnectionGeneration == 0 ||
                 origin.ConnectionGeneration != Volatile.Read(ref _liveConnection) ||
-                !ReferenceEquals(_socket, origin.Socket)) return;
+                !ReferenceEquals(_socket, origin.Socket))
+            {
+                CancelPendingForOrigin(origin, "连接已变更");
+                return;
+            }
             await ExecuteWithOriginAsync(origin, json);
         }
-        catch (OperationCanceledException) { }
-        catch (Exception ex) { Debug.WriteLine("Cloud queue play failed: " + ex.GetType().Name); }
+        catch (OperationCanceledException) { CompletePendingFailure(origin, "指令已取消"); }
+        catch (Exception ex)
+        {
+            CompletePendingFailure(origin, "指令执行失败");
+            Debug.WriteLine("Cloud queue play failed: " + ex.GetType().Name);
+        }
     }
 
     private bool IsBindingRevoked(string? bindingId) =>
         bindingId is { Length: > 0 } id && _revokedBindings.ContainsKey(id);
 
-    private void CompleteSkippedCommand(CommandOrigin origin)
+    private bool FinalizePendingLocked(string commandId, PendingCommand entry,
+        (bool Ok, string? Error, long At) stored)
     {
-        var skipped = (false, (string?)"授权已撤销", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        if (!_cloudPending.TryGetValue(commandId, out var current) || !ReferenceEquals(current, entry))
+            return false;
+        _cloudPending.Remove(commandId);
+        if (_cloudResults.Count > 4096) { _cloudResults.Clear(); _cloudReceived.Clear(); }
+        _cloudResults[commandId] = stored;
+        entry.Completion.TrySetResult(stored);
+        return true;
+    }
+
+    private void CompletePendingResult(CommandOrigin? origin, bool ok, string? error, long at)
+    {
+        var stored = (ok, error, at);
         lock (_cloudResults)
         {
-            _cloudResults[origin.CommandId] = skipped;
-            if (_cloudPending.Remove(origin.CommandId, out var waiting)) waiting.TrySetResult(skipped);
+            if (origin is not null && _cloudPending.TryGetValue(origin.CommandId, out var entry))
+            {
+                if (ReferenceEquals(entry.Origin, origin)) FinalizePendingLocked(origin.CommandId, entry, stored);
+            }
+            else if (origin is not null)
+            {
+                if (!_cloudResults.ContainsKey(origin.CommandId)) _cloudResults[origin.CommandId] = stored;
+            }
+        }
+    }
+
+    private void CompletePendingFailure(CommandOrigin origin, string error) =>
+        CompletePendingResult(origin, false, error, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+
+    private void CompleteSkippedCommand(CommandOrigin origin) =>
+        CompletePendingResult(origin, false, "授权已撤销", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+
+    private void CancelPendingForOrigin(CommandOrigin origin, string reason)
+    {
+        var stored = (false, (string?)reason, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        lock (_cloudResults)
+        {
+            if (_cloudPending.TryGetValue(origin.CommandId, out var entry) &&
+                ReferenceEquals(entry.Origin, origin) && !entry.Started)
+                FinalizePendingLocked(origin.CommandId, entry, stored);
+        }
+    }
+
+    private void CancelPendingForConnection(long connectionGeneration, string reason)
+    {
+        long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        lock (_cloudResults)
+        {
+            foreach (var pair in _cloudPending.ToArray())
+            {
+                var entry = pair.Value;
+                var origin = entry.Origin;
+                if (entry.Started || origin is null || origin.IsLan ||
+                    origin.ConnectionGeneration != connectionGeneration) continue;
+                FinalizePendingLocked(pair.Key, entry, (false, reason, nowMs));
+            }
+        }
+    }
+
+    private void CancelAllPendingCommands(string reason)
+    {
+        long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        lock (_cloudResults)
+        {
+            foreach (var pair in _cloudPending.ToArray())
+                FinalizePendingLocked(pair.Key, pair.Value, (false, reason, nowMs));
+        }
+    }
+
+    private bool TryMarkPendingStarted(CommandOrigin origin)
+    {
+        lock (_cloudResults)
+        {
+            if (!_cloudPending.TryGetValue(origin.CommandId, out var entry) ||
+                !ReferenceEquals(entry.Origin, origin) || entry.Started) return false;
+            entry.Started = true;
+            entry.StartedSafetyTick = Environment.TickCount64 + entry.StartedSafetyMs;
+            return true;
         }
     }
 
@@ -612,20 +835,236 @@ public sealed partial class RelayClient : IAsyncDisposable
     private async Task ExecuteWithOriginAsync(CommandOrigin origin, string json)
     {
         var receiver = MessageReceived;
-        if (receiver is null) return;
+        if (receiver is null)
+        {
+            CompletePendingFailure(origin, "当前无法执行指令");
+            return;
+        }
         // Re-check right before execution; queued and queue-play shortcuts share this gate.
         if (IsBindingRevoked(origin.BindingId))
         {
             CompleteSkippedCommand(origin);
             return;
         }
-        if (!_activeOrigins.TryAdd(origin.CommandId, origin)) return;
+        if (!TryMarkPendingStarted(origin)) return;
+        if (!_activeOrigins.TryAdd(origin.CommandId, origin))
+        {
+            CompletePendingFailure(origin, "指令重复执行");
+            return;
+        }
         try { await receiver(json); }
+        catch (Exception)
+        {
+            CompletePendingFailure(origin, "指令执行失败");
+            throw;
+        }
         finally
         {
             if (_activeOrigins.TryGetValue(origin.CommandId, out var current) && ReferenceEquals(current, origin))
                 _activeOrigins.TryRemove(origin.CommandId, out _);
         }
+    }
+
+    private void EnsureMaintenance()
+    {
+        if (_disposed || _workerCts.IsCancellationRequested) return;
+        lock (_maintenanceGate)
+        {
+            if (_maintenanceTask is { IsCompleted: false }) return;
+            _maintenanceTask = Task.Run(RunMaintenanceLoopAsync);
+        }
+    }
+
+    private async Task RunMaintenanceLoopAsync()
+    {
+        var token = _workerCts.Token;
+        try
+        {
+            while (!token.IsCancellationRequested)
+            {
+                try { await MaintenanceStepAsync(); }
+                catch (Exception ex) { Debug.WriteLine("Maintenance failed: " + ex.GetType().Name); }
+                await Task.Delay(200, token);
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private async Task MaintenanceStepAsync()
+    {
+        PrunePendingAndTombstones();
+        bool query = false;
+        List<string>? sends = null;
+        if (CanSendControl())
+        {
+            lock (_revocationGate)
+            {
+                long nowTick = Environment.TickCount64;
+                foreach (var record in _revokedBindings.Values)
+                {
+                    if (record.Mark != RevocationMark.Pending || nowTick < record.NextActionTick) continue;
+                    switch (record.Phase)
+                    {
+                        case RevocationPhase.NeedQuery:
+                            record.Phase = RevocationPhase.WaitingQuery;
+                            record.NextActionTick = nowTick + RevocationQueryWaitMs;
+                            query = true;
+                            break;
+                        case RevocationPhase.WaitingQuery:
+                            if (record.Attempts >= RevocationMaxAttemptsPerConnection)
+                            {
+                                record.Phase = RevocationPhase.Exhausted;
+                                break;
+                            }
+                            record.Attempts++;
+                            record.LastSendTick = nowTick;
+                            record.Phase = RevocationPhase.WaitingConfirm;
+                            record.NextActionTick = nowTick + RevocationConfirmWaitMs;
+                            (sends ??= new()).Add(record.BindingId);
+                            break;
+                        case RevocationPhase.WaitingConfirm:
+                            if (record.Attempts >= RevocationMaxAttemptsPerConnection)
+                            {
+                                record.Phase = RevocationPhase.Exhausted;
+                                break;
+                            }
+                            record.Phase = RevocationPhase.WaitingQuery;
+                            record.NextActionTick = nowTick + RevocationQueryWaitMs;
+                            query = true;
+                            break;
+                    }
+                }
+            }
+        }
+        if (query) await TrySendAsync(new { type = "desktop.bindings.list" });
+        if (sends is not null)
+            foreach (string bindingId in sends)
+                await TrySendAsync(new { type = "desktop.revoke", bindingId });
+    }
+
+    private void PrunePendingAndTombstones()
+    {
+        long nowTick = Environment.TickCount64;
+        long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        lock (_cloudResults)
+        {
+            foreach (var pair in _cloudPending.ToArray())
+            {
+                var entry = pair.Value;
+                bool expired = entry.Started ? nowTick >= entry.StartedSafetyTick : nowTick >= entry.DeadlineTick;
+                if (!expired) continue;
+                FinalizePendingLocked(pair.Key, entry,
+                    (false, entry.Started ? "执行结果未确认" : "指令已过期或已取消", nowMs));
+            }
+        }
+        lock (_revocationGate)
+        {
+            var confirmed = _revokedBindings.Values
+                .Where(record => record.Mark == RevocationMark.Confirmed)
+                .OrderBy(record => record.ConfirmedAt)
+                .ToArray();
+            for (int i = 0; i < confirmed.Length; i++)
+            {
+                bool expired = nowMs - confirmed[i].ConfirmedAt >= ConfirmedTombstoneTtlMs;
+                bool excess = confirmed.Length - i > MaxConfirmedTombstones;
+                if (!expired && !excess) continue;
+                string id = confirmed[i].BindingId;
+                if (_revokedBindings.TryGetValue(id, out var current) && ReferenceEquals(current, confirmed[i]))
+                    _revokedBindings.TryRemove(id, out _);
+            }
+        }
+    }
+
+    private async Task ReconcileRevocationsOnConnectAsync()
+    {
+        bool anyPending = false;
+        lock (_revocationGate)
+        {
+            long nowTick = Environment.TickCount64;
+            foreach (var record in _revokedBindings.Values)
+            {
+                if (record.Mark != RevocationMark.Pending) continue;
+                record.Attempts = 0;
+                record.LastSendTick = 0;
+                record.Phase = RevocationPhase.WaitingQuery;
+                record.NextActionTick = nowTick + RevocationQueryWaitMs;
+                anyPending = true;
+            }
+        }
+        if (!anyPending) return;
+        EnsureMaintenance();
+        await TrySendAsync(new { type = "desktop.bindings.list" });
+    }
+
+    private void ConfirmRevocationByServer(string bindingId)
+    {
+        bool pendingChanged = false;
+        lock (_revocationGate)
+        {
+            long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            if (_revokedBindings.TryGetValue(bindingId, out var record))
+            {
+                if (record.Mark == RevocationMark.Pending) pendingChanged = true;
+                record.Mark = RevocationMark.Confirmed;
+                record.ConfirmedAt = nowMs;
+                record.UpdatedAt = nowMs;
+                record.Phase = RevocationPhase.Exhausted;
+            }
+            else
+            {
+                _revokedBindings[bindingId] = new RevocationRecord
+                {
+                    BindingId = bindingId, Mark = RevocationMark.Confirmed,
+                    RequestedAt = nowMs, UpdatedAt = nowMs, ConfirmedAt = nowMs,
+                    Phase = RevocationPhase.Exhausted,
+                };
+            }
+        }
+        EnsureMaintenance();
+#if LAN_DIRECT
+        CloseLan(bindingId);
+#endif
+        if (pendingChanged) RaiseRevocationsChanged();
+    }
+
+    private async Task ApplyBindingsSnapshotAsync(HashSet<string> serverIds)
+    {
+        var confirmedIds = new List<string>();
+        var sendRevokes = new List<string>();
+        bool pendingChanged = false;
+        lock (_revocationGate)
+        {
+            long nowTick = Environment.TickCount64;
+            long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            foreach (var record in _revokedBindings.Values.ToArray())
+            {
+                if (record.Mark != RevocationMark.Pending) continue;
+                if (!serverIds.Contains(record.BindingId))
+                {
+                    record.Mark = RevocationMark.Confirmed;
+                    record.ConfirmedAt = nowMs;
+                    record.UpdatedAt = nowMs;
+                    record.Phase = RevocationPhase.Exhausted;
+                    confirmedIds.Add(record.BindingId);
+                    pendingChanged = true;
+                }
+                else if (CanSendControl() && record.Attempts < RevocationMaxAttemptsPerConnection &&
+                    (record.LastSendTick == 0 || nowTick - record.LastSendTick >= RevocationResendMinMs))
+                {
+                    record.Attempts++;
+                    record.LastSendTick = nowTick;
+                    record.Phase = RevocationPhase.WaitingConfirm;
+                    record.NextActionTick = nowTick + RevocationConfirmWaitMs;
+                    sendRevokes.Add(record.BindingId);
+                }
+            }
+        }
+#if LAN_DIRECT
+        foreach (string bindingId in confirmedIds) CloseLan(bindingId);
+#endif
+        if (pendingChanged) RaiseRevocationsChanged();
+        foreach (string bindingId in sendRevokes)
+            await TrySendAsync(new { type = "desktop.revoke", bindingId });
     }
 
     private Task<bool> ReportBoundResultAsync(CommandOrigin origin, string commandId, bool ok, string? error, long executedAt, object? queue = null)
@@ -737,19 +1176,35 @@ public sealed partial class RelayClient : IAsyncDisposable
 
     private Task<bool> ReportCommandResultCoreAsync(CommandOrigin? bound, string commandId, bool ok, string? error, long executedAt, object? queue = null)
     {
-        if (IsCloud)
+        var stored = queue is null ? (ok, error, executedAt) : (false, "请重新读取队列", executedAt);
+        if (IsCloud || bound is not null)
         {
+            bool conflict = false;
             lock (_cloudResults)
             {
-                if (_cloudResults.Count > 4096) { _cloudResults.Clear(); _cloudReceived.Clear(); }
-                // 去重表只保存指令结果，不保留用户的歌单。
-                var stored = queue is null ? (ok, error, executedAt) : (false, "请重新读取队列", executedAt);
-                _cloudResults[commandId] = stored;
-                if (_cloudPending.Remove(commandId, out var waiting)) waiting.TrySetResult(stored);
+                if (bound is not null && _cloudPending.TryGetValue(commandId, out var entry))
+                {
+                    if (!ReferenceEquals(entry.Origin, bound))
+                    {
+                        conflict = true;
+                    }
+                    else
+                    {
+                        FinalizePendingLocked(commandId, entry, stored);
+                    }
+                }
+                else
+                {
+                    if (_cloudResults.Count > 4096) { _cloudResults.Clear(); _cloudReceived.Clear(); }
+                    // 去重表只保存指令结果，不保留用户的歌单。
+                    _cloudResults[commandId] = stored;
+                }
             }
+            if (conflict) return Task.FromResult(false);
         }
         object result = queue is null ? new { commandId, ok, error, executedAt }
             : new { commandId, ok, error, executedAt, queue };
+        if (bound is not null && IsBindingRevoked(bound.BindingId)) return Task.FromResult(false);
 #if LAN_DIRECT
         if (bound is { IsLan: true })
         {
@@ -808,16 +1263,71 @@ public sealed partial class RelayClient : IAsyncDisposable
     public Task<bool> RequestBindingsAsync()
         => TrySendAsync(new { type = "desktop.bindings.list" });
 
-    /// <summary>撤销某个移动端授权。</summary>
-    public Task<bool> RevokeBindingAsync(string bindingId)
+    /// <summary>撤销某个移动端授权：本地立即拒绝，待云端确认后才完成。</summary>
+    public async Task<bool> RevokeBindingAsync(string bindingId)
     {
-        // Record in all builds; only closing active LAN peers is build-specific.
-        if (!string.IsNullOrEmpty(bindingId)) _revokedBindings[bindingId] = 0;
+        string id = (bindingId ?? string.Empty).Trim();
+        if (id.Length is 0 or > 64) return false;
+        bool created = false;
+        bool alreadyConfirmed = false;
+        bool attempt = false;
+        RevocationRecord record;
+        lock (_revocationGate)
+        {
+            if (_revokedBindings.TryGetValue(id, out record!))
+            {
+                alreadyConfirmed = record.Mark == RevocationMark.Confirmed;
+            }
+            else
+            {
+                long nowMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+                record = new RevocationRecord
+                {
+                    BindingId = id, Mark = RevocationMark.Pending,
+                    RequestedAt = nowMs, UpdatedAt = nowMs,
+                    Phase = RevocationPhase.NeedQuery, NextActionTick = Environment.TickCount64,
+                };
+                created = _revokedBindings.TryAdd(id, record);
+                if (!created)
+                {
+                    record = _revokedBindings[id];
+                    alreadyConfirmed = record.Mark == RevocationMark.Confirmed;
+                }
+            }
+            long nowTick = Environment.TickCount64;
+            if (record.Mark == RevocationMark.Pending && CanSendControl() &&
+                (record.LastSendTick == 0 || nowTick - record.LastSendTick >= RevocationResendMinMs))
+            {
+                // An explicit user action starts a fresh bounded retry budget.
+                record.Attempts = 1;
+                record.LastSendTick = nowTick;
+                record.Phase = RevocationPhase.WaitingConfirm;
+                record.NextActionTick = nowTick + RevocationConfirmWaitMs;
+                attempt = true;
+            }
+        }
+        EnsureMaintenance();
+        if (created) RaiseRevocationsChanged();
 #if LAN_DIRECT
-        // Reject renegotiation for a revoked binding even before the phone learns about revocation.
-        CloseLan(bindingId);
+        // Reject renegotiation and active peers immediately, before cloud confirmation.
+        CloseLan(id);
 #endif
-        return TrySendAsync(new { type = "desktop.revoke", bindingId });
+        if (alreadyConfirmed) return true;
+        if (!attempt) return false;
+        bool sent = await TrySendAsync(new { type = "desktop.revoke", bindingId = id });
+        if (!sent)
+        {
+            lock (_revocationGate)
+            {
+                if (record.Mark == RevocationMark.Pending)
+                {
+                    record.Attempts = Math.Max(0, record.Attempts - 1);
+                    record.Phase = RevocationPhase.NeedQuery;
+                    record.NextActionTick = Environment.TickCount64;
+                }
+            }
+        }
+        return sent;
     }
 
     /// <summary>上传封面（base64）。服务端按内容寻址去重。</summary>
@@ -868,8 +1378,11 @@ public sealed partial class RelayClient : IAsyncDisposable
         _cts?.Cancel();
         _workerCts.Cancel();
         _cloudCommands.Writer.TryComplete();
+        // Finish pending command waiters locally; pending revocation intents stay persisted for restart.
+        CancelAllPendingCommands("客户端正在退出");
         await SafeAwait(_playQueueTask);
         await SafeAwait(_cloudWorkerTask);
+        await SafeAwait(_maintenanceTask);
         await SafeAwait(_receiveTask);
         await SafeAwait(_heartbeatTask);
         await CloseSocketAsync();

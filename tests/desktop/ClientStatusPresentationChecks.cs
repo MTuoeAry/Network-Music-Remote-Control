@@ -47,6 +47,15 @@ internal static class ClientStatusPresentationChecks
             && ClientStatusPresentation.Timestamp(0) == "时间未提供", "invalid optional dates must not crash a list refresh");
         Console.WriteLine("PASS: authorization copy distinguishes unread/empty/stale lists and binding/activity timestamps");
 
+        Require(ClientStatusPresentation.RevocationPendingState.Contains("等待联网后完成撤销")
+            && ClientStatusPresentation.RevocationNotice(RevocationOutcome.Pending).Contains("等待联网后完成撤销")
+            && ClientStatusPresentation.RevocationNotice(RevocationOutcome.Confirmed).Contains("已确认")
+            && !ClientStatusPresentation.RevocationNotice(RevocationOutcome.Pending).Contains("失败")
+            && !ClientStatusPresentation.RevocationRetryNotice.Contains("Exception")
+            && ClientStatusPresentation.RevocationRetryNotice.Contains("自动重试"),
+            "revocation notices must be user-facing, distinguish pending/confirmed and avoid technical error text");
+        Console.WriteLine("PASS: revocation notices use plain language for pending, confirmed and retry states");
+
         long now = time.ToUnixTimeMilliseconds();
         Require(ClientStatusPresentation.PairingValidity(0, now).Contains("绑定一次或换码后失效")
             && ClientStatusPresentation.PairingValidity(now, now).Contains("已过期")

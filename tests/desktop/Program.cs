@@ -30,6 +30,12 @@ if (args.Length == 2 && args[0] == "--binding-service")
     return;
 }
 
+if (args.Length == 3 && args[0] == "--revocation-recovery")
+{
+    await RevocationRecoveryChecks.RunAsync(args[1], args[2]);
+    return;
+}
+
 if (args.Length == 2 && args[0] == "--queue-preview")
 {
     await QueuePreviewService.RunAsync(args[1]);

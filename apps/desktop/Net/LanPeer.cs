@@ -5,6 +5,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 
 namespace Nmrc.Desktop.Net;
 
@@ -16,6 +17,8 @@ internal sealed class LanPeer : IDisposable
     private readonly int _dc;
     private readonly byte[] _input = new byte[16384];
     private bool _disposed;
+    private static int _activePeers;
+    internal static int ActivePeers => Volatile.Read(ref _activePeers);
 
     // Probe once before advertising LAN support so a missing native library never
     // invites repeated failed negotiations on the phone.
@@ -46,6 +49,7 @@ internal sealed class LanPeer : IDisposable
             rtcDeletePeerConnection(_pc);
             throw new InvalidOperationException("无法创建数据通道");
         }
+        Interlocked.Increment(ref _activePeers);
     }
 
     private static bool Private(string address)
@@ -102,6 +106,7 @@ internal sealed class LanPeer : IDisposable
         _disposed = true;
         rtcDeleteDataChannel(_dc);
         rtcDeletePeerConnection(_pc);
+        Interlocked.Decrement(ref _activePeers);
     }
 
     [StructLayout(LayoutKind.Sequential)]

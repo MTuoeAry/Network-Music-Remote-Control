@@ -47,7 +47,10 @@ client.MessageReceived += async json =>
 _ = Task.Run(() =>
 {
     while (Console.ReadLine() is { } line)
+    {
         if (line == "release") releaseCommand.TrySetResult();
+        else if (line == "inspect") Console.WriteLine("CHECK " + client.ProbeJson());
+    }
     stop.Cancel();
 });
 await client.RunAsync(stop.Token);

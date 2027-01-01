@@ -55,6 +55,7 @@ public partial class MainWindow : Window
     private bool _loadingSettings = true;
     private IReadOnlyList<BoundClient> _knownBindings = Array.Empty<BoundClient>();
     private bool _bindingsBusy;
+    private IReadOnlyList<string> _lastPendingRevocations = Array.Empty<string>();
     private DateTimeOffset? _bindingsReceivedAt;
     private bool _bindingsCurrent;
     private readonly bool _showPairingOnStart;
@@ -66,6 +67,7 @@ public partial class MainWindow : Window
 
         _config = config;
         _service = service;
+        _lastPendingRevocations = _service.PendingRevocations;
         _showPairingOnStart = showPairingOnStart;
         _runningServerUrl = config.ServerUrl;
         _updater = new ClientUpdater(config, updateRoot: ClientConfig.IsIsolatedProfile ? Path.Combine(ClientConfig.ProfileDirectory!, "updates") : null);
@@ -81,6 +83,7 @@ public partial class MainWindow : Window
         _service.PairOfferReceived += OnPairOfferReceived;
         _service.PairConfirmationRequested += OnPairConfirmationRequested;
         _service.BindingsChanged += OnBindingsChanged;
+        _service.RevocationsChanged += OnRevocationsChanged;
         _service.ErrorOccurred += OnErrorOccurred;
         _service.EntryHealthChanged += OnEntryHealthChanged;
 
@@ -128,6 +131,7 @@ public partial class MainWindow : Window
         _service.PairOfferReceived -= OnPairOfferReceived;
         _service.PairConfirmationRequested -= OnPairConfirmationRequested;
         _service.BindingsChanged -= OnBindingsChanged;
+        _service.RevocationsChanged -= OnRevocationsChanged;
         _service.ErrorOccurred -= OnErrorOccurred;
         _service.EntryHealthChanged -= OnEntryHealthChanged;
         CancelPendingUpdate();
@@ -472,6 +476,17 @@ public partial class MainWindow : Window
             RenderBindings();
         });
 
+    private void OnRevocationsChanged(object? sender, EventArgs e)
+        => Dispatcher.Invoke(() =>
+        {
+            var pending = _service.PendingRevocations;
+            bool resolved = _lastPendingRevocations.Any(id => !pending.Contains(id));
+            _lastPendingRevocations = pending.ToArray();
+            RenderBindings();
+            if (resolved && _service.ConnectionState == ConnectionState.Connected)
+                _service.RefreshBindings();
+        });
+
     private void RenderBindings()
     {
         var review = BindingManagement.Analyze(_knownBindings);
@@ -481,7 +496,9 @@ public partial class MainWindow : Window
                 BindingId = b.BindingId,
                 ClientName = (string.IsNullOrWhiteSpace(b.ClientName) ? "未命名授权入口" : b.ClientName)
                     + (review.Keeper?.BindingId == b.BindingId && !b.Connected ? " · 最近记录" : ""),
-                BoundText = ClientStatusPresentation.BindingState(b, _bindingsCurrent),
+                BoundText = _service.IsRevocationPending(b.BindingId)
+                    ? ClientStatusPresentation.RevocationPendingState
+                    : ClientStatusPresentation.BindingState(b, _bindingsCurrent),
             })
             .ToList();
         // The existing periodic refresh must not recreate unchanged rows and steal keyboard focus.
@@ -555,7 +572,13 @@ public partial class MainWindow : Window
                 if (!current.Any(b => b.BindingId == keeper.BindingId) || current.Any(b => b.Connected && b.BindingId != keeper.BindingId))
                     throw new InvalidOperationException("有其他入口上线或保留入口发生变化，已停止后续清理。");
                 if (!current.Any(b => b.BindingId == id)) continue;
-                await _service.RevokeAsync(id);
+                var outcome = await _service.RevokeAsync(id);
+                if (outcome != RevocationOutcome.Confirmed)
+                {
+                    removed++;
+                    BindingsNoticeText.Text = $"已暂停 {removed} 个入口的控制权限，剩余撤销将在联网后自动完成。";
+                    return;
+                }
                 removed++;
             }
             var confirmed = await _service.GetBindingsAsync();
@@ -563,8 +586,11 @@ public partial class MainWindow : Window
                 ? $"已清理 {removed} 条旧授权，保留“{keeper.ClientName}”。"
                 : $"已确认清理 {removed} 条旧授权，请核对剩余入口。";
         }
-        catch (Exception ex) { BindingsNoticeText.Text = $"已确认清理 {removed} 条；其余未完成：{ex.Message}"; }
-        finally { _bindingsBusy = false; UpdateBindingActions(); }
+        catch (Exception)
+        {
+            BindingsNoticeText.Text = $"已确认清理 {removed} 条；{ClientStatusPresentation.RevocationRetryNotice}";
+        }
+        finally { _bindingsBusy = false; UpdateBindingActions(); RenderBindings(); }
     }
 
     private async void OnRevokeClick(object sender, RoutedEventArgs e)
@@ -583,9 +609,21 @@ public partial class MainWindow : Window
         // 撤销后由 AppService 负责刷新列表
         _bindingsBusy = true;
         UpdateBindingActions();
-        try { await _service.RevokeAsync(bindingId); BindingsNoticeText.Text = "服务器已确认撤销授权。"; }
-        catch (Exception ex) { BindingsNoticeText.Text = $"撤销未完成：{ex.Message}"; }
-        finally { _bindingsBusy = false; UpdateBindingActions(); }
+        try
+        {
+            var outcome = await _service.RevokeAsync(bindingId);
+            BindingsNoticeText.Text = ClientStatusPresentation.RevocationNotice(outcome);
+        }
+        catch (Exception)
+        {
+            BindingsNoticeText.Text = ClientStatusPresentation.RevocationRetryNotice;
+        }
+        finally
+        {
+            _bindingsBusy = false;
+            RenderBindings();
+            UpdateBindingActions();
+        }
     }
 
     // -------------------------------------------------------------------------
