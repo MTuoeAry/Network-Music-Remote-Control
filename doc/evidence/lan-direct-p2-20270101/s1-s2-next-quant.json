@@ -1,0 +1,10 @@
+{
+  "exportedAt": "2027-01-01T09:01:29.634Z",
+  "note": "iPhone Safari + 测试 Worker + 测试桌面端（desktop-lanlog，防火墙已放行入站 UDP）同 Wi-Fi 实测；先云端 15 次 next，后直连 15 次 next。",
+  "status": { "link": "online", "deviceOnline": true, "lan": { "connected": true, "pongAgeMs": 1823 } },
+  "totals": { "commands": 30, "confirmed": 30, "failed": 0, "timeout": 0, "cancelled": 0, "superseded": 0, "pending": 0 },
+  "groups": [
+    { "name": "next", "path": "cloud", "count": 15, "confirmed": 15, "resultMedianMs": 441, "resultP95Ms": 1438, "confirmMedianMs": 592, "confirmP95Ms": 1444 },
+    { "name": "next", "path": "lan", "count": 15, "confirmed": 15, "resultMedianMs": 92, "resultP95Ms": 184, "confirmMedianMs": 248, "confirmP95Ms": 392 }
+  ]
+}

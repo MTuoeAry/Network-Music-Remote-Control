@@ -1,5 +1,18 @@
 # 测试与实测记录
 
+## 2027-01-01 真机直连 P2 核心场景通过；封面二次刷新与进度占位修复（本地未发布）
+
+环境：iPhone Safari + 测试 Worker（`orange-remote-dev`）+ 测试桌面端（`desktop-lanlog`，`EnableLanDirect=true`，Windows 防火墙已放行测试程序入站 UDP）+ 同 Wi‑Fi 真实网易云。
+
+- P2 真机结果（2027-01-01）：S1/S2 `next` 各 15 次全部 `confirmed`，`failed/timeout/cancelled/superseded/pending` 全 0（证据 `doc/evidence/lan-direct-p2-20270101/s1-s2-next-quant.json`）：
+  - 云端：回执中位 441ms / P95 1438ms，真实状态确认中位 592ms / P95 1444ms；
+  - 直连：回执中位 92ms / P95 184ms，真实状态确认中位 248ms / P95 392ms。
+  - S3/S4（禁用/恢复防火墙规则模拟直连失效与恢复）、S5（锁屏 1/5 分钟与后台同步）、S6（重启测试桌面端自动恢复直连）、S7（撤销后手机失效）由所有者在真机确认无问题。
+- 封面二次刷新：真机切歌时先显示模糊封面再切高清。日志证实每次切歌先上传 SMTC 135px 缩略图（约 3–5 KB）再上传高清图（约 115–153 KB），手机因此刷新两次。
+  修复：`SmtcPlayerAdapter` 对网易云在切歌时暂缓公布封面（`ResolveCoverIdAsync` 返回 null），等高清原图首次尝试有结果再公布；首次尝试失败立即回退缩略图，超过 3 秒宽限仍未结束也先退回缩略图不长时间空封面；其他播放器仍立即用系统封面。
+- 进度加载占位：真机切歌瞬间电脑尚未读到新曲进度时手机进度区空白。修复：`view.ts` 在有曲目且播放/暂停但无有效读数时保留进度区并显示「进度加载中…」，读数到达后原地换成进度条；持续 4 秒仍无读数改为「暂无播放进度」（覆盖歌词页等读不到进度的场景）。样式见 `styles.css` `.progress-loading`。
+- 验证：`tsc`（web/cloud）、`npm run build:cloud`、`npm run build --workspace=@nmrc/web` 通过；`check-partial-render` 新增占位断言 19 项 PASS（工具改为支持 `NMRC_BROWSER` 覆盖，避免本机 Edge 启动失败）；`check-network-hint`、`check-diag`、`check-mobile-session`、`check-queue-transport` 32/32；桌面普通/直连构建各 82 项检查通过。真机效果需重新部署测试 Worker 与重启测试桌面端后复验。
+
 ## 2027-01-01 真机直连建立排查（Windows 防火墙）与诊断日志（本地未发布）
 
 真机（iPhone Safari + 测试 Worker + 测试桌面端）切回家中 Wi‑Fi 后仍显示「云端」；`LAN:` 诊断日志显示直连已启用（`enabled=True lanVersion=1 native=True epoch=5`）、手机发起 `lan.open`、桌面发出 offer（1 个候选）、手机返回 answer 并被应用，但 8 秒内数据通道始终未打开（无 `peer-open`，`drop ... paired=False`，之后按退避反复重试），随后手机多次重试同样停在 answer-applied 后超时。
