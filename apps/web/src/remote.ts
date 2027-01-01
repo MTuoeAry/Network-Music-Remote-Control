@@ -350,6 +350,18 @@ export class RemoteClient {
     if (next !== state.transport) this.update({ transport: next });
   }
 
+  /** 换网/回前台后云端仍在线但直连不可用时，立即重新协商；直连健康时不动。 */
+  private rearmLan(): void {
+    if (!this.cloud || !this.lanReady || this.state.link !== 'online' ||
+        !this.state.deviceOnline || this.state.revoked || document.hidden) return;
+    if (this.lan?.health().connected) return;
+    if (!this.lan) {
+      this.openLan();
+      return;
+    }
+    this.lan.rearm();
+  }
+
   /** 旧连接可能因换网变半开：发送心跳并要求限期内有任意下行帧，否则立即重建。 */
   private probeSocket(): void {
     const ws = this.socket;
@@ -1103,8 +1115,14 @@ export class RemoteClient {
     const wake = () => {
       if (this.destroyed || this.state.revoked || !this.isBound()) return;
       if (this.socket?.readyState === WebSocket.OPEN && this.state.link === 'online') {
-        if (silent()) kick();
-        else if (this.cloud) this.probeSocket();
+        if (silent()) {
+          kick();
+          return;
+        }
+        if (this.cloud) {
+          this.probeSocket();
+          this.rearmLan();
+        }
         return;
       }
       this.reconnectNow();

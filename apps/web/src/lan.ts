@@ -183,14 +183,31 @@ export class LanLink {
     this.retryTimer = undefined;
   }
 
+  // 普通失败持续按退避重试（上限 30 秒）：换到蜂窝后多次失败不能就此永久放弃直连，
+  // 否则切回同一 Wi-Fi 时永远不会自动恢复。权限被拒绝由 fail(..., retry:false) 停止重试。
   private scheduleRetry(): void {
-    if (document.hidden || this.retryTimer !== undefined || this.retryAttempt >= 5) return;
+    if (document.hidden || this.retryTimer !== undefined || typeof RTCPeerConnection === 'undefined') return;
     const delay = Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** Math.min(this.retryAttempt, 5));
     this.retryAttempt++;
     this.retryTimer = window.setTimeout(() => {
       this.retryTimer = undefined;
       if (!document.hidden && !this.requested && !this.pc && !this.channel) this.open();
     }, delay);
+  }
+
+  /**
+   * 立即重新尝试直连：重置退避、释放旧链路（如有）并重新申请协商。
+   * 用于换网或回到前台且当前没有可用直连时；调用方需已排除隐藏状态。
+   */
+  rearm(): void {
+    if (document.hidden || typeof RTCPeerConnection === 'undefined') return;
+    const id = this.id;
+    const active = this.requested || !!this.pc || !!this.channel;
+    this.retryAttempt = 0;
+    this.cancelRetry();
+    this.reset();
+    if (active) this.signal({ type: 'mobile.lan.close', ...(id ? { peerId: id } : {}) });
+    this.open();
   }
 
   // Internal failure: release any relay-side reservation, then retry with backoff.

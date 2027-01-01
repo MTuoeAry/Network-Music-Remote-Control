@@ -130,7 +130,12 @@ try {
   // 2. Badge follows the shared direct-link health criterion.
   await page.evaluate(() => {
     window.__lanHealth = { connected: true, pongAgeMs: 120 };
-    client.lan = { health: () => window.__lanHealth, close() {}, handle() {}, tryCommand() { return false; } };
+    window.__rearms = 0;
+    client.lanReady = true;
+    client.lan = {
+      health: () => window.__lanHealth, close() {}, handle() {}, tryCommand() { return false; },
+      rearm() { window.__rearms++; },
+    };
   });
   // Trigger a state update so the client recomputes transport from the injected LAN health.
   service.seq = 11; service.title = 'Song Two';
@@ -147,13 +152,24 @@ try {
   assert.equal(await page.evaluate(() => document.querySelector('.transport-badge').textContent), '云端');
   console.log('PASS transport badge follows fresh-pong direct health and falls back to 云端');
 
-  // 3. An `online` event on a healthy socket must not disturb the connection.
+  // 3. An `online` event on a healthy socket must not disturb the connection, but it must
+  // re-arm a direct link that is not connected (e.g. after returning from cellular).
   const before = service.connections;
   await page.evaluate(() => window.dispatchEvent(new Event('online')));
   await sleep(2200);
   assert.equal(service.connections, before, 'healthy socket must survive an online event health probe');
   assert.equal(await page.evaluate(() => client.getState().link), 'online');
-  console.log('PASS online event on a healthy socket keeps the same connection');
+  assert.equal(await page.evaluate(() => window.__rearms), 1,
+    'wake with an unhealthy direct link must request a fresh negotiation immediately');
+  await page.evaluate(() => {
+    window.__lanHealth = { connected: true, pongAgeMs: 80 };
+    window.dispatchEvent(new Event('online'));
+  });
+  await sleep(400);
+  assert.equal(await page.evaluate(() => window.__rearms), 1,
+    'a healthy direct link must not be torn down by wake');
+  await page.evaluate(() => { window.__lanHealth = { connected: false, pongAgeMs: null }; });
+  console.log('PASS online event keeps a healthy socket, re-arms a dead direct link and leaves a healthy one alone');
 
   // 4. After a network switch the old socket can look OPEN while being dead: probe must rebuild it.
   const oldSockets = [...service.sockets];
