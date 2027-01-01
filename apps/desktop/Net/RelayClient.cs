@@ -42,7 +42,7 @@ public enum ConnectionState
 /// 桌面端主动出站连接，因此用户无需公网 IP、无需端口映射、无需 VPN。
 /// 断线后按指数退避自动重连，恢复后由上层重新上报当前状态。
 /// </remarks>
-public sealed class RelayClient : IAsyncDisposable
+public sealed partial class RelayClient : IAsyncDisposable
 {
     private const string SubProtocol = "nmrc.v1";
     internal const int MaxMessageBytes = 256 * 1024;
@@ -202,6 +202,10 @@ public sealed class RelayClient : IAsyncDisposable
         finally
         {
             _cts.Cancel();
+#if LAN_DIRECT
+            _lanEnabled = false;
+            CloseLan();
+#endif
             await SafeAwait(_receiveTask);
             await SafeAwait(_playQueueTask);
             _playQueueTask = null;
@@ -246,9 +250,21 @@ public sealed class RelayClient : IAsyncDisposable
         }
     }
 
-    private async Task HandleMessageAsync(string json)
+    private Task HandleMessageAsync(string json)
     {
-        _lastReceived = Environment.TickCount64;
+        Interlocked.Exchange(ref _lastReceived, Environment.TickCount64);
+#if LAN_DIRECT
+        if (TryReadType(json) is "lan.open" or "lan.answer" or "lan.close")
+        {
+            SignalLan(json);
+            return Task.CompletedTask;
+        }
+#endif
+        return HandleMessageCoreAsync(json);
+    }
+
+    private async Task HandleMessageCoreAsync(string json)
+    {
         string? type = TryReadType(json);
         if (type == "cloud.pong") return;
         if (type == "pair.confirmed")
@@ -320,12 +336,18 @@ public sealed class RelayClient : IAsyncDisposable
                         // Use a conservative RTT bound, not an untrusted local UTC clock.
                         _cloudServerTime = hello.RootElement.GetProperty("serverTime").GetInt64() + _helloClock.ElapsedMilliseconds;
                         _cloudClock.Restart();
-                        _cloudReceived.Clear(); _cloudResults.Clear();
+                        lock (_cloudResults) { _cloudReceived.Clear(); _cloudResults.Clear(); }
+#if LAN_DIRECT
+                        _lanEnabled = hello.RootElement.TryGetProperty("lanVersion", out var lan) && lan.GetInt32() == 1;
+#endif
                     }
                 }
                 LastError = null;
                 LastConnectedAt = DateTimeOffset.Now;
                 SetState(ConnectionState.Connected);
+#if LAN_DIRECT
+                if (IsCloud && _lanEnabled) await TrySendAsync(new { type = "desktop.lan.ready" });
+#endif
                 break;
             case MessageTypes.Ping:
                 await TrySendAsync(new { type = "pong", ts = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
@@ -466,7 +488,13 @@ public sealed class RelayClient : IAsyncDisposable
     public Task<bool> RequestPairingAsync() => TrySendAsync(new { type = "desktop.pair.request" });
 
     /// <summary>上报播放状态。</summary>
-    public Task<bool> ReportStateAsync(object state) => TrySendAsync(new { type = "desktop.state", state });
+    public Task<bool> ReportStateAsync(object state)
+    {
+#if LAN_DIRECT
+        PublishLanState(state);
+#endif
+        return TrySendAsync(new { type = "desktop.state", state });
+    }
 
     /// <summary>回传指令执行结果。</summary>
     public Task<bool> ReportCommandResultAsync(string commandId, bool ok, string? error, long executedAt, object? queue = null)
@@ -482,6 +510,11 @@ public sealed class RelayClient : IAsyncDisposable
         }
         object result = queue is null ? new { commandId, ok, error, executedAt }
             : new { commandId, ok, error, executedAt, queue };
+#if LAN_DIRECT
+        if (_lanSender.Value is { } origin)
+            return Task.FromResult(IsCurrent(origin) && origin.Enqueue(JsonSerializer.Serialize(
+                new { type = "command.result", result, epoch = origin.Epoch })));
+#endif
         return TrySendAsync(new { type = "desktop.command.result", result });
     }
 
@@ -521,7 +554,12 @@ public sealed class RelayClient : IAsyncDisposable
 
     /// <summary>撤销某个移动端授权。</summary>
     public Task<bool> RevokeBindingAsync(string bindingId)
-        => TrySendAsync(new { type = "desktop.revoke", bindingId });
+    {
+#if LAN_DIRECT
+        CloseLan(bindingId);
+#endif
+        return TrySendAsync(new { type = "desktop.revoke", bindingId });
+    }
 
     /// <summary>上传封面（base64）。服务端按内容寻址去重。</summary>
     public Task<bool> UploadCoverAsync(string coverId, string mimeType, byte[] data)

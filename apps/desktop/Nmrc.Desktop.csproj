@@ -37,4 +37,11 @@
     <EmbeddedResource Include="Assets/THIRD-PARTY-NOTICES.txt" LogicalName="Nmrc.Desktop.ThirdPartyNotices" />
   </ItemGroup>
 
+  <PropertyGroup Condition="'$(EnableLanDirect)' == 'true'">
+    <DefineConstants>$(DefineConstants);LAN_DIRECT</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(EnableLanDirect)' == 'true'">
+    <PackageReference Include="MediaToolkit.WebRtc.Native.win-x64" Version="0.24.6.1" GeneratePathProperty="true" ExcludeAssets="build" />
+    <Content Include="$(PkgMediaToolkit_WebRtc_Native_win-x64)/native/win-x64/datachannel.dll" Link="datachannel.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

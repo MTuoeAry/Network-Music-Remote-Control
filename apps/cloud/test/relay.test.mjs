@@ -93,7 +93,7 @@ async function harness(t, options = {}) {
     },
   });
   assert.equal(imported.status, 200, await imported.text());
-  async function socket(desktop = false, cookieToken = mobileToken, identity = { deviceId: 'pc', deviceToken: token }) {
+  async function socket(desktop = false, cookieToken = mobileToken, identity = { deviceId: 'pc', deviceToken: token }, beforeHello) {
     const response = await mf.dispatchFetch(origin + '/ws', {
       headers: {
         Upgrade: 'websocket',
@@ -144,6 +144,7 @@ async function harness(t, options = {}) {
         }),
     };
     sockets.push(s);
+    if (beforeHello) s.send(beforeHello);
     s.send(
       desktop
         ? {
@@ -946,4 +947,321 @@ test('a second computer authorization cannot select the first computer or read i
     404,
   );
   assert.equal(pc.messages.filter((m) => m.type === 'command.relay').length, 0);
+});
+
+// WebRTC 建链只在现有鉴权套接字之间交换；以下 SDP 用本地测试网卡地址，不会真的开端口。
+const udpHost = 'a=candidate:11 1 udp 2122260223 192.168.4.22 49601 typ host generation 0 network-id 1';
+const lanDescription = (kind, extra = []) =>
+  [
+    'v=0',
+    'o=- 1 2 IN IP4 127.0.0.1',
+    's=-',
+    't=0 0',
+    'a=group:BUNDLE 0',
+    'a=msid-semantic: WMS',
+    'm=application 9 UDP/DTLS/SCTP webrtc-datachannel',
+    'c=IN IP4 0.0.0.0',
+    'a=ice-ufrag:example',
+    'a=ice-pwd:fixture-not-a-real-connection',
+    'a=ice-options:trickle',
+    'a=fingerprint:sha-256 ' + Array(32).fill('00').join(':'),
+    'a=setup:' + (kind === 'offer' ? 'actpass' : 'active'),
+    'a=mid:0',
+    'a=sctp-port:5000',
+    'a=max-message-size:262144',
+    ...extra,
+    'a=end-of-candidates',
+    '',
+  ].join('\r\n');
+const offer = lanDescription('offer', [udpHost]);
+const answer = lanDescription('answer');
+const lanOffer = (peerId, sdp = offer) => ({ type: 'desktop.lan.offer', peerId, sdp });
+const lanAnswer = (peerId, sdp = answer) => ({ type: 'mobile.lan.answer', peerId, sdp });
+const openLan = async (pc, phone) => {
+  phone.send({ type: 'mobile.lan.open', bindingId: 'untrusted-client-value', peerId: 'ignored' });
+  const open = await pc.take('lan.open');
+  assert.match(open.peerId, /^peer_[A-Za-z0-9_-]{16}$/);
+  assert.deepEqual(open, { type: 'lan.open', peerId: open.peerId, bindingId: 'phone' });
+  return open.peerId;
+};
+const desktopSync = async (pc) => {
+  pc.send({ type: 'desktop.bindings.list' });
+  await pc.take('bindings.list');
+};
+
+test('LAN SDP permits only data channels with private UDP host offers and candidate-free answers', async () => {
+  const code = (await build({ entryPoints: ['src/lan.ts'], bundle: true, write: false, format: 'esm' }))
+    .outputFiles[0].text;
+  const { isLanSdp } = await import('data:text/javascript;base64,' + Buffer.from(code).toString('base64'));
+  assert.ok(isLanSdp(offer, 'offer'));
+  const desktopOffer = lanDescription('offer', [
+    'a=candidate:1 1 UDP 2114977791 192.168.1.2 57353 typ host',
+  ])
+    .replace('o=- 1 2', 'o=rtc 1325412762 0')
+    .replace(': WMS', ':WMS *')
+    .replace('options:trickle', 'options:ice2 trickle')
+    .replace('application 9', 'application 57353')
+    .replace('a=sctp-port:', 'a=sendrecv\r\na=sctp-port:')
+    .replace('size:262144', 'size:16384');
+  assert.ok(isLanSdp(desktopOffer, 'offer'));
+  assert.ok(isLanSdp(answer, 'answer'));
+  assert.ok(isLanSdp(offer.replace('0.0.0.0', '192.168.4.22'), 'offer'));
+  assert.ok(isLanSdp(offer.replace('192.168.4.22', '172.31.0.1').replace(' udp ', ' UDP '), 'offer'));
+  assert.ok(isLanSdp(offer.replace('192.168.4.22', '10.0.0.1').replaceAll('\r\n', '\n'), 'offer'));
+  for (const ip of [
+    '203.0.113.10',
+    '127.0.0.1',
+    '172.32.0.1',
+    '169.254.1.2',
+    '192.168.0.256',
+    '010.0.0.1',
+    '::1',
+    'test.local',
+  ]) {
+    assert.equal(
+      isLanSdp(lanDescription('offer', [udpHost, udpHost.replace('192.168.4.22', ip)]), 'offer'),
+      false,
+    );
+  }
+  for (const invalid of [
+    undefined,
+    {},
+    answer,
+    offer.replace(' udp ', ' tcp '),
+    offer.replace(' host ', ' relay '),
+    offer.replace(' host ', ' srflx '),
+    offer.replace('49601', '65536'),
+    offer.replace('49601', '0'),
+    offer.replace('0.0.0.0', '10.0.0.2'),
+    offer.replace('127.0.0.1', '203.0.113.10'),
+    offer.replace('192.168.4.22', '192.168.4.22\rgarbage'),
+    offer + 'm=audio 9 RTP/AVP 0\r\n',
+    offer + 'a=remote-candidates:1 203.0.113.2 10000\r\n',
+    offer + udpHost + ' raddr 10.3.1.2 rport 13\r\n',
+    offer + 's=' + 'a'.repeat(12 * 1024),
+  ])
+    assert.equal(isLanSdp(invalid, 'offer'), false);
+  assert.equal(isLanSdp(offer, 'answer'), false);
+  assert.equal(isLanSdp(answer.replace('0.0.0.0', '10.0.0.1'), 'answer'), false);
+  assert.equal(isLanSdp(answer + 'a=CANDIDATE:1 1 udp 2 10.0.0.1 1234 typ host', 'answer'), false);
+});
+
+test('LAN ready and open before authentication do not grant a peer', async (t) => {
+  const h = await harness(t);
+  const pc = await h.socket(true, undefined, undefined, { type: 'desktop.lan.ready' });
+  const phone = await h.socket();
+  await phone.take('presence.update');
+  phone.send({ type: 'mobile.lan.open' });
+  phone.send({ type: 'mobile.state.request' });
+  await phone.take('presence.update');
+  assert.equal(
+    phone.messages.some((m) => m.type === 'lan.available'),
+    false,
+  );
+  pc.send({ type: 'desktop.lan.ready' });
+  await phone.take('lan.available');
+  const other = await h.socket(false, undefined, undefined, { type: 'mobile.lan.open' });
+  await other.take('lan.available');
+  await desktopSync(pc);
+  assert.equal(
+    pc.messages.some((m) => m.type === 'lan.open'),
+    false,
+  );
+});
+
+test('LAN ready is opt-in, advertised to visible tabs once and again after a return to foreground', async (t) => {
+  const h = await harness(t),
+    pc = await h.socket(true),
+    phone = await h.socket();
+  assert.equal(pc.hello.lanVersion, 1);
+  assert.equal(phone.hello.lanVersion, undefined);
+  await phone.take('presence.update');
+  phone.send({ type: 'desktop.lan.ready' });
+  phone.send({ type: 'mobile.lan.open' });
+  phone.send({ type: 'cloud.presence', visible: false });
+  await phone.take('presence.update');
+  pc.send({ type: 'desktop.lan.ready' });
+  await desktopSync(pc);
+  phone.send({ type: 'mobile.lan.open' });
+  phone.send({ type: 'cloud.presence', visible: false });
+  await phone.take('presence.update');
+  await desktopSync(pc);
+  assert.ok(!pc.messages.some((m) => m.type === 'lan.open'));
+  assert.ok(!phone.messages.some((m) => m.type === 'lan.available'));
+  phone.send({ type: 'cloud.presence', visible: true });
+  await phone.take('lan.available');
+  await phone.take('presence.update');
+  phone.send({ type: 'cloud.presence', visible: true });
+  await phone.take('presence.update');
+  assert.ok(!phone.messages.some((m) => m.type === 'lan.available'));
+  const tab = await h.socket();
+  await tab.take('lan.available');
+  const peerId = await openLan(pc, phone);
+  phone.send({ type: 'cloud.presence', visible: false });
+  assert.equal((await pc.take('lan.close')).peerId, peerId);
+  phone.send({ type: 'cloud.presence', visible: true });
+  await phone.take('lan.available');
+  assert.notEqual(await openLan(pc, phone), peerId);
+});
+
+test('LAN signals are ordered, scoped to one socket, and cannot be replayed by another tab', async (t) => {
+  const h = await harness(t),
+    pc = await h.socket(true),
+    one = await h.socket(),
+    two = await h.socket();
+  pc.send({ type: 'desktop.lan.ready' });
+  await Promise.all([one.take('lan.available'), two.take('lan.available')]);
+  const a = await openLan(pc, one),
+    b = await openLan(pc, two);
+  assert.notEqual(a, b);
+  await one.take('presence.update');
+  await two.take('presence.update');
+  one.send(lanAnswer(a));
+  one.send({ type: 'mobile.lan.open' });
+  one.send({ type: 'mobile.lan.close', peerId: b });
+  one.send({ type: 'mobile.state.request' });
+  await one.take('presence.update');
+  pc.send({ ...lanOffer(a), extra: 'ignored' });
+  assert.deepEqual(await one.take('lan.offer'), { type: 'lan.offer', peerId: a, sdp: offer });
+  two.send(lanAnswer(a));
+  two.send({ type: 'mobile.state.request' });
+  await two.take('presence.update');
+  one.send(lanAnswer(a));
+  assert.deepEqual(await pc.take('lan.answer'), { type: 'lan.answer', peerId: a, sdp: answer });
+  pc.send(lanOffer(a));
+  one.send(lanAnswer(a));
+  one.send({ type: 'mobile.lan.close', peerId: a });
+  assert.equal((await pc.take('lan.close')).peerId, a);
+  pc.send(lanOffer(a));
+  pc.send(lanOffer(b));
+  assert.equal((await two.take('lan.offer')).peerId, b);
+  pc.send({ type: 'desktop.lan.close', peerId: b });
+  assert.equal((await two.take('lan.close')).peerId, b);
+  await desktopSync(pc);
+  assert.ok(!pc.messages.some((m) => m.type.startsWith('lan.')));
+  assert.ok(!one.messages.some((m) => m.type === 'lan.offer'));
+});
+
+test('LAN negotiation closes on unsafe SDP and cloud commands remain usable', async (t) => {
+  const h = await harness(t),
+    pc = await h.socket(true),
+    phone = await h.socket();
+  pc.send({ type: 'desktop.lan.ready' });
+  await phone.take('lan.available');
+  const bad = await openLan(pc, phone);
+  pc.send(lanOffer(bad, offer.replace('192.168.4.22', '203.0.113.1')));
+  assert.equal((await phone.take('lan.close')).peerId, bad);
+  assert.equal((await pc.take('lan.close')).peerId, bad);
+  assert.ok(!phone.messages.some((m) => m.type === 'lan.offer'));
+  const id = await openLan(pc, phone);
+  pc.send(lanOffer(id));
+  await phone.take('lan.offer');
+  phone.send(lanAnswer(id, offer));
+  assert.equal((await pc.take('lan.close')).peerId, id);
+  assert.ok(!pc.messages.some((m) => m.type === 'lan.answer'));
+  const command = { name: 'pause', issuedAt: Date.now(), commandId: randomUUID() };
+  phone.send({ type: 'mobile.command', command });
+  assert.deepEqual((await pc.take('command.relay')).command, command);
+});
+
+test('LAN sessions stop at desktop epoch changes and either endpoint disconnecting', async (t) => {
+  const h = await harness(t),
+    pc = await h.socket(true),
+    phone = await h.socket();
+  pc.send({ type: 'desktop.lan.ready' });
+  await phone.take('lan.available');
+  const old = await openLan(pc, phone);
+  const next = await h.socket(true);
+  assert.equal((await phone.take('lan.close')).peerId, old);
+  next.send({ type: 'desktop.lan.ready' });
+  await phone.take('lan.available');
+  next.send(lanOffer(old));
+  const id = await openLan(next, phone);
+  assert.notEqual(id, old);
+  assert.ok(!phone.messages.some((m) => m.type === 'lan.offer'));
+  phone.ws.close();
+  assert.equal((await next.take('lan.close')).peerId, id);
+  const fresh = await h.socket();
+  await fresh.take('lan.available');
+  const third = await openLan(next, fresh);
+  next.ws.close();
+  assert.equal((await fresh.take('lan.close')).peerId, third);
+});
+
+test('LAN closes every session on desktop revocation, phone sign-out or device retirement', async (t) => {
+  for (const action of ['desktop', 'phone', 'retire']) {
+    const h = await harness(t),
+      pc = await h.socket(true),
+      phone = await h.socket();
+    pc.send({ type: 'desktop.lan.ready' });
+    await phone.take('lan.available');
+    const peerId = await openLan(pc, phone);
+    if (action === 'desktop') pc.send({ type: 'desktop.revoke', bindingId: 'phone' });
+    if (action === 'phone')
+      assert.equal(
+        (
+          await h.api('/api/session', {
+            method: 'DELETE',
+            cookie: '__Host-orange_session=' + h.mobileToken,
+          })
+        ).status,
+        200,
+      );
+    if (action === 'retire')
+      assert.equal(
+        (
+          await h.api('/api/admin/device/revoke', {
+            method: 'POST',
+            data: { deviceId: 'pc' },
+            adminAuth: true,
+          })
+        ).status,
+        200,
+      );
+    assert.equal((await pc.take('lan.close')).peerId, peerId);
+    assert.equal((await phone.take('lan.close')).peerId, peerId);
+    if (action !== 'retire') await phone.take('revoked');
+  }
+});
+
+test('LAN peer count is bounded across tabs sharing a binding', async (t) => {
+  const h = await harness(t),
+    pc = await h.socket(true);
+  pc.send({ type: 'desktop.lan.ready' });
+  await desktopSync(pc);
+  for (let i = 0; i < 4; i++) await openLan(pc, await h.socket());
+  const last = await h.socket();
+  await last.take('presence.update');
+  last.send({ type: 'mobile.lan.open' });
+  last.send({ type: 'mobile.state.request' });
+  await last.take('presence.update');
+  await desktopSync(pc);
+  assert.ok(!pc.messages.some((m) => m.type === 'lan.open'));
+});
+
+test('a different desktop cannot revoke a phone or intercept its LAN connection', async (t) => {
+  const h = await enrollingHarness(t);
+  const other = freshIdentity();
+  assert.equal((await enroll(h, other)).status, 201);
+  const pc = await h.socket(true),
+    phone = await h.socket(),
+    second = await h.socket(true, undefined, other);
+  pc.send({ type: 'desktop.lan.ready' });
+  await phone.take('lan.available');
+  const id = await openLan(pc, phone);
+  second.send({ type: 'desktop.lan.ready' });
+  second.send(lanOffer(id));
+  second.send({ type: 'desktop.lan.close', peerId: id });
+  second.send({ type: 'desktop.revoke', bindingId: 'phone' });
+  await second.take('bindings.list');
+  assert.equal(
+    (await h.api('/api/session', { cookie: '__Host-orange_session=' + h.mobileToken })).status,
+    200,
+  );
+  pc.send(lanOffer(id));
+  assert.equal((await phone.take('lan.offer')).peerId, id);
+  phone.send(lanAnswer(id));
+  assert.equal((await pc.take('lan.answer')).peerId, id);
+  assert.ok(!phone.messages.some((m) => m.type === 'revoked' || m.type.startsWith('lan.')));
+  assert.ok(!second.messages.some((m) => m.type.startsWith('lan.')));
 });

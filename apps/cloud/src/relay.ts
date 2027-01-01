@@ -41,6 +41,7 @@ import {
 } from './security';
 import type { Env } from './index';
 import { enrollDevice } from './enrollment';
+import { isLanSdp } from './lan';
 
 // 休眠后仍可核对 getQueue 回执。沿用原有收据，只保存请求摘要，不保存歌曲列表。
 function pagePrefix(token: string, offset: number): string {
@@ -56,6 +57,8 @@ interface Attachment {
   connectedAt: number;
   lastSeen: number;
   visible?: boolean;
+  lanReady?: boolean;
+  lan?: { peerId: string; epoch: number; phase: 'open' | 'offered' | 'answered'; expiresAt: number };
   previewId?: string;
   previewAt?: number;
   preview?: { owner: string; token: string };
@@ -196,7 +199,10 @@ export class RelayHub extends DurableObject<Env> {
     if (d) {
       this.store.sql.exec('UPDATE devices SET epoch=epoch+1 WHERE id=?', d.id);
       a.epoch = this.store.device(d.id)!.epoch;
-      for (const old of this.ctx.getWebSockets('desktop:' + d.id)) old.close(4001, 'REPLACED');
+      for (const old of this.ctx.getWebSockets('desktop:' + d.id)) {
+        this.releaseDesktopLan(old);
+        old.close(4001, 'REPLACED');
+      }
       this.store.touch('devices', d.id, now);
     } else this.store.touch('bindings', b!.id, now);
     const sockets = new WebSocketPair();
@@ -234,10 +240,24 @@ export class RelayHub extends DurableObject<Env> {
         this.error(ws, 'INVALID_COMMAND', '消息必须是对象');
         return;
       }
+      if (typeof value.type === 'string' && /^(desktop|mobile)\.lan\./.test(value.type)) {
+        // 可选信令独立于旧版协议。无效或过期信令不得破坏云端遥控。
+        if (a.hello && value.type.startsWith(a.role + '.')) {
+          ws.serializeAttachment(a);
+          this.lanSignal(ws, a, value);
+        }
+        return;
+      }
       if (value.type === 'cloud.presence' && a.role === 'mobile' && a.hello) {
+        const wasVisible = a.visible;
         a.visible = value.visible !== false;
-        if (a.visible) this.store.touch('bindings', a.bindingId!, Date.now());
-        else this.releasePreview(a);
+        if (a.visible) {
+          this.store.touch('bindings', a.bindingId!, Date.now());
+          if (!wasVisible) this.advertiseLan(ws, a);
+        } else {
+          this.releaseLan(ws, a);
+          this.releasePreview(a);
+        }
         ws.serializeAttachment(a);
         this.presence(ws, a.deviceId);
         this.subscription(a.deviceId);
@@ -276,6 +296,7 @@ export class RelayHub extends DurableObject<Env> {
           serverTime: Date.now(),
           heartbeatIntervalMs: 25_000,
           cloudVersion: 1,
+          ...(a.role === 'desktop' ? { lanVersion: 1 } : {}),
           epoch: a.epoch,
         });
         if (a.role === 'desktop') {
@@ -296,6 +317,7 @@ export class RelayHub extends DurableObject<Env> {
           this.presence(ws, a.deviceId);
           this.sendState(ws, a.deviceId);
           this.subscription(a.deviceId);
+          this.advertiseLan(ws, a);
         }
         return;
       }
@@ -346,8 +368,10 @@ export class RelayHub extends DurableObject<Env> {
             this.bindings(ws, a);
             return;
           case 'desktop.revoke':
-            this.store.revoke(msg.bindingId, a.deviceId, Date.now());
-            this.terminate(msg.bindingId);
+            if (this.store.binding(msg.bindingId)?.device_id === a.deviceId) {
+              this.store.revoke(msg.bindingId, a.deviceId, Date.now());
+              this.terminate(msg.bindingId);
+            }
             this.bindings(ws, a);
             return;
           case 'desktop.cover': {
@@ -431,6 +455,113 @@ export class RelayHub extends DurableObject<Env> {
       desktop.serializeAttachment(attachment);
       this.send(desktop, { type: 'cloud.subscription', active });
     }
+  }
+  // 协商状态只随手机这条 WebSocket 休眠，同一授权的两个标签页也不能互相接管。
+  private advertiseLan(ws: WebSocket, a: Attachment): void {
+    if (!a.visible || !a.hello || a.lan) return;
+    const desktop = this.desktop(a.deviceId);
+    if (desktop && this.identity(desktop).lanReady) this.send(ws, { type: 'lan.available' });
+  }
+  private releaseLan(
+    ws: WebSocket,
+    a: Attachment,
+    desktop?: WebSocket,
+    initiator?: 'desktop' | 'mobile',
+  ): void {
+    if (!a.lan) return;
+    desktop ??= this.desktop(a.deviceId);
+    const { peerId, epoch } = a.lan;
+    delete a.lan;
+    if (ws.readyState === 1) {
+      ws.serializeAttachment(a);
+      if (initiator !== 'mobile') this.send(ws, { type: 'lan.close', peerId });
+    }
+    if (initiator !== 'desktop' && desktop && this.identity(desktop).epoch === epoch)
+      this.send(desktop, { type: 'lan.close', peerId });
+  }
+  private releaseDesktopLan(desktop: WebSocket): void {
+    const a = this.identity(desktop);
+    if (!a.lanReady) return;
+    for (const ws of this.ctx.getWebSockets('device:' + a.deviceId)) {
+      const phone = this.identity(ws);
+      if (phone.lan?.epoch === a.epoch) this.releaseLan(ws, phone, desktop);
+    }
+  }
+  private lanSignal(ws: WebSocket, a: Attachment, msg: Record<string, unknown>): void {
+    if (!a.hello || ws.readyState !== 1) return;
+    const now = Date.now();
+    if (a.role === 'desktop') {
+      if (msg.type === 'desktop.lan.ready') {
+        if (a.lanReady) return;
+        a.lanReady = true;
+        ws.serializeAttachment(a);
+        for (const phone of this.ctx.getWebSockets('device:' + a.deviceId)) {
+          const m = this.identity(phone);
+          if (m.role === 'mobile' && m.hello && m.visible && this.alive(phone))
+            this.send(phone, { type: 'lan.available' });
+        }
+        return;
+      }
+      if (
+        !a.lanReady ||
+        typeof msg.peerId !== 'string' ||
+        (msg.type !== 'desktop.lan.offer' && msg.type !== 'desktop.lan.close')
+      )
+        return;
+      for (const phone of this.ctx.getWebSockets('device:' + a.deviceId)) {
+        const m = this.identity(phone);
+        const peer = m.lan;
+        if (!peer || peer.peerId !== msg.peerId || peer.epoch !== a.epoch) continue;
+        if (msg.type === 'desktop.lan.close') return this.releaseLan(phone, m, ws, 'desktop');
+        if (!m.visible || !this.alive(phone)) return this.releaseLan(phone, m, ws);
+        if (peer.phase !== 'open') return;
+        if (peer.expiresAt <= now || !isLanSdp(msg.sdp, 'offer')) return this.releaseLan(phone, m, ws);
+        peer.phase = 'offered';
+        phone.serializeAttachment(m);
+        if (!this.send(phone, { type: 'lan.offer', peerId: peer.peerId, sdp: msg.sdp }))
+          this.releaseLan(phone, m, ws);
+        return;
+      }
+      return;
+    }
+
+    if (!a.visible || !a.bindingId) return;
+    const desktop = this.desktop(a.deviceId);
+    if (!desktop) {
+      if (a.lan) this.releaseLan(ws, a);
+      return;
+    }
+    const target = this.identity(desktop);
+    if (a.lan && (a.lan.epoch !== target.epoch || (a.lan.phase !== 'answered' && a.lan.expiresAt <= now)))
+      this.releaseLan(ws, a, desktop);
+    if (!target.lanReady) return;
+    if (msg.type === 'mobile.lan.open') {
+      if (a.lan || !this.store.allow('lan:' + a.bindingId, 1, 5, now)) return;
+      const peers = this.ctx.getWebSockets('binding:' + a.bindingId).filter((other) => {
+        const peer = this.identity(other).lan;
+        return (
+          peer?.epoch === target.epoch &&
+          (peer.phase === 'answered' || peer.expiresAt > now) &&
+          this.alive(other)
+        );
+      });
+      if (peers.length >= 4) return;
+      const peerId = generateId('peer');
+      a.lan = { peerId, epoch: target.epoch, phase: 'open', expiresAt: now + 20_000 };
+      ws.serializeAttachment(a);
+      if (!this.send(desktop, { type: 'lan.open', peerId, bindingId: a.bindingId }))
+        this.releaseLan(ws, a, desktop);
+      return;
+    }
+    const peer = a.lan;
+    if (!peer || peer.peerId !== msg.peerId) return;
+    if (msg.type === 'mobile.lan.close') return this.releaseLan(ws, a, desktop, 'mobile');
+    if (msg.type !== 'mobile.lan.answer' || peer.phase !== 'offered') return;
+    if (!isLanSdp(msg.sdp, 'answer')) return this.releaseLan(ws, a, desktop);
+    peer.phase = 'answered';
+    ws.serializeAttachment(a);
+    if (!this.send(desktop, { type: 'lan.answer', peerId: peer.peerId, sdp: msg.sdp }))
+      this.releaseLan(ws, a, desktop);
   }
   private releasePreview(a: Attachment, token?: string): void {
     if (!a.previewId) return;
@@ -639,7 +770,9 @@ export class RelayHub extends DurableObject<Env> {
   }
   private terminate(id: string): void {
     for (const ws of this.ctx.getWebSockets('binding:' + id)) {
-      this.releasePreview(this.identity(ws));
+      const a = this.identity(ws);
+      this.releaseLan(ws, a);
+      this.releasePreview(a);
       this.send(ws, { type: 'revoked', reason: '授权已撤销' });
       ws.close(4003, 'REVOKED');
     }
@@ -649,9 +782,12 @@ export class RelayHub extends DurableObject<Env> {
     try {
       ws.close(code === 1006 ? 1000 : code);
     } catch {}
-    if (a.role === 'desktop' && !this.desktop(a.deviceId))
-      this.broadcast(a.deviceId, { type: 'presence.update', deviceId: a.deviceId, online: false });
-    if (a.role === 'mobile') {
+    if (a.role === 'desktop') {
+      this.releaseDesktopLan(ws);
+      if (!this.desktop(a.deviceId))
+        this.broadcast(a.deviceId, { type: 'presence.update', deviceId: a.deviceId, online: false });
+    } else {
+      this.releaseLan(ws, a);
       this.releasePreview(a);
       this.subscription(a.deviceId);
     }
@@ -783,6 +919,7 @@ export class RelayHub extends DurableObject<Env> {
     }
     if (path === '/api/admin/device/revoke' && req.method === 'POST') {
       const id = text((await body(req)).deviceId);
+      for (const desktop of this.ctx.getWebSockets('desktop:' + id)) this.releaseDesktopLan(desktop);
       this.store.sql.exec('UPDATE devices SET revoked_at=? WHERE id=?', Date.now(), id);
       for (const ws of this.ctx.getWebSockets('device:' + id))
         this.error(ws, 'INVALID_TOKEN', '电脑凭证已撤销', true);

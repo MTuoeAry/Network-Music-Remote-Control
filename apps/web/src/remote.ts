@@ -22,6 +22,7 @@ import {
 } from '@nmrc/protocol';
 
 import { loadBinding, saveBinding, clearBinding, persistBindingCookie } from './storage';
+import { LanLink } from './lan';
 import { saveTimerMinutes } from './timer-preferences';
 import { cloudRequest, pairCloud, restoreCloudSession } from './cloud-session';
 
@@ -124,6 +125,20 @@ export class RemoteClient {
   private destroyed = false;
   private cloudHeartbeat: number | null = null;
   private cloudEpoch: number | null = null;
+  private lan?: LanLink;
+
+  private receiveLan(data: string): void {
+    if (this.destroyed || this.state.revoked || !this.state.deviceOnline ||
+        this.state.link !== 'online' || this.socket?.readyState !== WebSocket.OPEN) return;
+    try {
+      const frame = JSON.parse(data);
+      if (this.cloudEpoch === null || frame.epoch !== this.cloudEpoch ||
+          (frame.type !== 'command.result' && frame.type !== 'state.update')) return;
+      const message = this.parse(data);
+      if (message) this.handleMessage(message);
+    } catch { /* A malformed data channel message cannot affect the relay. */ }
+  }
+
   private cloudClockOffset = 0;
 
   private state: RemoteState = {
@@ -155,6 +170,8 @@ export class RemoteClient {
   }
 
   private update(patch: Partial<RemoteState>): void {
+    if ((patch.link && patch.link !== 'online') || patch.deviceOnline === false || patch.revoked)
+      this.lan?.close();
     const disconnected = (patch.link !== undefined && patch.link !== 'online') ||
       patch.deviceOnline === false || patch.revoked || patch.playback === null;
     const queue = this.state.playback?.queue;
@@ -342,6 +359,7 @@ export class RemoteClient {
 
   /** 丢弃当前连接（不触发 onclose 的重连调度，由调用方决定下一步）。 */
   private discardSocket(): void {
+    this.lan?.close();
     const socket = this.socket;
     this.socket = null;
     this.socketCreatedAt = 0;
@@ -392,7 +410,14 @@ export class RemoteClient {
         try {
           const raw = JSON.parse(event.data);
           if (raw.type === 'cloud.pong') return;
+          if (typeof raw.type === 'string' && raw.type.startsWith('lan.')) {
+            this.lan ??= new LanLink(frame => this.send(frame), data => this.receiveLan(data));
+            this.lan.handle(raw);
+            return;
+          }
           if (raw.type === 'state.update' && typeof raw.epoch === 'number') {
+            if (this.cloudEpoch !== null && raw.epoch < this.cloudEpoch) return;
+            if (this.cloudEpoch !== null && this.cloudEpoch !== raw.epoch) this.lan?.close();
             if (this.cloudEpoch !== raw.epoch) { this.cloudEpoch = raw.epoch; this.clearPending(); this.update({ playback: null }); }
           }
         } catch { return; }
@@ -475,6 +500,8 @@ export class RemoteClient {
         return;
 
       case 'state.update': {
+        // 同一桌面会话内，较慢的云端副本不能覆盖刚收到的直连快照。
+        if (this.cloud && this.state.playback && msg.state.seq < this.state.playback.seq) return;
         const pending = this.state.pending;
         this.update({ playback: msg.state, link: 'online' });
         if (isQueuePlayback(pending?.name) && !this.state.pending) {
@@ -677,7 +704,9 @@ export class RemoteClient {
     if (params?.repeatMode !== undefined) command.repeatMode = params.repeatMode;
     if (params?.shuffleEnabled !== undefined) command.shuffleEnabled = params.shuffleEnabled;
 
-    const sent = this.send({ type: 'mobile.command', command });
+    const direct = this.cloud && this.socket?.readyState === WebSocket.OPEN && this.cloudEpoch !== null &&
+      this.state.link === 'online' && this.state.deviceOnline && this.lan?.tryCommand(command);
+    const sent = direct || this.send({ type: 'mobile.command', command });
     if (!sent) {
       this.setError('连接已断开，正在重连…');
       this.reconnectNow();
@@ -780,6 +809,7 @@ export class RemoteClient {
   }
 
   private async unbindCloud(): Promise<void> {
+    this.lan?.close();
     try {
       await cloudRequest(this.serverBase, '/api/session', { method: 'DELETE' });
       clearBinding(); this.clearPending();
@@ -886,6 +916,7 @@ export class RemoteClient {
     });
     document.addEventListener('visibilitychange', () => {
       if (!document.hidden) kick();
+      else this.lan?.close();
       if (this.cloud && this.state.link === 'online' && this.socket?.readyState === WebSocket.OPEN) {
         this.send({ type: 'cloud.ping' });
         this.send({ type: 'cloud.presence', visible: !document.hidden });
@@ -926,6 +957,7 @@ export class RemoteClient {
 
   destroy(): void {
     this.destroyed = true;
+    this.lan?.close();
     this.clearQueueRequest();
     if (this.errorTimer !== null) window.clearTimeout(this.errorTimer);
     if (this.reconnectTimer !== null) window.clearTimeout(this.reconnectTimer);
