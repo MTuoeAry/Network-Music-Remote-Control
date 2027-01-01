@@ -22,6 +22,28 @@ internal static class QueueChecks
         Check(!NetEaseQueuePanel.AcceptFocus(20, 2, 10, 1, true, true, true));
         Console.WriteLine("PASS: queue accepts player foreground and covered windows, rejecting popups and invalid focus");
 
+        int reads = 0, primes = 0, waits = 0;
+        var late = NetEaseQueuePanel.WaitForControl(() => ++reads == 7 ? "ready" : null,
+            _ => primes++, _ => waits++, () => { }, 10, 90);
+        Check(late == "ready" && reads == 7 && primes == 6 && waits == 6);
+        Check(NetEaseQueuePanel.WaitForControl(() => "ready", _ => throw new Exception(),
+            _ => throw new Exception(), () => { }, 10, 90) == "ready");
+        reads = 0;
+        Check(NetEaseQueuePanel.WaitForControl<string>(() => { reads++; return null; },
+            _ => { }, _ => { }, () => { }, 3, 90) == null && reads == 4);
+        using (var cancel = new CancellationTokenSource())
+        {
+            reads = 0;
+            try
+            {
+                NetEaseQueuePanel.WaitForControl<string>(() => { reads++; return null; },
+                    _ => { }, _ => cancel.Cancel(), cancel.Token.ThrowIfCancellationRequested, 10, 90);
+                throw new Exception("Cancellation ignored while waiting for playlist");
+            }
+            catch (OperationCanceledException) { Check(reads == 1); }
+        }
+        Console.WriteLine("PASS: late toolbar and queue controls are read with bounded waits and cancellation");
+
         const string json = """
         {"list":[
           {"resourceType":"track","trackId":"42","resourceId":"42","displayOrder":1,

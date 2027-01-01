@@ -354,6 +354,24 @@ internal sealed class NetEasePlayMode
         return (bounds.left + (bounds.right - bounds.left) / 2, bounds.top + (bounds.bottom - bounds.top) / 2);
     }
 
+    // 重启后 CEF 有时只返回一个 offscreen 的空根节点，连 MSAA 的尺寸也是 0。
+    // 只读查询同一播放器的宿主层，再重新取得渲染器；不能据此推断播放状态。
+    internal static void PrimeRenderer(CUIAutomation8 ui, nint renderer, int pid)
+    {
+        if (NetEaseSeek.Locate(pid) is { } window && window.Attached(renderer))
+        {
+            foreach (var handle in new[] { window.Host, window.Browser, window.Widget })
+                _ = ui.ElementFromHandle(handle).CurrentBoundingRectangle;
+        }
+        var root = ui.ElementFromHandle(renderer);
+        if (root.GetCurrentPattern(LegacyAccessiblePattern) is not IUIAutomationLegacyIAccessiblePattern client ||
+            client.GetIAccessible() is not { } document) return;
+        document.accLocation(out int left, out int top, out int w, out int h, client.CurrentChildId);
+        var bounds = w > 0 && h > 0 ? default : root.CurrentBoundingRectangle;
+        if (ProbePoint(left, top, w, h, bounds) is { } point)
+            _ = document.accHitTest(point.X, point.Y);
+    }
+
     private Reading? Read(Reading? expected = null, Func<bool>? allowInvoke = null)
     {
         var toolbar = _toolbar;
@@ -376,15 +394,10 @@ internal sealed class NetEasePlayMode
                     // accChildCount 常为 1），内容树尚未构建。用只读的命中查询促使 CEF 构建无障碍树，
                     // 等下一次常规轮询重新定位；不点击、不激活窗口。限频避免每轮都触发。
                     long probeNow = Environment.TickCount64;
-                    if (probeNow - _probeAt >= 800 &&
-                        root.GetCurrentPattern(LegacyAccessiblePattern) is IUIAutomationLegacyIAccessiblePattern client &&
-                        client.GetIAccessible() is { } document)
+                    if (probeNow - _probeAt >= 800)
                     {
                         _probeAt = probeNow;
-                        document.accLocation(out int left, out int top, out int w, out int h, client.CurrentChildId);
-                        var bounds = w > 0 && h > 0 ? default : root.CurrentBoundingRectangle;
-                        if (ProbePoint(left, top, w, h, bounds) is { } point)
-                            _ = document.accHitTest(point.X, point.Y);
+                        PrimeRenderer(ui, renderer.Window, renderer.Pid);
                     }
                     return null;
                 }

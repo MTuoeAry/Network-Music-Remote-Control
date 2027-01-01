@@ -94,6 +94,20 @@ internal static class NetEaseQueueControl
         token.ThrowIfCancellationRequested();
         if (Interlocked.Exchange(ref _busy, 1) != 0) throw new InvalidOperationException("播放队列正在操作");
         try { new NetEaseQueuePanel(songs, token).Run(action); }
+        catch (InvalidOperationException ex)
+        {
+            var stage = ex.Message switch
+            {
+                "缺少播放栏" => "toolbar-unavailable",
+                "未打开播放列表" => "panel-not-ready",
+                "列表入口被遮挡" => "entry-occluded",
+                "队列已变化" => "queue-changed",
+                "窗口已变化" => "window-changed",
+                _ => "validation-failed",
+            };
+            AppService.Log($"QueuePanel: {stage}");
+            throw;
+        }
         finally { Volatile.Write(ref _busy, 0); }
     }
 }
@@ -270,21 +284,39 @@ internal sealed class NetEaseQueuePanel
         return title?.CurrentName == "播放列表" ? title : null;
     }
 
-    private void OpenQueue()
+    // 仅轮询可读控件。不得在循环内打开列表、派发歌曲或补点。
+    internal static T? WaitForControl<T>(Func<T?> read, Action<int> prepare, Action<int> wait,
+        Action guard, int retries, int delay) where T : class
     {
         for (int i = 0; ; i++)
         {
-            cancellation.ThrowIfCancellationRequested();
+            guard();
+            var control = read();
+            if (control != null || i >= retries) return control;
+            prepare(i);
+            wait(delay);
+        }
+    }
+
+    private void OpenQueue()
+    {
+        walker = ui.ControlViewWalker;
+        Element? ReadPlay()
+        {
             try
             {
                 root = ui.ElementFromHandle(renderer) as IUIAutomationElement7
                     ?? throw new InvalidOperationException("无法读取播放窗口");
-                break;
+                return Find("btn_pc_minibar_play", 30011);
             }
-            catch (COMException) when (i < 3) { Wait(150); }
+            catch (COMException) { return null; }
         }
-        walker = ui.ControlViewWalker;
-        var play = Find("btn_pc_minibar_play", 30011) ?? throw new InvalidOperationException("缺少播放栏");
+        var play = WaitForControl(ReadPlay, attempt =>
+        {
+            if (attempt % 4 != 0) return;
+            try { NetEasePlayMode.PrimeRenderer(ui, renderer, window.Pid); }
+            catch (COMException) { /* 下一轮重新取根节点。 */ }
+        }, Wait, Guard, 10, 120) ?? throw new InvalidOperationException("缺少播放栏");
         var sibling = walker.GetNextSiblingElement(play) ?? throw new InvalidOperationException("播放栏结构变化");
         button = walker.GetNextSiblingElement(sibling) ?? throw new InvalidOperationException("缺少列表入口");
         Check(button.CurrentName == "playlist" && button.CurrentControlType == 50011, "列表入口不匹配");
@@ -303,13 +335,7 @@ internal sealed class NetEaseQueuePanel
         else Check(QueueHeading() != null || Find("播放列表") != null, "列表入口被遮挡");
         // 用户自己展开的列表保留，只有本次打开的面板需要收起。
         Refresh();
-        var heading = QueueHeading();
-        for (int retry = 0; heading == null && retry < 3; retry++)
-        {
-            Wait(90);
-            Prime(root);
-            heading = QueueHeading();
-        }
+        var heading = WaitForControl(QueueHeading, _ => Prime(root), Wait, Guard, 10, 90);
         heading ??= Find("播放列表");
         panel = walker.GetParentElement(heading ?? throw new InvalidOperationException("未打开播放列表"))
             ?? throw new InvalidOperationException("未定位播放列表面板");
