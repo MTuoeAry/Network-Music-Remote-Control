@@ -2,6 +2,7 @@
 
 2027-01-01 · 本地开发分支 `codex/mobile-remote-review` · 未发布
 
+> **P2 真机验证准备（2027-01-01，本地未推送/未上线）**：按 [P2 真机验证清单](P2_REAL_DEVICE_CHECKLIST.md) 执行。手机端用 `?diag=1` 打开右下角排查面板（`?diag=0` 关闭，默认不挂载），只在数据通道已打开且有 4 秒内 pong 时显示直连；按指令+路径记录回执与真实状态确认耗时、结果和中位/P95，可复制 JSON（不含令牌、绑定码、SDP、地址、歌曲）。新增 `tools/check-diag.mjs`（记录器单测、面板交互与健康判定、真实 RemoteClient 云端路径/回执/状态确认/失败/超时/覆盖），`check-lan-integration` 增加 `path=lan/cloud`、健康状态与超时记录断言；慢速 1500ms 读回 5 次回执 36–58ms、状态 1549–1594ms。本机已试构建目录版 `EnableLanDirect=true` 测试包到 `.temp/p2-test/`（未启动，`datachannel.dll` 与程序同目录）。
 > **Codex 第二轮审查修复（2027-01-01，提交 `c97a1b3`，本地未推送/未上线）**：撤销授权区分待确认与云端已确认，撤销立即生效、失败/断线保留意图并持久化到 `pending-revocations.json`，重连自动查询列表并有限次幂等补发，云端确认后才完成；界面显示等待联网与自动重试文案。直连/云端取消、连接替换、超时和释放路径清理 `_cloudPending` 并写入终态，保留去重不重放，已开始指令按真实结果收尾；旧连接清理不会误删新记录。Codex `check-pending`/`check-close` 均 `pending:0` 且只执行一次 `next`，`retry` 诊断 `automatic:1`；新增 `check-revocation-recovery` 4 项、`check-command-lifecycle` 3 项与 `check-lan-stress`（100 次真实 WebRTC 建断、20 次路径切换、慢回读连续指令、3 绑定并发、5 轮重连撤销）通过，资源无持续增长；既有直连回归、慢速约 50ms 回执与 36 秒保活通过。未部署、未推送、未操作真实播放器或桌面；真实 iPhone/Safari 仍待验证。
 
 > **Codex 审查修复（2027-01-01，提交 `d85310d`，本地未推送/未上线）**：默认构建撤销记录与执行前核验移出 `LAN_DIRECT`，普通排队与队列点歌均拒绝撤销后未开始指令；云端在手机主动解绑/删除会话时发送 `binding.revoked`，旧中转保持兼容但不提供该通知。直连就绪通知与首条状态任意顺序均可建立直连：首次 epoch 初始化不清理就绪通道，`lan.available` 可携带桌面 epoch，旧连接/旧 epoch 仍隔离。Codex 独立脚本复测两构建 `revokedCommandRan=false`、两顺序 `isLAN=true`/`cloudCommands=[]`/`next` 一次；正式回归 `tools/check-command-revocation.mjs` 与 `tools/check-lan-ordering.mjs` 新增覆盖手机先上线、电脑后启动/重启；其余回归与约 50ms 回执保持。未部署、未推送、未操作真实播放器或桌面；剩余 P2 真机验证。
@@ -80,12 +81,14 @@ try { node tools/check-lan-integration.mjs } finally { $env:NMRC_LAN_TEST_READBA
 
 ### P2 用户方便时再做跨设备验证
 
+> 操作步骤、隔离构建和判定标准见 [P2 真机验证清单](P2_REAL_DEVICE_CHECKLIST.md)；下面保留验收目标原文。
+
 1. 使用独立测试配置和可供手机安全访问的测试站点。先让测试版电脑和 iPhone 在同一路由器下，电脑有线连接也可。用 Safari 和添加到主屏幕两种入口，按原扫码流程授权一次。
 2. 调试界面只在通道已打开且最近有 pong 时显示直连。记录每条命令实际走的路径、执行回执、读取真实变化的时间和执行次数。分别测上／下一首、暂停恢复、系统音量、静音。对比同一设备、同一播放器下云端和直连各 20 次的中位数及 P95。
 3. 锁屏 1 分钟和 5 分钟后恢复。验证先收到真实快照再刷新 UI，切网时不重复切歌。仅在用户同意时测蜂窝网络。手机未收到撤销通知时，旧连接也不能继续操作。
 4. 若 Safari、路由器或权限限制使直连不稳定，保持默认关闭，保留独立修复和原云端路径。无须强求新功能上线。
 
-## 回归与证据
+## 回归与证据（修复前基线：P0/P1 修复前首轮记录，最新结果见 [测试记录](TESTING.md)）
 
 ```powershell
 node node_modules/typescript/bin/tsc --noEmit -p apps/web/tsconfig.json

@@ -1,5 +1,16 @@
 # 测试与实测记录
 
+## 2027-01-01 P2 真机验证准备：排查面板、验证清单与回归（本地未发布）
+
+环境同前（Windows x64、Node 22.23.5、.NET 10、无头 Chrome、回环夹具）；未操作真实播放器/桌面，未替换客户端或授权数据，未部署、未推送，未启动真实桌面程序。
+
+- 新增 `tools/check-diag.mjs` 通过（`.temp/lan-proof/diag.log`）：① `DiagRecorder` 单测：最近秩中位/P95（20 个样本回执中位 100/P95 190、确认中位 1000/P95 1900）、终态幂等与迟到回执、失败/超时/覆盖/取消/计时指令回执确认、500 条上限与淘汰后晚到结果忽略、导出只含白名单字段且不含 token/sdp/title/artist/地址、`clear`。② 面板与 `LanLink.health`：仅通道 open+connected+4 秒内 pong 显示“直连已建立”，无 pong/超时/通道关闭/连接断开均不显示；过期显示“直连心跳超时”；汇总行、最近记录、复制 JSON、清空、收起/展开、卸载；`tryCommand` 与 `health` 同口径且过期时不向通道发送。③ 真实 `RemoteClient`+回环中继：`next` 记录为 `path=cloud`、回执约 40ms、真实状态确认约 180ms、`confirmedBy=state`；失败回执记 `failed`；无响应 5 秒记 `timeout`；连点两条时第一条记 `superseded`、第二条确认；面板同步显示对应文案。
+- `tools/check-lan-integration.mjs`：普通 10 项与 36 秒保活 11 项通过（`.temp/lan-proof/integration.log`、`hold.log`），新增断言：真实直连 `next` 记录 `path=lan/outcome=confirmed/confirmedBy=state` 且 `confirmMs>=resultMs`、`diagnosticsStatus.lan.connected=true`；断链回退 `previous` 记 `path=cloud` 且健康为 false；丢回执的 `setVolume` 终态 `timeout`、`confirmMs=null`。慢速 1500ms 读回连续 5 次首条回执 36/42/58/53/50ms，首条真实状态 1549/1556/1594/1568/1576ms（均早于状态 >1000ms）。
+- 既有回归：`tsc`（web/cloud）、`npm run build:cloud`、`npm run build --workspace=@nmrc/web` 通过；协议 53/53、云端 47/47；桌面普通/直连构建各 82 条 PASS；`check-mobile-session`、`check-queue-transport`、`check-cloud-reconnect`、`check-lan-ordering`、`check-command-lifecycle`、`check-command-revocation`、`check-revocation-recovery`、`check-binding-service`、`check-lan-nodll`、`check-cloud-transport`、`check-cloud-auth-recovery`、`check-lan-stress` 通过（压力 `.temp/lan-proof/stress.log`：100 次 WebRTC 建断、20 次路径切换、慢回读连续指令、3 绑定并发、5 轮断线/恢复/撤销/重连；`pending/active/queue/peers/nativePeers` 归零；内存 623,432→686,216 字节，线程 36→37）。
+- 测试版试构建（未启动）：`dotnet publish apps/desktop/Nmrc.Desktop.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:DebugType=none -p:EnableLanDirect=true -o .temp/p2-test/desktop-folder` 成功，`datachannel.dll` 与 `Nmrc.Desktop.exe` 同目录；单文件发布 206,339,848 字节（内嵌 `datachannel.dll`，原生库加载未启动验证，清单推荐目录版）。正式安装包未重打。
+- 本机 `tools/check-binding-recovery.mjs` 本轮失败：脚本固定启动本机 Edge 无头实例，Edge 在本环境启动超时/退出（与仓库改动无关；该脚本使用旧本地服务器 `apps/server/dist` 与本分支改动无关），未修改脚本。
+- 待办：所有者按 [P2 真机验证清单](P2_REAL_DEVICE_CHECKLIST.md) 部署测试 Worker、启动 `--profile` 测试版并用 iPhone/Safari 完成 S0–S10。
+
 ## 2027-01-01 第二轮 Codex 审查修复复测与压力回归（本地未发布）
 
 环境同前（Windows x64、Node 22.23.5、.NET SDK 10.0.405、无头 Chrome、回环替身与模拟播放器）；未操作真实播放器/桌面，未替换客户端/授权数据，未部署或推送。提交 `c97a1b3`。
