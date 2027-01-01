@@ -1,12 +1,14 @@
 # 安装、更新与少量分享
 
-当前稳定版：**0.5.0**。正式手机入口：<https://music.orangestar.asia/>。
+当前稳定版 **0.5.1**。正式手机入口为 <https://music.orangestar.asia/>。
+
+更新后，若手机上还开着旧版遥控器，请用原浏览器刷新一次，保留现有授权。从此版本起，页面回到前台时会检查更新，新版就绪后可点「刷新使用新版遥控器」。
 
 **0.5.0** 支持新电脑首次自动登记，并新增同网自动直连与网易云队列点歌、进度和模式控制。旧版本可继续通过“设置 → 检查更新”升级，无需重新导入设备文件或绑定手机。验证见[测试记录](TESTING.md)。
 
 ## 日常使用
 
-1. 从[官方 GitHub Release](https://github.com/MTuoeAry/Network-Music-Remote-Control/releases/tag/v0.5.0) 下载 `OrangeRemote-Setup-0.5.0.exe`，按默认选项安装。程序和运行所需组件一起提供，安装到当前用户目录，无需另外配置 .NET、Node、Tunnel 或管理员 PowerShell。
+1. 从[官方 GitHub Release](https://github.com/MTuoeAry/Network-Music-Remote-Control/releases/tag/v0.5.1) 下载 `OrangeRemote-Setup-0.5.1.exe`，按默认选项安装。程序和运行所需组件一起提供，安装到当前用户目录，无需另外配置 .NET、Node、Tunnel 或管理员 PowerShell。
 2. 新电脑首次启动时自动连接，连接成功后显示二维码。失败时检查网络再重试，保留本机配置。已有配置会自动沿用。仅在需要恢复原身份且有原授权文件时，勾选安装器的恢复选项，选择这台电脑原来的 `*.device.json`。
 3. 用手机扫描二维码（需要更换可在“设备管理”重新生成，旧码立即作废），并在电脑上核对确认。配对码一次有效；绑定后日常使用原主屏幕图标，不需要反复配对。
 

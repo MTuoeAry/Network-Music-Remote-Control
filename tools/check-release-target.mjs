@@ -1,9 +1,9 @@
 /**
- * Strict read-only pre-publish guard for Orange Remote v0.5.0.
+ * Strict read-only pre-publish guard for Orange Remote.
  * Verifies the remote tag's actual commit, the expected draft ID and state,
  * version consistency, and the SHA-256 of all four assets downloaded through
  * the GitHub REST API. Never modifies the draft, tag or repository.
- * Run after pushing the branch and tag, before publishing the draft.
+ * Run after pushing the branch and tag: node tools/check-release-target.mjs <version> <draft-id>
  */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -12,22 +12,24 @@ import { createReadStream, readFileSync, statSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { Readable } from 'node:stream';
 
-const version = '0.5.0';
+const version = process.argv[2];
+assert.match(version ?? '', /^\d+\.\d+\.\d+$/, 'Supply the expected release version');
 const tag = 'v' + version;
 const repo = 'MTuoeAry/Network-Music-Remote-Control';
-const expectedDraftId = 506370681;
-const expectedReleaseName = 'Orange Remote 0.5.0';
+const expectedDraftId = Number(process.argv[3]);
+assert.ok(Number.isSafeInteger(expectedDraftId) && expectedDraftId > 0, 'Supply the expected GitHub draft ID');
+const expectedReleaseName = `Orange Remote ${version}`;
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
 const localCommit = git('rev-parse', `${tag}^{commit}`);
 assert.equal(localCommit, git('rev-parse', 'HEAD'), `${tag} must point to the current HEAD`);
 console.log('Local release commit:', localCommit);
 
 const csproj = readFileSync(resolve('apps/desktop/Nmrc.Desktop.csproj'), 'utf8');
-assert.match(csproj, /<Version>0\.5\.0<\/Version>/, 'Desktop project version must be 0.5.0');
+assert.equal(csproj.match(/<Version>([^<]+)<\/Version>/)?.[1], version, 'Desktop project version');
 const latest = JSON.parse(readFileSync(resolve('artifacts/desktop-release/latest.json'), 'utf8'));
-const installerMeta = JSON.parse(readFileSync(resolve('artifacts/desktop-release/installer-0.5.0.json'), 'utf8'));
+const installerMeta = JSON.parse(readFileSync(resolve(`artifacts/desktop-release/installer-${version}.json`), 'utf8'));
 assert.equal(latest.version, version, 'latest.json version');
-assert.equal(installerMeta.version, version, 'installer-0.5.0.json version');
+assert.equal(installerMeta.version, version, 'installer metadata version');
 console.log('PASS local version metadata:', version);
 
 const token = /^password=(.+)$/m.exec(execFileSync('git', ['credential', 'fill'], {
@@ -52,7 +54,7 @@ assert.equal(tagCommit, localCommit, `Remote ${tag} must point to local release 
 console.log('PASS remote tag commit:', tagCommit);
 
 // 2. Draft identity, state and version.
-const release = (await json(`/repos/${repo}/releases`)).find(r => r.tag_name === tag);
+const release = await json(`/repos/${repo}/releases/${expectedDraftId}`);
 assert.ok(release, `${tag} release not found on GitHub`);
 assert.equal(release.id, expectedDraftId, 'Unexpected draft ID');
 assert.equal(release.draft, true, 'Release must still be a draft');
@@ -83,6 +85,7 @@ assert.equal(latest.sizeBytes, local.get('Nmrc.Desktop.exe').size, 'latest.json 
 assert.equal(latest.sha256, local.get('Nmrc.Desktop.exe').sha256, 'latest.json SHA-256');
 console.log('PASS local metadata matches built files');
 assert.equal(release.assets.length, files.length, 'Expected exactly four release assets');
+assert.equal(new Set(release.assets.map(asset => asset.name)).size, files.length, 'Duplicate release asset');
 const assetTimeoutMs = Number(process.env.NMRC_RELEASE_ASSET_TIMEOUT_MS ?? 3600000);
 const maxAttempts = Number(process.env.NMRC_RELEASE_ASSET_ATTEMPTS ?? 8);
 const assetUrl = asset => `${api}/repos/${repo}/releases/assets/${asset.id}`;
