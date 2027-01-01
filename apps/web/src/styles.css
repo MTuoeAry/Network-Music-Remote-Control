@@ -232,6 +232,18 @@ body {
 .cover-wrap[data-empty="true"] {
   background: var(--surface);
 }
+/* 高清封面准备期间的占位动效：背景轻微流光 + 图标呼吸；4 秒后或封面到达即停止。 */
+.cover-wrap[data-loading="true"] {
+  background: linear-gradient(100deg, var(--surface) 25%, var(--surface-hi) 50%, var(--surface) 75%);
+  background-size: 220% 100%;
+  animation: cover-shimmer 1.5s linear infinite;
+}
+.cover-wrap[data-loading="true"] .placeholder { animation: cover-breathe 1.5s ease-in-out infinite; }
+@keyframes cover-shimmer { from { background-position: 200% 0; } to { background-position: -20% 0; } }
+@keyframes cover-breathe { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .cover-wrap[data-loading="true"], .cover-wrap[data-loading="true"] .placeholder { animation: none; }
+}
 
 /* ---------- 曲目信息 ---------- */
 

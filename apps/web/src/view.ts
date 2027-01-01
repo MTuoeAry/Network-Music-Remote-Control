@@ -260,6 +260,25 @@ export function createMainView(handlers: RenderHandlers): MainView {
   let current: RemoteState;
   let disposed = false;
   let coverKey: string | null = null;
+  let coverLoadingTimer: number | undefined;
+  let coverPlaceholderKey = '';
+  /** 封面占位：加载中（高清封面尚未就绪）显示轻微动效，否则静态图标；最迟 4 秒停止动效。 */
+  const setCoverPlaceholder = (loading: boolean, key: string): void => {
+    cover.setAttribute('data-empty', 'true');
+    if (coverLoadingTimer !== undefined) {
+      window.clearTimeout(coverLoadingTimer);
+      coverLoadingTimer = undefined;
+    }
+    if (loading) {
+      cover.setAttribute('data-loading', 'true');
+      coverLoadingTimer = window.setTimeout(() => {
+        coverLoadingTimer = undefined;
+        cover.removeAttribute('data-loading');
+      }, 4000);
+    } else cover.removeAttribute('data-loading');
+    cover.replaceChildren(h('span', { class: 'placeholder', html: ICON_MUSIC }));
+    coverPlaceholderKey = key;
+  };
   let playing = false;
   let muted = false;
   let activeTimer: boolean | null = null;
@@ -490,32 +509,44 @@ export function createMainView(handlers: RenderHandlers): MainView {
       const coverId = caps?.cover ? playback?.track?.coverId : null;
       const nextCover = coverId
         ? `${handlers.serverBase}/api/cover/${encodeURIComponent(coverId)}` : '';
+      const coverTrackKey = [playback?.player?.id ?? '', playback?.track?.title ?? '',
+        playback?.track?.artist ?? '', playback?.track?.album ?? '', coverId ?? ''].join('\n');
+      // 有曲目且播放器支持封面时，空封面代表高清封面仍在准备：显示加载动效。
+      const coverLoading = Boolean(playback?.track?.title) && caps?.cover === true &&
+        (playback?.status === 'playing' || playback?.status === 'paused');
       if (coverKey !== nextCover) {
         coverKey = nextCover;
-        const placeholder = () => {
-          cover.setAttribute('data-empty', 'true');
-          cover.replaceChildren(h('span', { class: 'placeholder', html: ICON_MUSIC }));
-        };
         if (nextCover) {
           cover.removeAttribute('data-empty');
+          cover.removeAttribute('data-loading');
+          if (coverLoadingTimer !== undefined) {
+            window.clearTimeout(coverLoadingTimer);
+            coverLoadingTimer = undefined;
+          }
+          coverPlaceholderKey = '';
           const image = h('img', { alt: '歌曲封面', loading: 'eager', src: nextCover });
           if (coverId && sleeveCoverIds.has(coverId)) image.classList.add('cover-with-sleeve');
           let retries = 0;
           image.addEventListener('error', () => {
             if (disposed || coverKey !== nextCover) return;
-            placeholder();
+            // 失败重试期间继续显示加载动效；重试耗尽后回到静态占位。
+            setCoverPlaceholder(handlers.cloud === true && retries < 3, coverTrackKey);
             if (handlers.cloud && retries < 3) {
               retries++;
               window.setTimeout(() => {
                 if (disposed || coverKey !== nextCover) return;
                 cover.removeAttribute('data-empty');
+                cover.removeAttribute('data-loading');
+                coverPlaceholderKey = '';
                 cover.replaceChildren(image);
                 (image as HTMLImageElement).src = nextCover + '?retry=' + retries;
               }, retries * 1000);
             }
           });
           cover.replaceChildren(image);
-        } else placeholder();
+        } else setCoverPlaceholder(coverLoading, coverTrackKey);
+      } else if (!nextCover && coverPlaceholderKey !== coverTrackKey) {
+        setCoverPlaceholder(coverLoading, coverTrackKey);
       }
       const hasTrack = Boolean(playback?.track?.title);
       text(title, hasTrack ? playback!.track!.title : !playback
