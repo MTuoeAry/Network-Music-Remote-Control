@@ -57,12 +57,17 @@ internal sealed class NetEasePlayMode
     private NetEaseProgress.Sample? _sample;
     private NetEaseProgress.Sample? _queueCandidate;
     private long _progressAt;
+    private string? _progressIssue;
+    private long _probeAt;
     private long? _queueSentAt;
     private bool _readingQueue;
     private bool _canSeek;
 
     internal readonly record struct State(Mode? Mode, NetEaseProgress.Sample? Progress,
         bool CanSeek, NetEaseProgress.Sample? QueueCandidate);
+
+    // 诊断：最近一次后台采样未产出进度的原因（不参与判定）。
+    internal string? ProgressIssue { get { lock (_gate) return _progressIssue; } }
 
     // UIA 可能阻塞。定期在 MTA 后台读取，不让每 300ms 的快照、切歌、音量等待它。
     internal State Snapshot(long generation, NetEaseProgress.Source? source)
@@ -98,10 +103,16 @@ internal sealed class NetEasePlayMode
             {
                 var reading = Read();
                 NetEaseProgress.Sample? sample = null, candidate = null;
+                string? issue = null;
                 if (reading != null && source is { } track && _toolbar is { } bar)
                 {
                     sample = _progress.Read(track, bar.Window, bar.Walker, bar.Raw, bar.Play, sentAt);
                     candidate = _progress.Candidate;
+                    if (sample is null) issue = _progress.LastIssue ?? "no-sample";
+                }
+                else
+                {
+                    issue = reading is null ? "no-toolbar" : source is null ? "no-source" : "no-bar";
                 }
                 lock (_gate)
                 {
@@ -111,6 +122,7 @@ internal sealed class NetEasePlayMode
                     _queueCandidate = candidate;
                     _canSeek = _toolbar?.SeekTarget != null;
                     _progressAt = _sampled;
+                    _progressIssue = issue;
                 }
             });
         }
@@ -145,7 +157,11 @@ internal sealed class NetEasePlayMode
         Task refresh;
         lock (_gate)
         {
-            if (_changing) return null;
+            if (_changing)
+            {
+                AppService.Log("QueuePlay: mode-busy");
+                return null;
+            }
             _changing = true;
             refresh = _refresh;
         }
@@ -171,22 +187,38 @@ internal sealed class NetEasePlayMode
                 mode = await Task.Run(() => Read()?.Value, token).ConfigureAwait(false);
             var controls = session.GetPlaybackInfo().Controls;
             var route = NetEaseDirect.Plan(view, target, insert, mode, controls.IsNextEnabled, controls.IsPreviousEnabled);
-            if (route == null) return null;
+            if (route == null)
+            {
+                AppService.Log($"QueuePlay: no-route order={target.Order - view.Current.Order} next={controls.IsNextEnabled} prev={controls.IsPreviousEnabled}");
+                return null;
+            }
             // 在派发前选定唯一通道。送出后即使拒绝、超时或无法确认，也绝不再补一次点击。
             if (route == NetEaseDirect.Route.Panel)
             {
                 var warm = await preview.UseAsync(view.Descriptor.Token, view.Current.Id,
                     panel => panel.PlayPrepared(view.Songs, target, current, token, AfterDispatch)).ConfigureAwait(false);
                 if (warm.Attempted)
-                    return warm.Row == null || token.IsCancellationRequested ? null :
-                        new NetEaseDirect.Delivery(NetEaseDirect.Route.Panel, warm.Row);
-                return await Task.Run(() =>
+                {
+                    if (warm.Row == null || token.IsCancellationRequested)
+                    {
+                        AppService.Log($"QueuePlay: warm-row-missing cancelled={token.IsCancellationRequested}");
+                        return null;
+                    }
+                    return new NetEaseDirect.Delivery(NetEaseDirect.Route.Panel, warm.Row);
+                }
+                var dispatchedPanel = await Task.Run(() =>
                     NetEaseQueueControl.Play(view.Songs, view.Current, target, current, token, out var row, AfterDispatch)
                         ? new NetEaseDirect.Delivery(NetEaseDirect.Route.Panel, row) : null, token).ConfigureAwait(false);
+                if (dispatchedPanel == null) AppService.Log("QueuePlay: panel-dispatch-failed");
+                return dispatchedPanel;
             }
             await preview.StopAsync().ConfigureAwait(false);
             if (!await NetEaseDirect.SendAsync(route.Value, session, view.Songs, target, current, token)
-                .ConfigureAwait(false)) return null;
+                .ConfigureAwait(false))
+            {
+                AppService.Log($"QueuePlay: direct-send-failed route={route.Value}");
+                return null;
+            }
             AfterDispatch();
             return new NetEaseDirect.Delivery(route.Value);
         }
@@ -340,11 +372,15 @@ internal sealed class NetEasePlayMode
                     condition, TreeTraversalOptions.TreeTraversalOptions_LastToFirstOrder, root);
                 if (play == null)
                 {
-                    // 网易云冷启动可能只返回空的 CEF 根节点。读取 MSAA 客户区以请求
-                    // 构建无障碍树，等下一次常规轮询重新定位，不激活窗口或发送点击。
-                    if (root.GetCurrentPattern(LegacyAccessiblePattern) is IUIAutomationLegacyIAccessiblePattern client &&
-                        client.GetIAccessible() is { } document && document.accChildCount == 0)
+                    // 网易云冷启动或新版 CEF 可能只暴露 MSAA 根节点（且自带一个“调整框大小”子节点，
+                    // accChildCount 常为 1），内容树尚未构建。用只读的命中查询促使 CEF 构建无障碍树，
+                    // 等下一次常规轮询重新定位；不点击、不激活窗口。限频避免每轮都触发。
+                    long probeNow = Environment.TickCount64;
+                    if (probeNow - _probeAt >= 800 &&
+                        root.GetCurrentPattern(LegacyAccessiblePattern) is IUIAutomationLegacyIAccessiblePattern client &&
+                        client.GetIAccessible() is { } document)
                     {
+                        _probeAt = probeNow;
                         document.accLocation(out int left, out int top, out int w, out int h, client.CurrentChildId);
                         var bounds = w > 0 && h > 0 ? default : root.CurrentBoundingRectangle;
                         if (ProbePoint(left, top, w, h, bounds) is { } point)

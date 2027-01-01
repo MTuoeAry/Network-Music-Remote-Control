@@ -12,6 +12,8 @@ internal sealed class NetEaseProgress
     internal readonly record struct Sample(double Position, double Duration, string Token, long ReadAt = 0);
     // 仅供同一次点歌的两次读数比较。首次读数不能单独作为播放中或可跳转的证据。
     internal Sample? Candidate { get; private set; }
+    // 诊断：最近一次采样失败的原因代码，仅在排查日志中使用，不参与判定。
+    internal string? LastIssue { get; private set; }
     private string _token = "";
 
     private readonly string _path = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -85,17 +87,18 @@ internal sealed class NetEaseProgress
         try
         {
             Candidate = null;
+            LastIssue = null;
             var line = FindLine(source, control, raw, play);
-            if (line == null) return null;
+            if (line == null) return Fail("no-line");
             // 前两层为命中区域和缓冲长度，第三层为已播长度。后续小标记不代表进度。
             var bounds = line.CurrentBoundingRectangle;
             int width = bounds.right - bounds.left;
             var hit = raw.GetFirstChildElement(line);
-            if (hit == null) return null;
+            if (hit == null) return Fail("no-hit");
             var rail = raw.GetNextSiblingElement(hit);
-            if (rail == null) return null;
+            if (rail == null) return Fail("no-rail");
             var fill = raw.GetNextSiblingElement(rail);
-            if (fill == null) return null;
+            if (fill == null) return Fail("no-fill");
             var background = rail.CurrentBoundingRectangle;
             var played = fill.CurrentBoundingRectangle;
             // 网易云 3.1.46 在起点返回空的 UIA 矩形。只接受同一控件由 MSAA 实测的
@@ -103,30 +106,44 @@ internal sealed class NetEaseProgress
             if (queueSentAt.HasValue && played.left == 0 && played.top == 0 && played.right == 0 && played.bottom == 0)
             {
                 var legacy = fill.GetCurrentPattern(10018) as IUIAutomationLegacyIAccessiblePattern;
-                if (legacy?.GetIAccessible() is not { } accessible) return null;
+                if (legacy?.GetIAccessible() is not { } accessible) return Fail("zero-unreadable");
                 accessible.accLocation(out int x, out int y, out int w, out int h, legacy.CurrentChildId);
-                if (w != 0 || h <= 0) return null;
+                if (w != 0 || h <= 0) return Fail("zero-bounds");
                 played.left = played.right = x;
                 played.top = y;
                 played.bottom = y + h;
             }
             if (!Aligned(bounds, hit.CurrentBoundingRectangle, background, played) ||
-                (!queueSentAt.HasValue && played.right == bounds.left) ||
-                ReadDuration(source) is not double duration) return null;
+                (!queueSentAt.HasValue && played.right == bounds.left)) return Fail("misaligned");
+            if (ReadDuration(source) is not double duration) return Fail("no-duration");
 
             int filled = played.right - bounds.left;
             long now = Environment.TickCount64;
             if (queueSentAt is long sentAt && !PossibleQueueStart(duration * filled / width, now - sentAt))
+                return Fail("implausible-start");
+            var sample = Observe(source, window, duration, filled, width, now);
+            if (sample is null)
+            {
+                LastIssue = "observe-null";
                 return null;
-            return Observe(source, window, duration, filled, width, now);
+            }
+            LastIssue = null;
+            return sample;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or
             System.Runtime.InteropServices.COMException or InvalidOperationException or ArgumentException or
             InvalidCastException or NotSupportedException or TimeoutException)
         {
             // 时间轴读取失败不能影响模式识别。
+            LastIssue = "exception-" + ex.GetType().Name;
             return null;
         }
+    }
+
+    private Sample? Fail(string issue)
+    {
+        LastIssue = issue;
+        return null;
     }
 
     internal static bool Confirmed(Sample before, Sample after, int seconds, bool playing, double elapsed)

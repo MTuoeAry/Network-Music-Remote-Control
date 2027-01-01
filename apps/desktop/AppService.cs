@@ -812,6 +812,7 @@ public sealed class AppService : IAsyncDisposable
         bool confirmed = false;
         object? page = null;
         string error = play ? "未能确认点歌，请查看电脑播放状态" : "无法读取队列，请重试";
+        long started = Environment.TickCount64;
         try
         {
             if (!play && arg.ValueKind == JsonValueKind.Number && arg.TryGetInt32(out int offset) &&
@@ -845,6 +846,8 @@ public sealed class AppService : IAsyncDisposable
         catch (OperationCanceledException) { }
         catch (Exception ex) { Log($"Queue: {name} failed ({ex.GetType().Name})"); }
         if (relay.ConnectionToken.IsCancellationRequested) return;
+        if (play || !confirmed)
+            Log($"Queue: {name} ok={confirmed} elapsedMs={Environment.TickCount64 - started} error={(confirmed ? "-" : error)}");
         await ReportResultAsync(commandId, confirmed, confirmed ? null : error, page);
         if (play || !confirmed) await SyncCurrentStateAsync();
     }
@@ -876,7 +879,7 @@ public sealed class AppService : IAsyncDisposable
     }
 
     /// <summary>诊断日志：写入用户临时目录，便于排查链路问题。</summary>
-    private static void Log(string message)
+    internal static void Log(string message)
     {
         try
         {

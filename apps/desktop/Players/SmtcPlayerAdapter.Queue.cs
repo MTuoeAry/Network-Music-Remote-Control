@@ -104,22 +104,34 @@ public sealed partial class SmtcPlayerAdapter
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
         deadline.CancelAfter(TimeSpan.FromSeconds(22));
+        long started = Environment.TickCount64;
         lock (_sessionGate)
         {
-            if (_pendingQueue != null || _otherPanelCommands != 0 || token.IsCancellationRequested) return false;
+            if (_pendingQueue != null || _otherPanelCommands != 0 || token.IsCancellationRequested)
+            {
+                AppService.Log($"QueuePlay: rejected pending={_pendingQueue != null} panel={_otherPanelCommands} cancelled={token.IsCancellationRequested} item={itemId} insert={insert}");
+                return false;
+            }
             _pendingQueue = deadline;
         }
+        bool ok = false;
         try
         {
-            return await Task.Run(() => PlayQueueAsync(queueToken, itemId, insert, deadline.Token), deadline.Token)
+            ok = await Task.Run(() => PlayQueueAsync(queueToken, itemId, insert, deadline.Token), deadline.Token)
                 .ConfigureAwait(false);
+            return ok;
         }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { return false; }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            AppService.Log($"QueuePlay: exception {ex.GetType().Name} item={itemId}");
+            return false;
+        }
         finally
         {
             _modes.FinishQueueRead();
             await _preview.StopAsync().ConfigureAwait(false);
             lock (_sessionGate) _pendingQueue = null;
+            AppService.Log($"QueuePlay: {(ok ? "ok" : "failed")} item={itemId} insert={insert} elapsedMs={Environment.TickCount64 - started}");
         }
     }
 
@@ -144,7 +156,16 @@ public sealed partial class SmtcPlayerAdapter
         if (insert) await _preview.StopAsync();
         else await _preview.PauseAsync(queueToken).WaitAsync(token);
         var context = await ReadQueueAsync(queueToken, token);
-        if (context == null || context.View.Target(queueToken, itemId) is not { } target) return false;
+        if (context == null)
+        {
+            AppService.Log("QueuePlay: no-context");
+            return false;
+        }
+        if (context.View.Target(queueToken, itemId) is not { } target)
+        {
+            AppService.Log("QueuePlay: no-target");
+            return false;
+        }
         var (session, revision, status, view) = context;
         // 为播放器实际推进和二次确认留出时间。超时、取消后仅清理面板。
         using var dispatch = CancellationTokenSource.CreateLinkedTokenSource(token);
@@ -173,6 +194,7 @@ public sealed partial class SmtcPlayerAdapter
         var expected = insert ? NetEaseDirect.InsertAfter(view, target) : view.Songs;
         string confirmedToken = queueToken;
         long fastUntil = Environment.TickCount64 + 4200;
+        long started = Environment.TickCount64;
         var check = new NetEaseQueue.PlaybackCheck(view.Songs, target.Id);
         while (SameSession(session, revision, token))
         {
@@ -181,31 +203,49 @@ public sealed partial class SmtcPlayerAdapter
             if (sending.IsCompleted)
             {
                 delivery = await sending;
-                if (delivery == null) return false;
+                if (delivery == null)
+                {
+                    AppService.Log("QueueConfirm: delivery-null");
+                    return false;
+                }
             }
             if (descriptor is { } queue)
             {
-                if (queue.CurrentId != view.Current.Id && queue.CurrentId != target.Id) return false;
+                if (queue.CurrentId != view.Current.Id && queue.CurrentId != target.Id)
+                {
+                    AppService.Log("QueueConfirm: current-moved");
+                    return false;
+                }
                 if (queue.Token != confirmedToken)
                 {
                     // 插播只允许一次版本迁移，且必须精确匹配“把目标移到原曲之后”。
                     if (!insert || confirmedToken != queueToken || !_queue.MatchesInsertion(revision, queue.Token, expected))
+                    {
+                        AppService.Log("QueueConfirm: token-changed");
                         return false;
+                    }
                     confirmedToken = queue.Token;
                 }
             }
-            if (!insert && !_queue.IsCurrent(revision, queueToken)) return false;
+            if (!insert && !_queue.IsCurrent(revision, queueToken))
+            {
+                AppService.Log("QueueConfirm: queue-replaced");
+                return false;
+            }
             if (check.Observe(descriptor?.Token == confirmedToken ? sample : null, delivery))
             {
                 var final = await ReadQueueAsync(confirmedToken, token);
-                return final != null && final.Status == Status.Playing && final.View.Current.Id == target.Id &&
+                bool done = final != null && final.Status == Status.Playing && final.View.Current.Id == target.Id &&
                     SameQueue(session, revision, confirmedToken, token) &&
                     NetEaseQueue.Same(confirmedToken == queueToken ? view.Songs : expected, final.View.Songs, allowShuffleChange: insert);
+                if (!done) AppService.Log("QueueConfirm: final-state-mismatch");
+                return done;
             }
             var delay = Task.Delay(Environment.TickCount64 < fastUntil ? 60 : 350, token);
             if (delivery == null) await Task.WhenAny(sending, delay);
             else await delay;
         }
+        AppService.Log($"QueueConfirm: ended-without-confirm elapsedMs={Environment.TickCount64 - started}");
         return false;
     }
 }

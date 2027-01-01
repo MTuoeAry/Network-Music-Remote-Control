@@ -76,6 +76,7 @@ public sealed partial class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
     private CancellationTokenSource? _pollCts;
     private Task? _pollTask;
     private long _seq;
+    private string? _progressLogState;
     private string? _lastFingerprint;
     private bool _disposed;
     private readonly NetEaseArtworkSource _artworkSource = new();
@@ -314,6 +315,15 @@ public sealed partial class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
                 position = progress.Position;
                 duration = progress.Duration;
                 if (duration is > 1 and <= 86400 && observed.CanSeek) seekToken = progress.Token;
+            }
+            // 诊断：仅在可用性变化时记录一次真实原因，便于排查进度条与点歌确认。
+            string progressState = observed.Progress is not null ? "available"
+                : source is null ? "skipped-source-null"
+                : "unavailable-" + (_modes.ProgressIssue ?? "initial");
+            if (progressState != _progressLogState)
+            {
+                _progressLogState = progressState;
+                AppService.Log($"Progress: {progressState} track={title} status={info.PlaybackStatus}");
             }
         }
         QueueDescriptor? queue = null;
