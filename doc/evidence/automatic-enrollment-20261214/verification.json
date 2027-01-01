@@ -1,0 +1,34 @@
+{
+  "candidateVersion": "0.4.5",
+  "productionChanged": false,
+  "checks": {
+    "legacyServer": 54,
+    "cloud": 28,
+    "workspaceTypecheck": "passed",
+    "desktop": 45,
+    "protocol": 41
+  },
+  "integration": {
+    "localRealWindowAndPairing": "passed",
+    "browserReloadPreservedBinding": "passed",
+    "otherComputerInstaller": "not-tested",
+    "iPhoneCamera": "not-tested",
+    "cloudNativeEnrollmentAndWebSocket": "passed",
+    "offlineRestartPreservedIdentity": "passed",
+    "packagedWindowCapture": "tool-owner-mismatch",
+    "cloudReconnectConfigByteIdentical": "passed",
+    "actualPackageReplacementAndRollback": "passed",
+    "packagedExeFreshProfile": "passed"
+  },
+  "installer": {
+    "version": "0.4.5",
+    "file": "OrangeRemote-Setup-0.4.5.exe",
+    "sizeBytes": 55448063,
+    "sha256": "783723572447a9925a45837653e7811551be20c0d8816aa80ebbc1f4ad1e367a"
+  },
+  "updater": {
+    "version": "0.4.5",
+    "sha256": "26eb0dfe6305fe1fab21b29e63a58c346fcbf6485999fb43150454789b52ea97",
+    "sizeBytes": 199003144
+  }
+}
