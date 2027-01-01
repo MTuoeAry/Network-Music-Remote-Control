@@ -1,5 +1,17 @@
 # 测试与实测记录
 
+## 2027-01-01 P2 真机排查修复、通道徽标与换网提示（本地未发布）
+
+真机（网易云 3.1.46.205697、Windows、iPhone Safari、测试 Worker）与隔离测试环境；未部署、未推送。
+
+- 桌面端修复 `203f079`：真机上点歌失败（`QueuePlay: panel-dispatch-failed`，63ms）与进度条消失（`Progress: unavailable-no-toolbar`）同源。网易云新进程的 CEF 内容树未构建时，UIA 只能看到根节点和一个“调整框大小”子节点，MSAA `accChildCount=1`，旧触发条件 `accChildCount==0` 永不成立；只读探针证实对该根节点执行一次 `accHitTest` 后内容树立即生成（240 个节点，`btn_pc_minibar_play` 可见）。现改为播放键缺失时限频（800ms）做只读命中查询触发建树；探针触发后运行中的测试版 1.3 秒内恢复 `Progress: available`。桌面普通/直连构建各 82 项检查通过。
+- 真机已知限制（未改代码）：网易云“播放详情页”（黑胶 + 歌词页）底部仍保留迷你播放栏按钮（`page_pc_mini_bar`、`btn_pc_minibar_play`），但其整棵无障碍树（240 个节点）没有任何进度滑块或时间文本，无法读取真实位置/时长；详情页期间手机不显示进度条，点歌确认因缺进度推进在 22 秒后超时（日志 `Progress: unavailable-no-line`、`QueuePlay: failed ... elapsedMs=22000`）。点左上角 `∨` 收起详情页回主界面即可恢复；按“不造假”原则不估算进度。
+- 手机端（`apps/web/src/remote.ts`、`lan.ts`、`view.ts`、`styles.css`、`main.ts`）：
+  - `RemoteState.transport` 按与发包相同的口径（通道已打开、连接完成、4 秒内 pong）输出 `lan`/`cloud`，状态栏设备名旁显示「直连」或「云端」徽标；不可控、离线或旧连接时不显示。
+  - 换网/回前台快速恢复：`online`/`pageshow`/`visibilitychange` 时对仍显示 OPEN 的云端连接立即发送 `cloud.ping` 并要求 1.6 秒内收到任意下行帧，否则丢弃并重建；长时间静默仍直接重建；健康连接不受影响。重连后由 `lan.available` 重新协商直连。
+- 验证：`tsc`（web/cloud）、`npm run build:cloud` 通过；协议 53/53、云端 47/47；新增 `tools/check-network-hint.mjs` 4 项通过（云端徽标、直连/云端徽标切换、健康连接不扰动、半开旧连接 1.6 秒内探测并重建且期间显示重试提示）；`check-lan-integration` 增加真实 WebRTC 下 `transport` `cloud→lan→cloud→lan` 切换断言，10 项通过，慢速 1500ms 读回一次首条回执 59ms、首条真实状态 1571ms；`check-diag`、`check-mobile-session`、`check-queue-transport`（32/32）、`check-cloud-reconnect`、`check-lan-ordering`、`check-command-lifecycle`、`check-command-revocation` 通过。日志在 `.temp/lan-proof/`。
+- 未做：手机端新界面需重新部署测试 Worker 后真机复验；详情页进度读取不可行。
+
 ## 2027-01-01 P2 真机验证准备：排查面板、验证清单与回归（本地未发布）
 
 环境同前（Windows x64、Node 22.23.5、.NET 10、无头 Chrome、回环夹具）；未操作真实播放器/桌面，未替换客户端或授权数据，未部署、未推送，未启动真实桌面程序。
