@@ -84,29 +84,38 @@ assert.equal(latest.sha256, local.get('Nmrc.Desktop.exe').sha256, 'latest.json S
 console.log('PASS local metadata matches built files');
 assert.equal(release.assets.length, files.length, 'Expected exactly four release assets');
 const assetTimeoutMs = Number(process.env.NMRC_RELEASE_ASSET_TIMEOUT_MS ?? 3600000);
+const maxAttempts = Number(process.env.NMRC_RELEASE_ASSET_ATTEMPTS ?? 8);
+const assetUrl = asset => `${api}/repos/${repo}/releases/assets/${asset.id}`;
 const verifyAsset = async asset => {
   const expected = local.get(asset.name);
   assert.ok(expected, `Unexpected asset: ${asset.name}`);
   assert.equal(asset.size, expected.size, `${asset.name}: asset size metadata mismatch`);
-  const r = await fetch(`${api}/repos/${repo}/releases/assets/${asset.id}`, {
-    headers: { Authorization: `Bearer ${token}`, Accept: 'application/octet-stream' },
-    signal: AbortSignal.timeout(assetTimeoutMs),
-  });
-  assert.ok(r.ok, `${asset.name}: REST API download failed (${r.status})`);
-  const hash = createHash('sha256');
-  let bytes = 0, nextReport = 32 * 1024 * 1024;
-  for await (const chunk of Readable.fromWeb(r.body)) {
-    hash.update(chunk);
-    bytes += chunk.length;
-    if (bytes >= nextReport) {
-      console.log(`... ${asset.name}: ${Math.round(bytes / 1048576)} / ${Math.round(expected.size / 1048576)} MiB`);
-      nextReport += 32 * 1024 * 1024;
+  let hash = createHash('sha256'), bytes = 0, nextReport = 16 * 1024 * 1024;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const headers = { Authorization: `Bearer ${token}`, Accept: 'application/octet-stream' };
+      if (bytes > 0) headers.Range = `bytes=${bytes}-`;
+      const r = await fetch(assetUrl(asset), { headers, signal: AbortSignal.timeout(assetTimeoutMs) });
+      assert.ok(r.ok, `${asset.name}: REST API download failed (${r.status})`);
+      if (r.status === 200 && bytes > 0) { hash = createHash('sha256'); bytes = 0; nextReport = 16 * 1024 * 1024; }
+      for await (const chunk of Readable.fromWeb(r.body)) {
+        hash.update(chunk);
+        bytes += chunk.length;
+        if (bytes >= nextReport) {
+          console.log(`... ${asset.name}: ${Math.round(bytes / 1048576)} / ${Math.round(expected.size / 1048576)} MiB`);
+          nextReport += 16 * 1024 * 1024;
+        }
+      }
+      if (bytes === expected.size) break;
+      console.log(`... ${asset.name}: interrupted at ${bytes}/${expected.size} bytes, retry ${attempt}/${maxAttempts}`);
+    } catch (error) {
+      if (attempt === maxAttempts || bytes >= expected.size) throw error;
+      console.log(`... ${asset.name}: transient download error (${error.message}), resume at ${bytes} bytes, retry ${attempt + 1}/${maxAttempts}`);
     }
   }
-  const digest = hash.digest('hex');
   assert.equal(bytes, expected.size, `${asset.name}: downloaded size mismatch`);
-  assert.equal(digest, expected.sha256, `${asset.name}: SHA-256 mismatch`);
-  console.log('PASS REST API asset:', asset.name, asset.id, bytes, digest);
+  assert.equal(hash.digest('hex'), expected.sha256, `${asset.name}: SHA-256 mismatch`);
+  console.log('PASS REST API asset:', asset.name, asset.id, bytes, expected.sha256);
 };
 await Promise.all(release.assets.map(verifyAsset));
 console.log('PASS strict release target verification (read-only)');

@@ -1,5 +1,12 @@
 # 测试与实测记录
 
+## 2027-01-01 v0.5.0 正式上线验收
+
+- 严格只读校验：代理 `HTTPS_PROXY=http://127.0.0.1:7890`、`NO_PROXY=api.github.com,github.com,localhost,127.0.0.1` 下执行 `node --use-env-proxy tools/check-release-target.mjs`（TLS 严格验证），远端标签提交、草稿 ID `506370681`、草稿状态/版本、四附件经 GitHub REST API 下载的大小与 SHA-256 全部一致（1 分 42 秒）。
+- GitHub 发布：草稿发布为 Latest（`v0.5.0`，非草稿/非预发布），匿名下载公开安装包 57,546,029 字节，SHA-256 `0889373d...1928` 与本地一致。
+- 官网五页与 404 返回正确，页面与本地构建一致；下载页链接与摘要为 0.5.0；手机遥控页与 `sw.js` 一致（缓存指向 `index-uNXYMGKA.js`）；`/api/health` 200；匿名 `/api/session`、`/api/desktop/update` 401；管理入口 404；WSS 未授权握手 403。
+- 独立验收设备登记 201 后 `/api/desktop/update` 返回 `0.5.0` 与正确 SHA-256/大小，旧客户端可发现新版更新。该验收身份占用一个登记名额，未持有凭证、不影响既有授权。
+
 ## 2027-01-01 v0.5.0 发行准备与全量回归（本地，未上线）
 
 - 环境：`H:\OrangeRemote-0.4.5`，Windows x64、Node 22.23.4、.NET SDK 10.0.405、无界面 Chrome（`NMRC_BROWSER` 覆盖固定 Edge 路径）、本机私有 IPv4；未操作真实音乐播放器/用户桌面，未替换已装客户端，未部署或推送。证据在 `.temp/release-preflight-20270101/`（忽略目录）。

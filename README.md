@@ -2,11 +2,11 @@
 
 用手机网页/PWA 扫码控制 Windows 上的音乐。供个人及少量朋友使用，以稳定、美观、易安装和低维护为目标；功能够用后进入日常维护。
 
-当前稳定版 **0.4.5**，支持 Windows 10（19041+）/ Windows 11 x64。
+当前稳定版 **0.5.0**，支持 Windows 10（19041+）/ Windows 11 x64。
 
-**0.4.5** 支持新电脑首次联网自动登记，详见[安装指南](https://orangestar.asia/guide#install)。原配置、手机授权和自动更新方式保留。
+**0.5.0** 新增网易云播放队列与点歌、进度拖动、四种播放模式、网易云独立音量，以及同一 Wi-Fi 下自动尝试局域网直连（不可用时自动走云端）；新电脑首次联网自动登记，详见[安装指南](https://orangestar.asia/guide#install)。原配置、手机授权和自动更新方式保留。
 
-- [下载 Windows 安装包](https://github.com/MTuoeAry/Network-Music-Remote-Control/releases/download/v0.4.5/OrangeRemote-Setup-0.4.5.exe)（52.9 MiB，自带运行所需组件）
+- [下载 Windows 安装包](https://github.com/MTuoeAry/Network-Music-Remote-Control/releases/download/v0.5.0/OrangeRemote-Setup-0.5.0.exe)（约 54.9 MiB，自带运行所需组件）
 - [打开手机遥控器](https://music.orangestar.asia/) · [安装与更新说明](doc/INSTALLATION.md) · [版本发行页](https://github.com/MTuoeAry/Network-Music-Remote-Control/releases)
 
 按默认选项安装，首次连接成功后用手机扫码，在电脑上核对并允许绑定。每台新电脑自动建立独立身份，无需申请授权文件。已安装的电脑可在设置里直接检查更新。

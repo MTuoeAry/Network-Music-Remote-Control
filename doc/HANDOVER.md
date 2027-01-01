@@ -1,5 +1,7 @@
 # 项目交接文档
 
+> **2027-01-01 v0.5.0 已正式发布。** 当前稳定版 0.5.0，标签 `v0.5.0` 指向 `e3fd359`；正式中转 `orange-remote-staging` = `dfc8333b-380c-4e9f-89df-dab8ffbedbd9`，官网 `orange-remote-site` = `20fe583c-1f09-4c97-a44e-a6424a99e698`。四附件经 GitHub REST API 严格校验一致，上线验收通过。详见[发行记录](RELEASE_0.5.0.md)。本机正式客户端按所有者确认已卸载，配置与授权保留，备份在忽略目录 `.temp/uninstall-backup-20270101/`。
+
 > **2027-01-01 v0.5.0 发行准备完成，未推送、未部署、未发布。** 当前正式版仍为 0.4.5；正式中转 `orange-remote-staging` 为 `bd8ff460-3ac5-48dd-a628-79d50120af5d`，官网 `orange-remote-site` 为 `0fd1cc09-7d04-463d-85ec-97bba2dcda8b`。发行准备在 `H:\OrangeRemote-0.4.5` 的 `codex/mobile-remote-review`（基线 `f5240ff`）进行：正式构建默认启用局域网直连并内嵌 MPL-2.0 的 `datachannel.dll`，单文件发行 EXE 已实测真实 WebRTC 数据通道；新增防火墙权限提示但不自动提升权限；GitHub `v0.5.0` 草稿已准备（未发布）。详见[发行准备记录](RELEASE_0.5.0.md)、[路线图](ROADMAP.md)与[测试记录](TESTING.md)。
 
 > **2027-01-01 P2 真机验证准备完成，本地未推送、未上线。** 手机端新增默认关闭的排查面板（`?diag=1` 开启并记住、`?diag=0` 关闭），只在通道打开且近期有 pong 时显示直连，按指令+路径记录回执与真实状态确认耗时、结果和分组中位/P95，可复制 JSON（无令牌/SDP/地址/歌曲）；`LanLink.health()` 与发包共用判定。操作步骤、隔离测试 Worker 与 `--profile` 直连测试版、S0–S10 场景与通过标准见 [P2 真机验证清单](P2_REAL_DEVICE_CHECKLIST.md)。新增 `tools/check-diag.mjs`（记录器单测、面板交互、健康判定、真实客户端云端路径/回执/状态确认/失败/超时/覆盖）；直连集成新增直连/云端路径、健康状态与超时记录断言。验证：类型检查、`build:cloud` 与 web 构建通过；协议 53、云端 47、桌面双构建各 82、直连集成 10 项（保活 11 项）、慢速 5 次回执 36–58ms/状态 1549–1594ms、压力与既有回归通过；`check-binding-recovery` 因本机 Edge 无头启动失败未通过（固定用 Edge 与旧本地服务器，与改动无关）。未部署、未推送、未启动真实客户端或操作真实播放器/桌面；剩余为按清单执行 iPhone/Safari 真机验证。
