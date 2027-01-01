@@ -1,9 +1,11 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
+using System.Threading.Channels;
 using System.Threading.Tasks;
 using System.Net.Sockets;
 using System.Diagnostics;
@@ -59,6 +61,16 @@ public sealed partial class RelayClient : IAsyncDisposable
     private Task? _heartbeatTask;
     private bool _disposed;
     private readonly SemaphoreSlim _sendGate = new(1, 1);
+    // Cloud and LAN commands share one serial execution gate so AppService's timing
+    // baseline and read-back state are never written by two commands at once.
+    private readonly SemaphoreSlim _commandGate = new(1, 1);
+    // Maps the currently executing command to the peer/connection that issued it.
+    private readonly ConcurrentDictionary<string, CommandOrigin> _activeOrigins = new();
+    private readonly Channel<CloudCommand> _cloudCommands = Channel.CreateBounded<CloudCommand>(
+        new BoundedChannelOptions(32) { SingleReader = true, SingleWriter = true });
+    private readonly CancellationTokenSource _workerCts = new();
+    private readonly object _cloudWorkerGate = new();
+    private Task? _cloudWorkerTask;
     private readonly Dictionary<string, (bool Ok, string? Error, long At)> _cloudResults = new();
     private Task? _playQueueTask;
     internal CancellationToken ConnectionToken => _cts?.Token ?? new CancellationToken(true);
@@ -72,6 +84,20 @@ public sealed partial class RelayClient : IAsyncDisposable
     private long _lastReceived;
     public bool IsCloud { get; private set; }
     public bool HasActiveSubscribers { get; private set; }
+
+    // Binds a receipt to the connection (or LAN peer), epoch and command that produced it.
+    private sealed class CommandOrigin
+    {
+        internal bool IsLan { get; init; }
+        internal required string CommandId { get; init; }
+        internal required long Epoch { get; init; }
+        internal object? Peer { get; init; }
+        internal ClientWebSocket? Socket { get; init; }
+    }
+
+    private sealed record CloudCommand(string Json, long Deadline, CommandOrigin Origin);
+
+    private long CloudNow() => _cloudServerTime + _cloudClock.ElapsedMilliseconds;
 
     /// <summary>重连退避上限。</summary>
     private static readonly TimeSpan MaxReconnectDelay = TimeSpan.FromSeconds(30);
@@ -303,11 +329,17 @@ public sealed partial class RelayClient : IAsyncDisposable
         {
             using var relay = JsonDocument.Parse(json);
             var r = relay.RootElement;
-            string id = r.GetProperty("command").GetProperty("commandId").GetString()!;
-            if (!r.TryGetProperty("epoch", out var epoch) || epoch.GetInt64() != _cloudEpoch
-                || !r.TryGetProperty("deadline", out var deadline) || deadline.GetInt64() < _cloudServerTime + _cloudClock.ElapsedMilliseconds)
+            var commandElement = r.GetProperty("command");
+            string id = commandElement.GetProperty("commandId").GetString()!;
+            string? commandName = commandElement.TryGetProperty("name", out var nameElement) ? nameElement.GetString() : null;
+            var origin = new CommandOrigin { IsLan = false, CommandId = id, Epoch = _cloudEpoch, Socket = _socket };
+            long now = CloudNow();
+            if (!r.TryGetProperty("epoch", out var epoch) || epoch.ValueKind != JsonValueKind.Number ||
+                !epoch.TryGetInt64(out var epochValue) || epochValue != _cloudEpoch ||
+                !r.TryGetProperty("deadline", out var deadlineElement) || deadlineElement.ValueKind != JsonValueKind.Number ||
+                !deadlineElement.TryGetInt64(out var deadline) || deadline < now)
             {
-                await ReportCommandResultAsync(id, false, "指令已过期或连接已变更", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                await ReportBoundResultAsync(origin, id, false, "指令已过期或连接已变更", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
                 return;
             }
             (bool Ok, string? Error, long At) completed = default;
@@ -319,9 +351,25 @@ public sealed partial class RelayClient : IAsyncDisposable
             }
             if (duplicate)
             {
-                await ReportCommandResultAsync(id, completed.Ok, completed.Error, completed.At);
+                await ReportBoundResultAsync(origin, id, completed.Ok, completed.Error, completed.At);
                 return;
             }
+            if (commandName is "playQueueItem" or "insertQueueItem")
+            {
+                if (_playQueueTask is { IsCompleted: false })
+                {
+                    await ReportBoundResultAsync(origin, id, false, "上一次点歌仍在确认中", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                    return;
+                }
+                _playQueueTask = RunCloudQueuePlayAsync(json, origin);
+                return;
+            }
+            StartCloudWorker();
+            if (!_cloudCommands.Writer.TryWrite(new CloudCommand(json, deadline, origin)))
+            {
+                await ReportBoundResultAsync(origin, id, false, "桌面执行队列已满，请稍后重试", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            }
+            return;
         }
 
         switch (type)
@@ -402,6 +450,81 @@ public sealed partial class RelayClient : IAsyncDisposable
         }
         await receiver(json);
     }
+
+    private void StartCloudWorker()
+    {
+        lock (_cloudWorkerGate)
+        {
+            if (_disposed || _workerCts.IsCancellationRequested || _cloudWorkerTask is { IsCompleted: false }) return;
+            _cloudWorkerTask = Task.Run(RunCloudWorkerAsync);
+        }
+    }
+
+    private async Task RunCloudWorkerAsync()
+    {
+        var token = _workerCts.Token;
+        try
+        {
+            while (await _cloudCommands.Reader.WaitToReadAsync(token))
+            {
+                while (_cloudCommands.Reader.TryRead(out var work))
+                {
+                    try { await ExecuteCloudCommandAsync(work, token); }
+                    catch (OperationCanceledException) when (token.IsCancellationRequested) { return; }
+                    catch (Exception ex) { Debug.WriteLine("Cloud command failed: " + ex.GetType().Name); }
+                }
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private async Task ExecuteCloudCommandAsync(CloudCommand work, CancellationToken token)
+    {
+        await _commandGate.WaitAsync(token);
+        try
+        {
+            var origin = work.Origin;
+            bool sameConnection = IsCloud && State == ConnectionState.Connected && _cloudEpoch == origin.Epoch &&
+                ReferenceEquals(_socket, origin.Socket);
+            if (!sameConnection) return;
+            if (work.Deadline < CloudNow())
+            {
+                await ReportBoundResultAsync(origin, origin.CommandId, false, "指令已过期或连接已变更", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                return;
+            }
+            await ExecuteWithOriginAsync(origin, work.Json);
+        }
+        finally { _commandGate.Release(); }
+    }
+
+    private async Task RunCloudQueuePlayAsync(string json, CommandOrigin origin)
+    {
+        try
+        {
+            if (!IsCloud || State != ConnectionState.Connected || _cloudEpoch != origin.Epoch ||
+                !ReferenceEquals(_socket, origin.Socket)) return;
+            await ExecuteWithOriginAsync(origin, json);
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex) { Debug.WriteLine("Cloud queue play failed: " + ex.GetType().Name); }
+    }
+
+    // 只把回执路由到发起该指令的原始连接/直连对端，迟到回执不能流入新连接。
+    private async Task ExecuteWithOriginAsync(CommandOrigin origin, string json)
+    {
+        var receiver = MessageReceived;
+        if (receiver is null) return;
+        if (!_activeOrigins.TryAdd(origin.CommandId, origin)) return;
+        try { await receiver(json); }
+        finally
+        {
+            if (_activeOrigins.TryGetValue(origin.CommandId, out var current) && ReferenceEquals(current, origin))
+                _activeOrigins.TryRemove(origin.CommandId, out _);
+        }
+    }
+
+    private Task<bool> ReportBoundResultAsync(CommandOrigin origin, string commandId, bool ok, string? error, long executedAt, object? queue = null)
+        => ReportCommandResultCoreAsync(origin, commandId, ok, error, executedAt, queue);
 
     /// <summary>读取消息 type 字段，解析失败时返回 null。</summary>
     private static string? TryReadType(string json)
@@ -499,6 +622,12 @@ public sealed partial class RelayClient : IAsyncDisposable
     /// <summary>回传指令执行结果。</summary>
     public Task<bool> ReportCommandResultAsync(string commandId, bool ok, string? error, long executedAt, object? queue = null)
     {
+        CommandOrigin? bound = _activeOrigins.TryGetValue(commandId, out var origin) ? origin : null;
+        return ReportCommandResultCoreAsync(bound, commandId, ok, error, executedAt, queue);
+    }
+
+    private Task<bool> ReportCommandResultCoreAsync(CommandOrigin? bound, string commandId, bool ok, string? error, long executedAt, object? queue = null)
+    {
         if (IsCloud)
         {
             lock (_cloudResults)
@@ -511,10 +640,24 @@ public sealed partial class RelayClient : IAsyncDisposable
         object result = queue is null ? new { commandId, ok, error, executedAt }
             : new { commandId, ok, error, executedAt, queue };
 #if LAN_DIRECT
-        if (_lanSender.Value is { } origin)
-            return Task.FromResult(IsCurrent(origin) && origin.Enqueue(JsonSerializer.Serialize(
-                new { type = "command.result", result, epoch = origin.Epoch })));
+        if (bound is { IsLan: true })
+        {
+            // Only the originating LAN peer, epoch and command may receive this receipt.
+            if (bound.CommandId != commandId || bound.Peer is not LanSession peer || bound.Epoch != peer.Epoch ||
+                !IsCurrent(peer) || !peer.Paired) return Task.FromResult(false);
+            string receipt = JsonSerializer.Serialize(new { type = "command.result", result, epoch = bound.Epoch });
+            if (peer.EnqueueReceipt(receipt, out bool full)) return Task.FromResult(true);
+            if (full) DropLan(peer.Id);
+            return Task.FromResult(false);
+        }
 #endif
+        if (bound is not null)
+        {
+            // A late receipt must not be sent on a replaced connection or a newer epoch.
+            if (bound.CommandId != commandId || IsCloud == false || bound.Epoch != _cloudEpoch ||
+                State != ConnectionState.Connected || !ReferenceEquals(bound.Socket, _socket))
+                return Task.FromResult(false);
+        }
         return TrySendAsync(new { type = "desktop.command.result", result });
     }
 
@@ -607,9 +750,14 @@ public sealed partial class RelayClient : IAsyncDisposable
         _disposed = true;
 
         _cts?.Cancel();
+        _workerCts.Cancel();
+        _cloudCommands.Writer.TryComplete();
+        await SafeAwait(_playQueueTask);
+        await SafeAwait(_cloudWorkerTask);
         await SafeAwait(_receiveTask);
         await SafeAwait(_heartbeatTask);
         await CloseSocketAsync();
+        _workerCts.Dispose();
         _cts?.Dispose();
     }
 }

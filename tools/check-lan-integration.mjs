@@ -179,6 +179,7 @@ try {
   await wait(()=>Boolean(client.lan?.lastPong),'WebRTC pong',16000);
   console.log('PASS loopback signaling and private WebRTC ping/pong');
   const start = performance.now();
+  const readbackMs = Number(process.env.NMRC_LAN_TEST_READBACK_MS) || 0;
   await page.evaluate(()=>{
     window.framesReceived=[];
     window.startNext=performance.now();
@@ -189,16 +190,35 @@ try {
     });
     client.sendCommand('next');
   });
+  await wait(()=>framesReceived.some(f=>f.type==='command.result'),'direct receipt');
+  if (readbackMs > 0) {
+    // The slow read-back must not block heartbeats: ping while the command is still confirming.
+    assert.equal(await page.evaluate(()=>framesReceived.some(f=>f.type==='state.update')), false,
+      'new state must not arrive before the simulated read-back');
+    await page.evaluate(()=>{
+      window.__pongBefore = client.lan.lastPong;
+      client.lan.channel.send('ping');
+    });
+    await wait(()=>client.lan.lastPong > window.__pongBefore,'LAN pong during slow read-back',1000);
+    assert.equal(await page.evaluate(()=>framesReceived.some(f=>f.type==='state.update')), false,
+      'LAN pong was blocked behind the slow player read-back');
+  }
   await wait(()=>client.getState().playback?.track?.title==='Fixture 1' &&
-    !client.getState().pending && framesReceived.some(f=>f.type==='command.result'),'direct receipt and read-back');
+    !client.getState().pending && framesReceived.some(f=>f.type==='command.result') &&
+    framesReceived.some(f=>f.type==='state.update'),'direct receipt and read-back');
   const elapsed = Math.round(performance.now()-start);
   const frames = await page.evaluate(()=>framesReceived);
   assert.ok(frames.some(f=>f.type==='state.update'));
-  if (process.env.NMRC_LAN_TEST_READBACK_MS) {
+  if (readbackMs > 0) {
     const receipt=frames.find(f=>f.type==='command.result').ms;
     const state=frames.find(f=>f.type==='state.update').ms;
     console.log('Diagnostic: read-back delay %s ms; first receipt %d ms; first state %d ms',
       process.env.NMRC_LAN_TEST_READBACK_MS, receipt, state);
+    const minGap = Math.min(1000, Math.max(0, readbackMs - 300));
+    assert.ok(state - receipt >= minGap,
+      `receipt must reach the phone at least ${minGap} ms before the real state (receipt ${receipt}, state ${state})`);
+    assert.ok(state >= readbackMs,
+      `first real state must not precede the simulated read-back (state ${state}, read-back ${readbackMs})`);
   }
   await sleep(300);
   assert.deepEqual(executed.map(c=>c.name),['next']);
@@ -249,10 +269,13 @@ try {
   for (let i=0;i<80 && !events.includes('desktop.revoke');i++) await sleep(25);
   assert.ok(events.includes('desktop.revoke'));
   // The desktop dropped its binding but the phone has not received any revocation message.
-  const acceptedByChannel = await page.evaluate(()=>client.lan.tryCommand({
-    commandId:crypto.randomUUID(),issuedAt:Date.now(),name:'next',
-  }));
-  assert.ok(acceptedByChannel,'The stale channel should still be open during the in-flight desktop callback');
+  // The revoked channel may already be closed (safe), or still open until the old callback returns.
+  const acceptedByChannel = await page.evaluate(()=>{
+    if (!client.lan?.channel) return false;
+    try {
+      return client.lan.tryCommand({commandId:crypto.randomUUID(),issuedAt:Date.now(),name:'next'});
+    } catch { return false; }
+  });
   child.stdin.write('release\n');
   await wait(()=>!client.lan?.channel,'desktop closed the revoked channel',8500);
   send(phone,{type:'revoked',reason:'Fixture revoked'});
@@ -262,7 +285,10 @@ try {
   if (failure) throw failure;
   assert.deepEqual(executed.map(c=>c.name),['next','previous','setVolume','pause']);
   assert.deepEqual(cloudCommands,['previous']);
-  console.log('PASS desktop revocation stopped an old-channel next before the phone received notice');
+  assert.equal(executed.filter(c=>c.name==='next').length,1,
+    'a revoked old channel must never execute another next');
+  console.log('PASS desktop revocation stopped an old-channel next before the phone received notice (%s)',
+    acceptedByChannel ? 'stale send accepted before close' : 'channel already closed');
 } catch (error) {
   console.error('Signaling sequence',events.join(', '));
   throw error;

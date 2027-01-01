@@ -1,6 +1,7 @@
 #if LAN_DIRECT
 using System;
 using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Net.WebSockets;
 using System.Text.Json;
@@ -14,25 +15,106 @@ public sealed partial class RelayClient
 {
     // A peer belongs to one authenticated mobile socket, not just to an IP address.
     private readonly ConcurrentDictionary<string, LanSession> _lan = new();
-    private readonly AsyncLocal<LanSession?> _lanSender = new();
-    private readonly SemaphoreSlim _lanCommands = new(1, 1);
     private bool _lanEnabled;
 
-    private sealed class LanSession(string id, string binding, long epoch, CancellationToken lifetime)
+    private sealed class LanSession
     {
-        internal readonly string Id = id;
-        internal readonly string Binding = binding;
-        internal readonly long Epoch = epoch;
-        internal readonly CancellationToken Lifetime = lifetime;
+        internal readonly string Id;
+        internal readonly string Binding;
+        internal readonly long Epoch;
+        internal readonly CancellationToken Token;
         internal readonly TaskCompletionSource<string?> Answer = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        internal readonly Channel<string> Outgoing = Channel.CreateBounded<string>(32);
+        // Normal commands wait here in order; the receive/send loop never blocks on them.
+        internal readonly Channel<LanCommand> Commands = Channel.CreateBounded<LanCommand>(
+            new BoundedChannelOptions(8) { SingleReader = true, SingleWriter = true });
+        private readonly CancellationTokenSource _lifetime;
+        private readonly ConcurrentQueue<string> _receipts = new();
+        private readonly SemaphoreSlim _wake = new(0, 1);
+        private int _receiptCount;
+        private string? _pendingState;
+        private volatile bool _closed;
         internal volatile bool Paired;
 
-        internal bool Enqueue(string text) => Paired && !Lifetime.IsCancellationRequested && Outgoing.Writer.TryWrite(text);
+        internal LanSession(string id, string binding, long epoch, CancellationToken connection)
+        {
+            Id = id;
+            Binding = binding;
+            Epoch = epoch;
+            _lifetime = CancellationTokenSource.CreateLinkedTokenSource(connection);
+            Token = _lifetime.Token;
+        }
+
+        // Closed is set before disposal so later checks never touch a disposed token source.
+        internal bool Closed => _closed || Token.IsCancellationRequested;
+
+        internal void Cancel()
+        {
+            _closed = true;
+            try { _lifetime.Cancel(); } catch (ObjectDisposedException) { }
+            Commands.Writer.TryComplete();
+            Interlocked.Exchange(ref _pendingState, null);
+        }
+
+        internal void Dispose()
+        {
+            _lifetime.Dispose();
+            _wake.Dispose();
+        }
+
+        internal bool EnqueueReceipt(string text, out bool full)
+        {
+            full = false;
+            if (!Paired || Closed) return false;
+            if (Interlocked.Increment(ref _receiptCount) > 32)
+            {
+                Interlocked.Decrement(ref _receiptCount);
+                full = true;
+                return false;
+            }
+            _receipts.Enqueue(text);
+            Signal();
+            return true;
+        }
+
+        internal bool TryDequeueReceipt(out string text)
+        {
+            if (_receipts.TryDequeue(out text!))
+            {
+                Interlocked.Decrement(ref _receiptCount);
+                return true;
+            }
+            text = string.Empty;
+            return false;
+        }
+
+        internal bool EnqueueState(string text)
+        {
+            if (!Paired || Closed) return false;
+            Interlocked.Exchange(ref _pendingState, text);
+            Signal();
+            return true;
+        }
+
+        internal string? TakeState() => Interlocked.Exchange(ref _pendingState, null);
+
+        internal void Signal()
+        {
+            try
+            {
+                if (_wake.CurrentCount == 0) _wake.Release();
+            }
+            catch (SemaphoreFullException) { }
+            catch (ObjectDisposedException) { }
+        }
+
+        internal Task<bool> WaitWakeAsync(int timeoutMs, CancellationToken token)
+            => _wake.WaitAsync(timeoutMs, token);
     }
 
+    private sealed record LanCommand(string WireJson, string CommandId, long IssuedAt, CommandOrigin Origin);
+
     private bool IsCurrent(LanSession peer) =>
-        !peer.Lifetime.IsCancellationRequested && _lanEnabled && _cloudEpoch == peer.Epoch &&
+        !peer.Closed && _lanEnabled && IsCloud && _cloudEpoch == peer.Epoch &&
         _socket?.State == WebSocketState.Open && State == ConnectionState.Connected &&
         _lan.TryGetValue(peer.Id, out var active) && active == peer;
 
@@ -47,7 +129,7 @@ public sealed partial class RelayClient
         if (!_lan.TryRemove(id, out var peer)) return;
         peer.Paired = false;
         peer.Answer.TrySetResult(null);
-        peer.Outgoing.Writer.TryComplete();
+        peer.Cancel();
     }
 
     private void SignalLan(string json)
@@ -63,6 +145,7 @@ public sealed partial class RelayClient
                 if (string.IsNullOrEmpty(binding)) return;
                 var peer = new LanSession(id, binding, _cloudEpoch, ConnectionToken);
                 if (_lan.TryAdd(id, peer)) _ = Task.Run(() => RunLanAsync(peer));
+                else peer.Dispose();
                 break;
             case "lan.answer":
                 if (_lan.TryGetValue(id, out var target))
@@ -76,10 +159,12 @@ public sealed partial class RelayClient
 
     private async Task RunLanAsync(LanSession session)
     {
-        var token = session.Lifetime;
+        var token = session.Token;
+        LanPeer? peer = null;
+        Task? consumer = null;
         try
         {
-            using var peer = new LanPeer();
+            peer = new LanPeer();
             string? offer = null;
             for (int attempt = 0; attempt < 15 && IsCurrent(session); ++attempt)
             {
@@ -92,30 +177,47 @@ public sealed partial class RelayClient
             var answer = await session.Answer.Task.WaitAsync(TimeSpan.FromSeconds(10), token);
             if (answer == null || !IsCurrent(session) || !peer.Answer(answer)) return;
 
+            // Native peer handle stays exclusive to this loop. Commands run on a separate consumer.
+            consumer = RunLanConsumerAsync(session);
+
             long lastPing = Environment.TickCount64, window = lastPing;
             int commands = 0;
             while (IsCurrent(session) && Environment.TickCount64 - lastPing < 8000)
             {
-                await Task.Delay(25, token);
-                if (!IsCurrent(session) || peer.Closed) return;
-                if (!peer.Open) continue;
+                if (peer.Closed) return;
+                if (!peer.Open)
+                {
+                    await session.WaitWakeAsync(25, token);
+                    continue;
+                }
                 if (!peer.PrivatePeer()) return;
                 // Network addresses only establish reachability. No control during a stale cloud session.
                 if (Environment.TickCount64 - Interlocked.Read(ref _lastReceived) > 35000) return;
-                while (session.Outgoing.Reader.TryRead(out var outgoing))
-                    if (!IsCurrent(session) || !peer.Send(outgoing)) return;
 
-                if (peer.Read() is not { } message) continue;
-                if (message == "ping")
+                // Receipts go before at-most-one pending snapshot; neither waits for command execution.
+                while (session.TryDequeueReceipt(out var receipt))
+                    if (!peer.Send(receipt)) return;
+                if (session.TakeState() is { } state && !peer.Send(state)) return;
+
+                int drained = 0;
+                while (drained++ < 32 && peer.Read() is { } message)
                 {
-                    lastPing = Environment.TickCount64;
-                    session.Paired = true;
-                    if (!peer.Send("pong")) return;
-                    continue;
+                    if (message == "ping")
+                    {
+                        lastPing = Environment.TickCount64;
+                        session.Paired = true;
+                        if (!peer.Send("pong")) return;
+                        continue;
+                    }
+                    if (Environment.TickCount64 - window > 1000)
+                    {
+                        window = Environment.TickCount64;
+                        commands = 0;
+                    }
+                    if (!session.Paired || ++commands > 10) return;
+                    if (!await HandleLanCommandAsync(session, message)) return;
                 }
-                if (Environment.TickCount64 - window > 1000) { window = Environment.TickCount64; commands = 0; }
-                if (!session.Paired || ++commands > 10) return;
-                await DispatchLanAsync(session, message);
+                await session.WaitWakeAsync(25, token);
             }
         }
         catch (OperationCanceledException) { }
@@ -126,42 +228,121 @@ public sealed partial class RelayClient
         }
         finally
         {
-            if (IsCurrent(session))
+            bool notify = IsCurrent(session);
+            if (notify)
             {
                 DropLan(session.Id);
                 await TrySendAsync(new { type = "desktop.lan.close", peerId = session.Id });
             }
+            else if (_lan.TryGetValue(session.Id, out var active) && ReferenceEquals(active, session))
+            {
+                DropLan(session.Id);
+            }
+            session.Cancel();
+            // Dispose only on the owning loop, before waiting for an in-flight slow command to finish.
+            peer?.Dispose();
+            if (consumer is not null) await SafeAwait(consumer);
+            session.Dispose();
         }
     }
 
-    private async Task DispatchLanAsync(LanSession session, string message)
+    private async Task<bool> HandleLanCommandAsync(LanSession session, string message)
     {
-        using var doc = JsonDocument.Parse(message, new JsonDocumentOptions { MaxDepth = 4 });
-        var root = doc.RootElement;
-        if (root.GetProperty("type").GetString() != "mobile.command") return;
-        var input = root.GetProperty("command");
-        var name = input.GetProperty("name").GetString();
-        if (name is not ("play" or "pause" or "playPause" or "next" or "previous" or "toggleMute" or "setVolume")) return;
-        string? id = input.GetProperty("commandId").GetString();
-        if (!Guid.TryParseExact(id, "D", out _) && !Guid.TryParseExact(id, "N", out _)) return;
-        long issuedAt = input.GetProperty("issuedAt").GetInt64();
-        int? volume = name == "setVolume" ? input.GetProperty("volume").GetInt32() : null;
-        if (volume is < 0 or > 100) return;
-
-        await _lanCommands.WaitAsync(session.Lifetime);
+        string id;
+        string name;
+        long issuedAt;
+        int? volume;
         try
         {
-            long now = _cloudServerTime + _cloudClock.ElapsedMilliseconds;
-            if (!IsCurrent(session) || issuedAt < now - 5000 || issuedAt > now + 5000) return;
-            // Never forward arbitrary peer messages into the desktop command router.
-            var relay = JsonSerializer.Serialize(new {
-                type = MessageTypes.CommandRelay, epoch = session.Epoch, deadline = now + 5000,
-                command = new { commandId = id, name, issuedAt, volume }
-            });
-            _lanSender.Value = session;
-            await HandleMessageCoreAsync(relay);
+            using var doc = JsonDocument.Parse(message, new JsonDocumentOptions { MaxDepth = 4 });
+            var root = doc.RootElement;
+            if (root.GetProperty("type").GetString() != "mobile.command") return true;
+            var input = root.GetProperty("command");
+            string? parsedName = input.GetProperty("name").GetString();
+            if (parsedName is not ("play" or "pause" or "playPause" or "next" or "previous" or "toggleMute" or "setVolume"))
+                return true;
+            name = parsedName;
+            string? candidate = input.GetProperty("commandId").GetString();
+            if (candidate is null || (!Guid.TryParseExact(candidate, "D", out _) && !Guid.TryParseExact(candidate, "N", out _)))
+                return true;
+            id = candidate;
+            issuedAt = input.GetProperty("issuedAt").GetInt64();
+            volume = name == "setVolume" ? input.GetProperty("volume").GetInt32() : null;
+            if (volume is < 0 or > 100) return true;
         }
-        finally { _lanSender.Value = null; _lanCommands.Release(); }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException or FormatException)
+        {
+            return false; // Malformed peer payload closes the channel.
+        }
+
+        (bool Ok, string? Error, long At) completed = default;
+        bool duplicate;
+        lock (_cloudResults)
+        {
+            duplicate = !_cloudReceived.Add(id);
+            if (duplicate && !_cloudResults.TryGetValue(id, out completed)) return true;
+        }
+        var origin = new CommandOrigin { IsLan = true, Peer = session, Epoch = session.Epoch, CommandId = id };
+        if (duplicate)
+        {
+            await ReportBoundResultAsync(origin, id, completed.Ok, completed.Error, completed.At);
+            return true;
+        }
+
+        long now = CloudNow();
+        // Never forward arbitrary peer messages into the desktop command router.
+        string wire = JsonSerializer.Serialize(new
+        {
+            type = MessageTypes.CommandRelay, epoch = session.Epoch, deadline = now + 5000,
+            command = new { commandId = id, name, issuedAt, volume }
+        });
+        if (!session.Commands.Writer.TryWrite(new LanCommand(wire, id, issuedAt, origin)))
+        {
+            await ReportBoundResultAsync(origin, id, false, "桌面执行队列已满，请稍后重试",
+                DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        }
+        return true;
+    }
+
+    private async Task RunLanConsumerAsync(LanSession session)
+    {
+        var token = session.Token;
+        try
+        {
+            while (await session.Commands.Reader.WaitToReadAsync(token))
+            {
+                while (session.Commands.Reader.TryRead(out var command))
+                {
+                    await ExecuteLanCommandAsync(session, command, token);
+                }
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (Exception ex)
+        {
+            Debug.WriteLine("LAN command failed: " + ex.GetType().Name);
+            DropLan(session.Id);
+        }
+    }
+
+    private async Task ExecuteLanCommandAsync(LanSession session, LanCommand command, CancellationToken token)
+    {
+        // Share one serial entry with cloud commands; a revoked peer cancels while waiting.
+        await _commandGate.WaitAsync(token);
+        try
+        {
+            if (!IsCurrent(session) || session.Closed || !session.Paired) return;
+            if (Environment.TickCount64 - Interlocked.Read(ref _lastReceived) > 35000) return;
+            long now = CloudNow();
+            if (command.IssuedAt < now - 5000 || command.IssuedAt > now + 5000)
+            {
+                await ReportBoundResultAsync(command.Origin, command.CommandId, false, "指令已过期或连接已变更",
+                    DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                return;
+            }
+            await ExecuteWithOriginAsync(command.Origin, command.WireJson);
+        }
+        finally { _commandGate.Release(); }
     }
 
     private void PublishLanState(object state)
@@ -169,7 +350,7 @@ public sealed partial class RelayClient
         if (_lan.IsEmpty) return;
         var update = JsonSerializer.Serialize(new { type = "state.update", state, epoch = _cloudEpoch });
         foreach (var session in _lan.Values)
-            if (IsCurrent(session) && session.Paired && !session.Enqueue(update)) DropLan(session.Id);
+            if (IsCurrent(session) && session.Paired) session.EnqueueState(update);
     }
 }
 #endif
