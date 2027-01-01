@@ -1,8 +1,9 @@
 # Orange Remote 0.5.0 正式发行（准备阶段，尚未上线）
 
 > 状态：2027-01-01 发行准备与全量回归已完成；**未推送 Git、未部署云端或官网、未发布 GitHub Release**。
-> 已创建未发布的 GitHub Release 草稿 `v0.5.0`（ID `506370681`），四个附件已上传并核对大小。
+> 已创建未发布的 GitHub Release 草稿 `v0.5.0`（ID `506370681`），四个附件已上传并核对大小；**草稿当前 `target_commitish=main`，不可直接发布**，本地标签 `v0.5.0` 指向最终发行提交。
 > 当前线上稳定版仍为 [v0.4.5](RELEASE_0.4.5.md)（GitHub Latest），正式中转 `orange-remote-staging` 为 `bd8ff460-3ac5-48dd-a628-79d50120af5d`，官网 `orange-remote-site` 为 `0fd1cc09-7d04-463d-85ec-97bba2dcda8b`。
+> **待所有者决定**：本机 0.4.5 安装目录的卸载入口（注册表中的卸载记录与 `unins000.exe`）仍需恢复；未经同意不再运行安装器。
 
 ## 本轮源码与构建
 
@@ -32,10 +33,11 @@
 
 ## 上线前待办与回退点
 
-1. 提交本轮源码与文档，推送 `codex/mobile-remote-review` 并创建标签 `v0.5.0`。
-2. 部署 `apps/cloud/wrangler.production.jsonc`（保留原 Worker 名 `orange-remote-staging` 与 DO `personal`），先验证 0.4.5 旧客户端兼容，再发布草稿 Release 并设为 Latest。
-3. 部署官网 `orange-remote-site`，核对下载链接与 HTTPS/WSS、PWA 缓存更新、既有授权与未授权拒绝。
-4. 回退点：正式中转 `d709e5c6-9f80-4d54-bc90-51ff5e2b46d0`（v0.4.5 发布版）与 `bd8ff460-3ac5-48dd-a628-79d50120af5d`（当前手机授权恢复版）；官网 `88e5e589-89cd-43ab-955d-63f97eceff7d`；GitHub 保留 v0.4.5 发行与附件。
+1. 提交本轮源码与文档，推送 `codex/mobile-remote-review` 与本地标签 `v0.5.0`（指向最终发行提交，GitHub 草稿当前 `target_commitish=main` 必须改为标签）。
+2. 推送后运行 `node tools/check-release-target.mjs --retarget`：将草稿 `target_commitish` 设为 `v0.5.0`，并校验远端标签、草稿目标提交与四个附件的大小和 SHA-256 全部一致；发布前不带 `--retarget` 再跑一次确认。
+3. 部署 `apps/cloud/wrangler.production.jsonc`（保留原 Worker 名 `orange-remote-staging` 与 DO `personal`），先验证 0.4.5 旧客户端兼容，再发布草稿 Release 并设为 Latest。
+4. 部署官网 `orange-remote-site`，核对下载链接与 HTTPS/WSS、PWA 缓存更新、既有授权与未授权拒绝。
+5. 回退点：正式中转 `d709e5c6-9f80-4d54-bc90-51ff5e2b46d0`（v0.4.5 发布版）与 `bd8ff460-3ac5-48dd-a628-79d50120af5d`（当前手机授权恢复版）；官网 `88e5e589-89cd-43ab-955d-63f97eceff7d`；GitHub 保留 v0.4.5 发行与附件。
 
 ## 已知限制
 
