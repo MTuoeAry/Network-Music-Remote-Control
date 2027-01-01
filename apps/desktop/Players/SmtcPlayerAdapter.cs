@@ -84,6 +84,10 @@ public sealed partial class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
     private string? _coverKey;
     private (byte[] Data, string MimeType)? _cover;
     private CancellationTokenSource? _coverCts;
+    // 高清封面首次尝试完成前先不公布 135px 系统缩略图，避免手机先显示模糊图再切高清。
+    private bool _coverWaitingForHighRes;
+    private long _coverWaitDeadline;
+    private const long CoverHighResGraceMs = 3000;
 
     /// <summary>
     /// 轮询间隔。SMTC 事件在部分播放器上不可靠，故以轮询兜底。
@@ -427,6 +431,7 @@ public sealed partial class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
                     _coverCts?.Dispose();
                     _coverCts = new CancellationTokenSource();
                     _coverKey = key;
+                    _coverWaitingForHighRes = false;
                     if (bytes.Length <= NetEaseArtworkSource.MaxUploadBytes)
                         _cover = (bytes, NormalizeMimeType(stream.ContentType ?? ""));
                     else
@@ -436,6 +441,10 @@ public sealed partial class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
                     }
                     if (ResolvePlayerId(playerId) == "cloudmusic")
                     {
+                        // 网易云 SMTC 只有 135px 缩略图。先暂缓公布封面，等高清原图首次尝试结束
+                        //（成功给高清、失败回退缩略图）；超过宽限时间仍未结束则先用缩略图，避免长时间空封面。
+                        _coverWaitingForHighRes = true;
+                        _coverWaitDeadline = Environment.TickCount64 + CoverHighResGraceMs;
                         var token = _coverCts.Token;
                         // 原图下载/核对不阻塞状态轮询和控制指令。完成后下一次快照会自然带上新内容 ID。
                         _ = Task.Run(async () =>
@@ -447,18 +456,28 @@ public sealed partial class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
                                 {
                                     if (attempt > 0) await Task.Delay(TimeSpan.FromSeconds(10), token);
                                     var hd = await _artworkSource.TryGetAsync(title, artist, bytes, token);
-                                    if (hd is null) continue;
                                     lock (_coverGate)
                                     {
-                                        if (_coverKey == key && !token.IsCancellationRequested) _cover = (hd, "image/jpeg");
+                                        if (_coverKey != key || token.IsCancellationRequested) return;
+                                        if (hd is not null) _cover = (hd, "image/jpeg");
+                                        if (attempt == 0) _coverWaitingForHighRes = false;
+                                        if (hd is not null) break;
                                     }
-                                    break;
                                 }
                             }
-                            catch { /* 高清补充失败仍用当前系统原图。 */ }
+                            catch
+                            {
+                                lock (_coverGate)
+                                {
+                                    if (_coverKey == key) _coverWaitingForHighRes = false;
+                                }
+                            }
                         });
                     }
                 }
+                if (_coverWaitingForHighRes && Environment.TickCount64 >= _coverWaitDeadline)
+                    _coverWaitingForHighRes = false;
+                if (_coverWaitingForHighRes) return null;
                 return _cover is { } cover ? CoverId(cover.Data) : null;
             }
         }
@@ -478,6 +497,7 @@ public sealed partial class SmtcPlayerAdapter : IPlayerAdapter, IPlayerSelection
             _coverCts?.Cancel();
             _coverKey = null;
             _cover = null;
+            _coverWaitingForHighRes = false;
         }
     }
 

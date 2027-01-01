@@ -329,6 +329,15 @@ body {
   .progress-rail:not([aria-hidden]) .progress-fill { transition: transform 240ms ease-out; }
 }
 .playback-progress + .controls { margin-top: clamp(12px, calc(var(--usable) * .022), 22px); }
+.progress-loading {
+  grid-column: 1 / -1;
+  justify-self: center;
+  align-self: center;
+  padding: 5px 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--text-tertiary);
+}
 
 /* ---------- 主控区 ---------- */
 

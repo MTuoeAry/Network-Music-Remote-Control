@@ -138,6 +138,30 @@ export function createMainView(handlers: RenderHandlers): MainView {
   const rail = h('div', { class: 'progress-rail', role: 'progressbar', 'aria-label': '播放进度', 'aria-valuemin': '0' }, fill);
   const seekHint = h('span', { class: 'seek-hint', role: 'status' });
   const progress = h('div', { class: 'playback-progress' }, rail, elapsed, seekHint, length);
+  const progressLoading = h('div', { class: 'progress-loading', role: 'status' });
+  let progressLoadingTimer: number | undefined;
+  let progressLoadingKey = '';
+  const clearProgressLoading = () => {
+    if (progressLoadingTimer !== undefined) {
+      window.clearTimeout(progressLoadingTimer);
+      progressLoadingTimer = undefined;
+    }
+    progressLoadingKey = '';
+  };
+  const showProgressLoading = (key: string) => {
+    if (progressLoadingKey !== key) {
+      progressLoadingKey = key;
+      if (progressLoadingTimer !== undefined) window.clearTimeout(progressLoadingTimer);
+      text(progressLoading, '进度加载中…');
+      // 电脑停在读不到进度的页面（如歌词页）时不会一直显示“加载中”。
+      progressLoadingTimer = window.setTimeout(() => {
+        progressLoadingTimer = undefined;
+        if (!disposed && progressLoading.parentNode) text(progressLoading, '暂无播放进度');
+      }, 4000);
+    }
+    if (!progressLoading.parentNode) progress.replaceChildren(progressLoading);
+    if (!progress.parentNode) panel.insertBefore(progress, controls);
+  };
   let seek: HTMLInputElement | null = null;
   let seekKey: string | undefined;
   let seeking = false;
@@ -515,6 +539,8 @@ export function createMainView(handlers: RenderHandlers): MainView {
       if (controllable() && hasTrack && (playback?.status === 'playing' || playback?.status === 'paused') &&
           position != null && duration != null && Number.isFinite(position) && Number.isFinite(duration) &&
           duration > 0 && position >= 0 && position <= duration) {
+        clearProgressLoading();
+        if (progressLoading.parentNode) progressLoading.remove();
         text(elapsed, clock(position));
         text(length, clock(duration));
         rail.setAttribute('aria-valuemax', String(duration));
@@ -536,12 +562,15 @@ export function createMainView(handlers: RenderHandlers): MainView {
           clearSeek();
           fill.style.transform = 'scaleX(' + position / duration + ')';
         }
-      } else if (progress.parentNode && controllable() && hasTrack && playback?.status !== 'idle') {
-        // 换曲和循环回到开头时可能短暂没有读数。清掉内容，保持播放键位置。
+      } else if (controllable() && hasTrack && (playback?.status === 'playing' || playback?.status === 'paused')) {
+        // 换曲和循环回到开头时可能短暂没有读数：保留进度区并如实提示正在读取。
         clearSeek();
-        if (rail.parentNode) progress.replaceChildren();
+        showProgressLoading(JSON.stringify([playback?.player?.id,
+          playback?.track?.title, playback?.track?.artist, playback?.track?.album]));
       } else {
         clearSeek();
+        clearProgressLoading();
+        if (progressLoading.parentNode) progressLoading.remove();
         progress.remove();
       }
 

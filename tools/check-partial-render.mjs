@@ -79,7 +79,7 @@ try {
   desktop = await connectDesktop();
   report();
   browser = await puppeteer.launch({
-    executablePath: 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+    executablePath: process.env.NMRC_BROWSER ?? 'C:////Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
     headless: 'new', args: ['--no-sandbox'],
   });
   const page = await browser.newPage();
@@ -126,12 +126,15 @@ try {
   const playTop = await page.$eval('.ctrl-primary', el => el.getBoundingClientRect().top);
   report({ position: 85, duration: 80 });
   await waitFor(page, () => !document.querySelector('.progress-rail'));
+  await waitFor(page, () => document.querySelector('.progress-loading')?.textContent === '进度加载中…');
   assert.equal(await page.$eval('.ctrl-primary', el => el.getBoundingClientRect().top), playTop);
   report({ status: 'paused', position: 0, duration: 180 });
   await waitFor(page, () => document.querySelector('.progress-rail')?.getAttribute('aria-valuenow') === '0');
+  assert.equal(await page.$('.progress-loading'), null, 'real progress must replace the loading placeholder');
   report({ position: null, duration: null });
   await waitFor(page, () => !document.querySelector('.progress-rail'));
-  console.log('PASS: read-only progress handles hours, invalid samples, pause and missing data');
+  await waitFor(page, () => document.querySelector('.progress-loading')?.textContent === '进度加载中…');
+  console.log('PASS: read-only progress handles hours, invalid samples, pause, missing data and loading placeholder');
   await waitFor(page, () => document.querySelector('.ctrl-primary')?.getAttribute('aria-label') === '播放');
   assert.equal(await page.evaluate(() => window.saved.play === document.querySelector('.ctrl-primary')), true);
   console.log('PASS: pending command keeps playback icon until desktop state confirms');
