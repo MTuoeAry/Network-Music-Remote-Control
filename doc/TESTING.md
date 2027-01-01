@@ -1,5 +1,16 @@
 # 测试与实测记录
 
+## 2027-01-01 第二轮 Codex 审查修复复测与压力回归（本地未发布）
+
+环境同前（Windows x64、Node 22.23.5、.NET SDK 10.0.405、无头 Chrome、回环替身与模拟播放器）；未操作真实播放器/桌面，未替换客户端/授权数据，未部署或推送。提交 `c97a1b3`。
+
+- Codex 第二轮独立脚本（`.temp/codex-review-89284be/`）：`check-pending.mjs` 与 `check-close.mjs` 退出码 0；撤销/关闭后样本 `pending:0, completed:2, peers:0, active:1`，释放后 `active:0`，等过指令期限后仍 `pending:0`，`executed ['next']`。`retry/check.mjs` 输出 `{ trace: ['executed play A','revoke sent False','executed play B'], automatic: 1 }`（失效授权不执行，另一有效绑定执行，自动补发一次）。修复日志在 `.temp/codex-review-89284be/final-*.log`。
+- 新增 `tools/check-revocation-recovery.mjs` 4 场景通过（`.temp/lan-proof/revocation-recovery.log`）：电脑断网时撤销并退出进程，意图写入 `pending-revocations.json`，重启后自动查询列表、补发撤销并在云端列表移除后清除文件；撤销已生效但首次确认丢失时通过维护查询确认，重复撤销同一绑定不重复发请求，重新绑定得到的新授权正常显示；撤销过程中连接断开后重连自动重查并幂等补发；云端持续未确认时每连接最多 4 次补发后停止并保留待确认意图，重连后恢复预算并在服务端确认后完成。
+- 新增 `tools/check-command-lifecycle.mjs` 3 场景通过（`.temp/lan-proof/command-lifecycle.log`）：真 WebRTC 下撤销授权/关闭直连分别将排队指令立即置为终态（`pending:0`、`nativePeers:0`、`peers:0`），已执行指令保持 `active:1`，迟到/重复云端 relay 不执行且不产生重复切歌，期限后无残留；云端会话被替换时排队指令取消、已开始指令按真实结果完成，`active/pending/queue` 归零。
+- 新增 `tools/check-lan-stress.mjs` 压力回归通过（`.temp/lan-proof/stress.log`）：100 次真实 WebRTC 建断（`peers=1/nativePeers=1/pending=0`，内存 623,672→693,760 字节，线程 36→39）；20 次云/直连路径切换状态均正确且每条指令执行一次（`pending=active=queue=0`）；模拟 1500ms 慢回读连续发送 3 次 `next` 均执行一次；3 个绑定并发 60 条指令且撤销其中一个后该绑定后续不执行、另两个正常（共执行 50 条，`pending=0`）；5 轮断线/恢复/撤销/重连均只执行有效绑定，最终 `pending=active=queue=0, pendingRevocations=0`，内存 623,672→685,752 字节，线程 36→37；各阶段均无持续增长。
+- 既有回归：TypeScript 检查通过；协议 53/53、云端 47/47（新增重复桌面撤销幂等断言）、队列 32/32、桌面普通/直连各 82 条 PASS（新增撤销等待/确认/重试文案断言）；`check-command-revocation` 8 场景、`check-lan-ordering` 5 场景、`check-lan-integration` 10 项、`check-binding-service` 3 项、`check-cloud-reconnect` 8 项、`check-mobile-session` 6 项、授权恢复 8 项、绑定恢复、缺原生库兼容、云端原生传输、1500ms 读回慢速诊断连续 5 次（首条回执 41–59ms、首条真实状态 1559–1586ms，均早于状态 >1000ms）与 36 秒保活通过。日志在 `.temp/lan-proof/`。
+- 限制/风险：未做真实 GUI 点击截图、真实 iPhone/Safari、真实网易云与真实跨网/多网卡切换；AppService 重启以隔离子进程复用同一状态目录验证；旧中转无 `desktop.revoke` 后的自动列表响应时依赖客户端查询确认；UI 文案通过展示函数单测验证，未做像素级界面检查。
+
 ## 2027-01-01 Codex 独立审查修复复测（本地未发布）
 
 环境：`H:\OrangeRemote-0.4.5`，Windows x64、Node 22.23.5、.NET SDK 10.0.405、无界面 Chrome；回环信令与模拟播放器，未操作真实播放器/桌面，未改安装客户端/授权数据，未部署或推送。提交 `d85310d`。
