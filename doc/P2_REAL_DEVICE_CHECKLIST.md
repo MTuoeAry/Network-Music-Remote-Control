@@ -57,9 +57,12 @@ dotnet publish apps/desktop/Nmrc.Desktop.csproj -c Release -r win-x64 --self-con
 
 ```powershell
 New-Item -ItemType Directory -Force .temp/p2-test/profile | Out-Null
-'{"ServerUrl":"wss://<TEST_HOST>/ws"}' | Set-Content -Encoding utf8 .temp/p2-test/profile/config.json
+'{"ServerUrl":"wss://<TEST_HOST>/ws","DeviceId":null,"DeviceToken":null,"DeviceName":"P2-Test-PC","AutoStart":false}' |
+  Set-Content -Encoding utf8 .temp/p2-test/profile/config.json
 Start-Process .temp/p2-test/desktop/Nmrc.Desktop.exe -ArgumentList '--profile', (Resolve-Path .temp/p2-test/profile).Path
 ```
+
+初始配置必须同时带有 `ServerUrl`、`DeviceId`、`DeviceToken`、`DeviceName`、`AutoStart` 五个字段（身份两项为 `null` 表示尚未登记）；缺字段会被当作损坏配置而停止启动，这是避免误丢原身份的保护。
 
 - 首次启动会向测试云端自动登记设备身份，并在窗口显示二维码/配对链接（标题带“（测试）”）。
 - `--profile` 使用独立互斥量，不会激活或退出已安装的正式客户端，也不注册自启。
