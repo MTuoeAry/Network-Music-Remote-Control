@@ -35,6 +35,8 @@ export function generateDesktopNotices(root) {
     if (!directory) throw new Error(`Missing resolved package: ${key}`);
     const notices = readdirSync(directory).filter(name => /license|third.?party.?notices/i.test(name) && !name.endsWith('.nuspec'));
     if (key.startsWith('QRCoder/1.6.0')) add(join(root, 'licenses/desktop/QRCoder-1.6.0-MIT.txt'), key);
+    else if (key.startsWith('MediaToolkit.WebRtc.Native.win-x64/')) add(join(root, 'licenses/desktop/MPL-2.0.txt'),
+      key + ' — MPL-2.0 (libdatachannel 0.24.x; statically bundles OpenSSL/libsrtp/libjuice/usrsctp)');
     else if (key.startsWith('Microsoft.Windows.SDK.NET.Ref/')) add(join(root, 'licenses/desktop/Windows-SDK-LICENSE.txt'), key + ' — Microsoft Windows SDK terms (not MIT)');
     else if (!notices.length) throw new Error(`License text not found for ${key}`);
     for (const file of notices.sort()) add(join(directory, file), `${key} — ${file}`);

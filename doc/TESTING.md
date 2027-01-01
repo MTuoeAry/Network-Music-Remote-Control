@@ -1,5 +1,15 @@
 # 测试与实测记录
 
+## 2027-01-01 v0.5.0 发行准备与全量回归（本地，未上线）
+
+- 环境：`H:\OrangeRemote-0.4.5`，Windows x64、Node 22.23.4、.NET SDK 10.0.405、无界面 Chrome（`NMRC_BROWSER` 覆盖固定 Edge 路径）、本机私有 IPv4；未操作真实音乐播放器/用户桌面，未替换已装客户端，未部署或推送。证据在 `.temp/release-preflight-20270101/`（忽略目录）。
+- 本轮新验证：`npm run typecheck`、`npm test`（协议 53、旧后端 59、云端 47）、`npm run build`、`npm run build:cloud` 全过；桌面普通/直连构建各 86 项通过；修复 HEAD 遗留问题 `e16db9a`（`AppService.Log` 未纳入 `tests/lan`、`tests/revocation` 夹具，新增共享日志桩 `tests/fixtures/AppServiceLogStub.cs`）；三份浏览器回归脚本支持 `NMRC_BROWSER` 后 `check-queue`、`check-binding-recovery`、`check-scanner` 均通过。
+- 直连与授权回归：`check-lan-integration` 10 项 + 慢读回（首条回执 65ms / 真实状态 1593ms）+ 36 秒保活、`check-lan-ordering` 5 场景、`check-command-revocation` 8 场景、`check-command-lifecycle` 3 场景、`check-revocation-recovery` 4 场景、`check-lan-stress`、`check-lan-nodll`、`check-network-hint` 4 项、`check-diag`、`check-mobile-session` 6 项、`check-queue-transport` 32 项、`check-cloud-transport`、`check-cloud-auth-recovery`、`check-cloud-reconnect`、`check-binding-service`、`check-partial-render`、`check-pwa-ui`、`check-unbind` 均通过。
+- 单文件发行程序实测：`artifacts/desktop-release/0.5.0/Nmrc.Desktop.exe`（206,368,520 字节，SHA-256 `89d0f6af7ecab9f0249e81161dff5ab25556ae94f93e793f6a18693c04cd87f1`）在隔离 `--profile` 下加载内嵌 `datachannel.dll`（`LAN: enabled=True lanVersion=1 native=True`），与浏览器真实 WebRTC 数据通道建立并 ping/pong（`peer-open ... private=True`，32ms）；未下发任何控制真实播放器的指令。
+- 安装器：隔离测试安装包（唯一 AppId/互斥量，内容为同一发行 EXE）完成 0.4.5 安装 → 0.5.0 升级 → 卸载；更新替换与启动失败回滚由桌面检查覆盖。一次默认目录误装已恢复原状（0.4.5 EXE 哈希未变，清理该次产生的卸载文件/快捷方式/注册表项）。
+- 官网：`astro check` 45 文件 0 诊断、6 页生产构建、`check-site-hero.mjs` 多尺寸与场景回归通过。`tools/check-site.mjs` 因首页已改为四场景结构（main 内仅 1 个 section）与旧断言「3 个 section」不符，属 HEAD 遗留脚本过期，未改动、不计入通过项。
+- 沿用此前已验证记录：P2 真机 S1–S7（`doc/evidence/lan-direct-p2-20270101/`）、网易云队列点歌/进度/模式/独立音量/高清封面实测、48 小时以内授权恢复与撤销机制见下方历史条目；本轮未重做真机测试。
+
 ## 2027-01-01 网易云封面镜像匹配、回退与慢解码复测（本地）
 
 - 已改进下方旧版首次尝试即回退的行为。先读取当前队列，再读上次队列。只比较通过原有可信主机校验的图片路径，区分大小写。不同路径仍拒绝猜测。保留曲名、歌手和图像一致性检查。仅缓存最近写入的 48 份核验通过的封面，按可信路径和缩略图内容哈希复用，进程退出后清空。

@@ -18,7 +18,7 @@ server.store.createBinding('bnd_recovery', 'dev_recovery', token, '测试手机'
 let browser;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const launchBrowser = () => puppeteer.launch({
-  executablePath: 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+  executablePath: process.env.NMRC_BROWSER ?? 'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
   headless: 'new', args: ['--no-sandbox'],
 });
 async function waitFor(page, predicate) {

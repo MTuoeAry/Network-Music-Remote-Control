@@ -2,6 +2,10 @@
 
 本文件记录当前依赖及资源来源，**不把第三方作品重新许可为 MIT**。Orange Remote 自有代码已由所有者授权采用根目录 [MIT License](LICENSE)。
 
+## 0.5.0 局域网直连原生库
+
+正式版默认启用局域网直连，新增 `MediaToolkit.WebRtc.Native.win-x64` 0.24.6.1（[MediaToolkit.NetCore](https://github.com/Rukhlov/MediaToolkit.NetCore)），NuGet 声明许可为 **MPL-2.0**，内含 libdatachannel 0.24.x 及静态链接的 OpenSSL、libsrtp、libjuice、usrsctp。`datachannel.dll` 随单文件程序内嵌分发，MPL-2.0 全文已收录于 [licenses/desktop/MPL-2.0.txt](licenses/desktop/MPL-2.0.txt)，并由 `scripts/generate-desktop-notices.mjs` 嵌入 EXE 的第三方声明，用户可在「设置 → 开源许可」查看。MPL-2.0 不因项目采用 MIT 而改为 MIT；对应的源文件获取方式遵循该许可第 3 节。
+
 ## 本地 0.4.4 修复状态（尚未发布）
 
 桌面改为 .NET / WindowsDesktop 10.0.16，仅保留实际使用的 QRCoder。未使用的 Windows.Compatibility、Hosting、System.Text.Json 包引用已移除，因而不再打包旧 SNI、旧 Pkcs/Xml 包和其他无用传递依赖。Windows SDK .NET 投影仍按 Microsoft SDK 条款分发，并不因此改为 MIT；保留[官方许可原文 RTF](licenses/desktop/Windows-SDK-LICENSE.rtf)与[转换后的可读文本](licenses/desktop/Windows-SDK-LICENSE.txt)。来源是 NuGet 包 licenseUrl 指向的 https://aka.ms/WinSDKLicenseURL 。

@@ -18,6 +18,12 @@ const digest = async (file) => {
 };
 if (statSync(payload).size !== info.sizeBytes || await digest(payload) !== info.sha256)
   throw new Error('Desktop payload differs from the versioned update metadata');
+const assets = JSON.parse(readFileSync(join(root, 'apps/desktop/obj/project.assets.json'), 'utf8'));
+if (!Object.keys(assets.libraries).some(key => key.startsWith('MediaToolkit.WebRtc.Native.win-x64/')))
+  throw new Error('Desktop restore is missing the LAN direct native library; rebuild with package-desktop.mjs');
+const notices = readFileSync(join(root, 'apps/desktop/Assets/THIRD-PARTY-NOTICES.txt'), 'utf8');
+if (!notices.includes(`Orange Remote ${info.version} —`) || !notices.includes('MediaToolkit.WebRtc.Native.win-x64/'))
+  throw new Error('Embedded third-party notices do not match this release');
 const setup = join(output, `OrangeRemote-Setup-${info.version}.exe`);
 if (existsSync(setup)) throw new Error('Installer already exists; never overwrite a published version');
 const compiler = process.env.ISCC_PATH ?? 'ISCC.exe';

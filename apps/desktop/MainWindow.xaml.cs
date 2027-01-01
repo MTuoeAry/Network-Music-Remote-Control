@@ -684,6 +684,7 @@ public partial class MainWindow : Window
             $"连接状态：{ConnText.Text}\n" +
             $"本次启动最近成功连接：{_service.LastConnectedAt?.ToString("MM-dd HH:mm:ss") ?? "尚未成功连接"}\n" +
             $"连接说明：{ClientStatusPresentation.ConnectionExplanation(_service.ConnectionState, _service.ConnectionIssue)}\n" +
+            "局域网直连：同一网络下自动尝试；若系统防火墙拦截本程序的入站连接，遥控仍走云端，不影响使用。需要直连时请由管理员为本程序单独添加入站放行规则，无需关闭防火墙。\n" +
             $"手机入口：{ClientStatusPresentation.EntrySummary(entry)}\n" +
             $"入口说明：{ClientStatusPresentation.EntryDetail(entry)}\n" +
             $"{ClientStatusPresentation.CheckedAt(entry)}\n" +

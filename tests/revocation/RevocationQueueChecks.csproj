@@ -13,6 +13,7 @@
   <ItemGroup Condition="'$(LanDirect)' == 'true'">
     <Compile Include="../../apps/desktop/Net/LanPeer.cs" />
     <Compile Include="../../apps/desktop/Net/RelayClient.Lan.cs" />
+    <Compile Include="../fixtures/AppServiceLogStub.cs" />
     <PackageReference Include="MediaToolkit.WebRtc.Native.win-x64" Version="0.24.6.1" GeneratePathProperty="true" ExcludeAssets="build" />
     <Content Include="$(PkgMediaToolkit_WebRtc_Native_win-x64)/native/win-x64/datachannel.dll" Link="datachannel.dll" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

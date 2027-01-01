@@ -1,15 +1,15 @@
 /** Verified GitHub Release metadata. Keep the versioned asset URL and digest together. */
 export const release = {
-  version: '0.4.5',
+  version: '0.5.0',
   channel: '稳定版',
-  releasedAt: '2026-12-26',
-  installerUrl: 'https://github.com/MTuoeAry/Network-Music-Remote-Control/releases/download/v0.4.5/OrangeRemote-Setup-0.4.5.exe',
+  releasedAt: '2027-01-01',
+  installerUrl: 'https://github.com/MTuoeAry/Network-Music-Remote-Control/releases/download/v0.5.0/OrangeRemote-Setup-0.5.0.exe',
 } as const;
 
 export const installer = {
-  name: 'OrangeRemote-Setup-0.4.5.exe',
-  sizeBytes: 55453802,
-  sha256: '10bf21b6d16055450be5a8f37e7ef99297ccca21768ce6786ea2e3d2c63a0805',
+  name: 'OrangeRemote-Setup-0.5.0.exe',
+  sizeBytes: 57546029,
+  sha256: '0889373d8e810548734a0b772a87d1da077d7b9a96cc0443a2716caa71142928',
   requirements: 'Windows 10（19041+）或 Windows 11 · x64',
 } as const;
 
