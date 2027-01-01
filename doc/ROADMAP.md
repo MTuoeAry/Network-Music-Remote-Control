@@ -1,6 +1,6 @@
 # 开发路线图
 
-> **2027-01-01 发行前复核补充**：按所有者反馈补齐三项——① 本机 0.4.5 正式客户端经所有者确认已直接卸载（备份至忽略目录 `.temp/uninstall-backup-20270101/`，保留 `%APPDATA%\Nmrc` 身份与授权）；② 本地 `v0.5.0` 标签指向最终发行提交，新增 `tools/check-release-target.mjs` 发布前校验草稿 `target_commitish` 与四附件摘要（推送后执行 `--retarget`）；③ 更新 `tools/check-site.mjs` 适配当前两 section 首页并完整重跑通过。
+> **2027-01-01 发行前复核补充**：按所有者反馈补齐三项——① 本机 0.4.5 正式客户端经所有者确认已直接卸载（备份至忽略目录 `.temp/uninstall-backup-20270101/`，保留 `%APPDATA%\Nmrc` 身份与授权）；② 本地 `v0.5.0` 标签指向最终发行提交，`tools/check-release-target.mjs` 改为纯只读严格校验远端标签实际提交、草稿 ID/状态、版本号与四个附件经 GitHub REST API 下载的 SHA-256；③ 更新 `tools/check-site.mjs` 适配当前两 section 首页并完整重跑通过。
 
 > **2027-01-01 v0.5.0 发行准备与全量回归完成，未推送、未部署、未发布。** 在 `codex/mobile-remote-review`（基线 `f5240ff`）默认启用 `-p:EnableLanDirect=true`，补齐 `datachannel.dll` 的 MPL-2.0 许可声明与打包校验，修复 `e16db9a` 遗留的直连测试夹具 `AppService.Log` 缺失，桌面诊断补充防火墙说明；官网 0.5.0 文案与下载元数据本地更新。已实测单文件发行 EXE 加载内嵌原生库并建立真实 WebRTC 私有直连（32ms），完整回归与隔离安装器安装/升级/卸载通过；GitHub Release `v0.5.0` 草稿已建并上传四附件但仍为 draft。详见[发行准备记录](RELEASE_0.5.0.md)与[测试记录](TESTING.md)。下一步：提交、推送与标签，先部署兼容旧客户端的云端，再发布 Release 与官网。
 
