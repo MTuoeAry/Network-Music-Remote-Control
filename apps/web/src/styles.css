@@ -193,6 +193,7 @@ body {
 /* ---------- 封面 ---------- */
 
 .cover-wrap {
+  position: relative;
   /* 同时受宽度与高度约束：小屏不挤占控制区，大屏不留下大片空白 */
   margin: clamp(8px, calc(var(--usable) * .07 - 32px), 32px) auto 0;
   width: min(91%, max(110px, calc(var(--usable) * .53 - 110px)), 354px);
@@ -210,11 +211,16 @@ body {
 }
 
 .cover-wrap img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
+  opacity: 0;
+  transition: opacity 200ms ease;
 }
+.cover-wrap img.is-ready { opacity: 1; }
 
 .cover-wrap img.cover-with-sleeve {
   transform-origin: center bottom;
@@ -234,15 +240,16 @@ body {
 }
 /* 高清封面准备期间的占位动效：背景轻微流光 + 图标呼吸；4 秒后或封面到达即停止。 */
 .cover-wrap[data-loading="true"] {
-  background: linear-gradient(100deg, var(--surface) 25%, var(--surface-hi) 50%, var(--surface) 75%);
-  background-size: 220% 100%;
-  animation: cover-shimmer 1.5s linear infinite;
+  background: linear-gradient(100deg, var(--surface) 30%, var(--surface-hi) 50%, var(--surface) 70%);
+  background-size: 200% 100%;
+  animation: cover-shimmer 1.4s linear infinite;
 }
-.cover-wrap[data-loading="true"] .placeholder { animation: cover-breathe 1.5s ease-in-out infinite; }
-@keyframes cover-shimmer { from { background-position: 200% 0; } to { background-position: -20% 0; } }
-@keyframes cover-breathe { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
+.cover-wrap[data-loading="true"] .placeholder { animation: cover-breathe 1.4s ease-in-out infinite; }
+@keyframes cover-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+@keyframes cover-breathe { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
   .cover-wrap[data-loading="true"], .cover-wrap[data-loading="true"] .placeholder { animation: none; }
+  .cover-wrap img { transition: none; }
 }
 
 /* ---------- 曲目信息 ---------- */
